@@ -1,4 +1,5 @@
-/** RoP3 host ADAPTER — AUDIO (the ONLY Web Audio / HTMLAudioElement
+// @ts-check
+/* RoP3 host ADAPTER — AUDIO (the ONLY Web Audio / HTMLAudioElement
  *  touchpoint for game pack 3) AND the pack-3 SoundMgr decision layer.
  *
  * RoP2 splits policy (src/game/rop2/audio.js) from execution (its host
@@ -106,9 +107,18 @@ import { isRoP3PatchEnabled, fireRoP3Patch, applyRoP3Patch } from './patches/pol
 
 /* ------------------------------------------------------------- id space --- */
 
+/**
+ * @param {any} id
+ */
 const pad2 = (id) => String(id).padStart(2, '0');
+/**
+ * @param {any} v
+ */
 const isInt = (v) => Number.isInteger(v);
 
+/**
+ * @param {any} message
+ */
 function rop3AudioError(message) {
   return new PackError('ROP3_AUDIO', message, { pack: 'rop3' });
 }
@@ -120,7 +130,7 @@ export const BGM_ID_MAX = BGM_TRACK_COUNT - 1;
 export const SFX_ID_MIN = 0;
 export const SFX_ID_MAX = SFX_TRACK_COUNT - 1;
 
-/** setPlayBg @0x45168 sentinels (signed operand domain, like RoP2 @0x3aa50). */
+/* setPlayBg @0x45168 sentinels (signed operand domain, like RoP2 @0x3aa50). */
 export const BGM_STOP = -1; // idx < 0 → SM_ReleaseBgSnd (@0x451d8 tail 0x8a410)
 export const BGM_SCENE_DEFAULT = 100; // cmp #0x64 @0x45170 → _iSceneBgmIdx
 
@@ -132,13 +142,14 @@ export const SFX_OP = 92;
 export const BGM_RELEASE_OP = 28;
 
 /** The proven host SFX cues: popup + item acquisition are SM_PlayEff(0,0). */
+/** @type {any} */
 export const HOST_CUES = Object.freeze({
   eventPopup: 0,
   increaseItem: 0,
   itemAcquired: 0,
 });
 
-/** Volume cell domain (pack 3's own numbers — NOT pack 2's 0x28 byte): the
+/* Volume cell domain (pack 3's own numbers — NOT pack 2's 0x28 byte): the
  *  row-0 value, init 5 (`mov r1,#5 @0x53d70`), stored by SM_SetVolume
  *  (`strb r0,[ip] @0x8a298`) and scaled by `mov r1,#0x14` x20 at every play
  *  (@0x8a2e0) into the 0..100 clip domain (@0x94158). 5*20 = 100 = full. */
@@ -168,36 +179,56 @@ const SFX_HASHES = Object.freeze([
 ]);
 
 export const BGM_RECORD_NAMES = Object.freeze(
-  Array.from({ length: BGM_TRACK_COUNT }, (_, i) => `snd/S_BG_${pad2(i)}.ogg`),
+  Array.from({ length: BGM_TRACK_COUNT }, /** @param {any} _ @param {any} i */ (_, i) => `snd/S_BG_${pad2(i)}.ogg`),
 );
 export const SFX_RECORD_NAMES = Object.freeze(
-  Array.from({ length: SFX_TRACK_COUNT }, (_, i) => `snd/S_EFF_${pad2(i)}.ogg`),
+  Array.from({ length: SFX_TRACK_COUNT }, /** @param {any} _ @param {any} i */ (_, i) => `snd/S_EFF_${pad2(i)}.ogg`),
 );
 
+/**
+ * @param {any} v
+ */
 export const isBgmId = (v) => isInt(v) && v >= BGM_ID_MIN && v <= BGM_ID_MAX;
+/**
+ * @param {any} v
+ */
 export const isSfxId = (v) => isInt(v) && v >= SFX_ID_MIN && v <= SFX_ID_MAX;
 
+/**
+ * @param {any} id
+ * @param {any} base
+ */
 export function bgmSrc(id, base = currentSiteBase()) {
   if (!isBgmId(id)) throw rop3AudioError(`audio: BGM id ${id} out of range ${BGM_ID_MIN}..${BGM_ID_MAX}`);
   return resolveAssetSrc(`/assets3/audio/${BGM_HASHES[id]}.ogg`, base);
 }
+/**
+ * @param {any} id
+ * @param {any} base
+ */
 export function sfxSrc(id, base = currentSiteBase()) {
   if (!isSfxId(id)) throw rop3AudioError(`audio: SFX id ${id} out of range ${SFX_ID_MIN}..${SFX_ID_MAX}`);
   return resolveAssetSrc(`/assets3/audio/${SFX_HASHES[id]}.ogg`, base);
 }
 
-/** Token_getByte sign extension (`lsl #0x18 / asr #0x18` in the op-91/92
+/* Token_getByte sign extension (`lsl #0x18 / asr #0x18` in the op-91/92
  *  operand reads @0x45c14/@0x45c38). */
+/**
+ * @param {any} byte
+ */
 export function signed8(byte) {
   if (!isInt(byte) || byte < 0 || byte > 255) throw rop3AudioError(`audio: not a byte operand: ${byte}`);
   return byte < 128 ? byte : byte - 256;
 }
 
-/** Resolve one scene's SCR-header byte 4 (`header.music`, scenario.js — the
+/* Resolve one scene's SCR-header byte 4 (`header.music`, scenario.js — the
  *  RoP3 home of the scene BGM id; RoP2 read it out of mf) to a track:
  *  bytes >= 128 sign to idx < 0 → silent; 16..127 are not tracks and resolve
  *  to trackId null (setPlayBg replays the stale loaded clip — same as the
  *  native @0x45190 no-op path). */
+/**
+ * @param {any} headerByte4
+ */
 export function resolveSceneMusic(headerByte4) {
   const signedIdx = signed8(headerByte4);
   return Object.freeze({ signedIdx, trackId: isBgmId(signedIdx) ? signedIdx : null });
@@ -239,8 +270,15 @@ export function initialRoP3AudioState() {
   });
 }
 
+/**
+ * @param {any} state
+ */
 export function validateRoP3AudioState(state) {
   if (!state || typeof state !== 'object') throw rop3AudioError('audio: state must be an object');
+  /**
+   * @param {any} name
+   * @param {any} v
+   */
   const signed = (name, v) => {
     if (!isInt(v) || v < -128 || v > 127) throw rop3AudioError(`audio: state.${name} ${v} outside signed byte domain`);
   };
@@ -269,21 +307,33 @@ export function validateRoP3AudioState(state) {
   return state;
 }
 
+/**
+ * @param {any} state
+ * @param {any} on
+ */
 export function withBgmEnabled(state, on) {
   validateRoP3AudioState(state);
   if (typeof on !== 'boolean') throw rop3AudioError('audio: withBgmEnabled needs a boolean');
   return Object.freeze({ ...state, bgmEnabled: on });
 }
 
+/**
+ * @param {any} state
+ * @param {any} on
+ */
 export function withSfxEnabled(state, on) {
   validateRoP3AudioState(state);
   if (typeof on !== 'boolean') throw rop3AudioError('audio: withSfxEnabled needs a boolean');
   return Object.freeze({ ...state, sfxEnabled: on });
 }
 
-/** SM_SetVolume store half (@0x8a27c -> `strb r0,[ip] @0x8a298`): the level
+/* SM_SetVolume store half (@0x8a27c -> `strb r0,[ip] @0x8a298`): the level
  *  cell alone; the @0x8a2a4 live-apply half executes against the live element
  *  and lives in the adapter. */
+/**
+ * @param {any} state
+ * @param {any} level
+ */
 export function withVolumeLevel(state, level) {
   validateRoP3AudioState(state);
   if (!isInt(level) || level < 0 || level > VOLUME_LEVEL_MAX) {
@@ -292,12 +342,17 @@ export function withVolumeLevel(state, level) {
   return Object.freeze({ ...state, volumeLevel: level });
 }
 
-/** OptMainMenu_setValue @0x53cb4 dispatch mirror: row 0 -> SM_SetVolume
+/* OptMainMenu_setValue @0x53cb4 dispatch mirror: row 0 -> SM_SetVolume
  *  (`mov r0,r1 @0x53d14; b @0x8a2c0 @0x53d18`); rows 1/2 -> the booleanized
  *  option cells (`subs r0,ip,#0` @0x53d1c/@0x53d28, setters @0x8a09c/@0x8a0bc;
  *  only the row-1 BGM cell gates playback — the row-2 SFX cell is write-only);
  *  rows 3..9 -> the DEFAULT arm @0x53d40 (`bx lr`, state untouched). Rows
  *  outside the `cmp r0,#9 @0x53ccc` domain fail closed. */
+/**
+ * @param {any} state
+ * @param {any} row
+ * @param {any} value
+ */
 export function applyVolumeOption(state, row, value) {
   validateRoP3AudioState(state);
   if (!isInt(row) || row < 0 || row > 9) {
@@ -312,8 +367,14 @@ export function applyVolumeOption(state, row, value) {
   return state; // DEFAULT arm @0x53d40: no-op (in-game row 3 is decorative)
 }
 
+/**
+ * @param {any} o
+ */
 const keysOf = (o) => Object.keys(o).sort().join(',');
 
+/**
+ * @param {any} intent
+ */
 export function validateAudioIntent(intent) {
   if (!intent || typeof intent !== 'object' || Array.isArray(intent)) {
     throw rop3AudioError(`audio: intent must be an object, got ${intent}`);
@@ -332,9 +393,12 @@ export function validateAudioIntent(intent) {
   throw rop3AudioError(`audio: unknown intent shape {${keys}}`);
 }
 
-/** SM_ReleaseBgSnd @0x8a410 = StopBgmSound @0x8a3c8 THEN FreeBGMSound @0x8a34c:
+/* SM_ReleaseBgSnd @0x8a410 = StopBgmSound @0x8a3c8 THEN FreeBGMSound @0x8a34c:
  *  renders the clip absent and clears _bBgmPlaying/_currentBgmClipIdx; the
  *  loaded-ID latch _iBgIdx (@0xbf2eb) SURVIVES (only LoadBGMSound writes it). */
+/**
+ * @param {any} s
+ */
 function releaseBgm(s) {
   s.clipLoaded = false;
   s.bgmArmed = false;      // timeBgmInit @0x8a180 via StopBgmSound @0x8a3ec
@@ -344,9 +408,12 @@ function releaseBgm(s) {
   return [{ stop: 'bgm' }];
 }
 
-/** SM_StopSound @0x8a438 -> StopBgmSound @0x8a3c8 (HideNotify): stops the
+/* SM_StopSound @0x8a438 -> StopBgmSound @0x8a3c8 (HideNotify): stops the
  *  player and clears the live cells but KEEPS the freed-later clip
  *  (_pBgmClip is only cleared by FreeBGMSound @0x8a34c). */
+/**
+ * @param {any} s
+ */
 function stopBgmSound(s) {
   s.bgmArmed = false;
   s.currentBgmIdx = -1;
@@ -355,10 +422,16 @@ function stopBgmSound(s) {
   return [{ stop: 'bgm' }];
 }
 
-/** PlayBgmSound @0x8a4bc: the @0x8a4d8 _isOnOffBg gate, then MC_mdaPlay on
+/* PlayBgmSound @0x8a4bc: the @0x8a4d8 _isOnOffBg gate, then MC_mdaPlay on
  *  _pBgmClip when present (@0x8a4f8-@0x8a518). A null clip emits no host play
  *  but STILL arms _bBgmPlaying/_currentBgmClipIdx/_isCurrentBgmClipLoop
  *  (@0x8a51c-@0x8a540) — the stale-latch the polls then reload. */
+/**
+ * @param {any} s
+ * @param {any} rawIdx
+ * @param {any} loop
+ * @param {any} intents
+ */
 function startClip(s, rawIdx, loop, intents) {
   if (!s.bgmEnabled) return; // PlayBgmSound @0x8a4d8 gate
   if (s.clipLoaded && isBgmId(s.loadedBgmIdx) && s.playingBgmIdx !== s.loadedBgmIdx) {
@@ -370,6 +443,10 @@ function startClip(s, rawIdx, loop, intents) {
   s.currentBgmLoop = loop;
 }
 
+/**
+ * @param {any} s
+ * @param {any} id
+ */
 function playLoadedBgm(s, id) {
   if (!isBgmId(id)) throw rop3AudioError(`audio: playLoadedBgm(${id}) invalid`);
   s.bgmSilencedByScript = false; // an explicit menu/title load supersedes a scripted silence
@@ -385,7 +462,13 @@ function playLoadedBgm(s, id) {
   return [{ play: 'bgm', id, loop: 1 }];
 }
 
-/** Literal transcription of EventMgr_setPlayBg @0x45168. */
+/* Literal transcription of EventMgr_setPlayBg @0x45168. */
+/**
+ * @param {any} s
+ * @param {any} rawIdx
+ * @param {any} intents
+ * @param {any} policy
+ */
 function setPlayBg(s, rawIdx, intents, policy = null) {
   let idx = rawIdx;
   if (idx === BGM_SCENE_DEFAULT) idx = s.sceneBgmIdx; // cmp #0x64 @0x45170 → @0x451b8 copy
@@ -416,10 +499,14 @@ function setPlayBg(s, rawIdx, intents, policy = null) {
   startClip(s, s.loadedBgmIdx, 1, intents);
 }
 
-/** SM_getPlayBgIdx @0x8a0dc (ldrsb _iBgIdx @0x8a0ec) -> SM_loadBgSoundClip @0x8a7c8 (= LoadBGMSound
+/* SM_getPlayBgIdx @0x8a0dc (ldrsb _iBgIdx @0x8a0ec) -> SM_loadBgSoundClip @0x8a7c8 (= LoadBGMSound
  *  @0x8a6ec: _isOnOffBg gate @0x8a71c, id <= 15 @0x8a728, _iBgIdx := id @0x8a7a4) -> SM_PlayBg(1)
  *  @0x8a564 (PlayBgmSound gate @0x8a4d8): the LOADED latch reloads and plays FROM THE START.
  *  _iBgmIdx (requestedBgmIdx, setPlayBg's strb @0x45188) is never written on this path. */
+/**
+ * @param {any} s
+ * @param {any} intents
+ */
 function restoreLoadedBgm(s, intents) {
   const id = s.loadedBgmIdx;
   if (!s.bgmEnabled || !isBgmId(id)) return; // nothing loads, PlayBgmSound is gated
@@ -435,13 +522,17 @@ function restoreLoadedBgm(s, intents) {
   intents.push({ play: 'bgm', id, loop: 1 });
 }
 
-/** CheckAndPlayBGM @0x8a7e8, the frame poll (timerCB @0x7ea9c post-flush,
+/* CheckAndPlayBGM @0x8a7e8, the frame poll (timerCB @0x7ea9c post-flush,
  *  GameFrame_Process @0x51eb8/@0x51ee0, EventMgr_Render @0x4c27c):
  *   _bBgmPlaying != 0 and clip present -> return;
  *   _bBgmPlaying != 0 and clip absent  -> res_loadBGMSound(_currentBgmClipIdx);
  *   _bBgmPlaying == 0 and clip present -> PlayBgmSound(_currentBgmClipIdx,_isCurrentBgmClipLoop);
  *   _bBgmPlaying == 0 and clip absent  -> res_loadBGMSound(_currentBgmClipIdx).
  *  res_loadBGMSound @0x8a7cc = release + LoadBGMSound + timeBgmInit (armed=0). */
+/**
+ * @param {any} s
+ * @param {any} intents
+ */
 function pollBgm(s, intents) {
   if (s.bgmArmed) {
     if (!s.clipLoaded && s.currentBgmIdx !== -1) reloadBgm(s, s.currentBgmIdx, intents);
@@ -454,6 +545,11 @@ function pollBgm(s, intents) {
   startClip(s, s.currentBgmIdx, s.currentBgmLoop, intents);
 }
 
+/**
+ * @param {any} s
+ * @param {any} id
+ * @param {any} intents
+ */
 function reloadBgm(s, id, intents) {
   intents.push(...releaseBgm(s)); // res_freeBGMSound @0x8a7d4 (Stop+Free)
   if (!s.bgmEnabled || !isBgmId(id)) return;
@@ -466,7 +562,11 @@ function reloadBgm(s, id, intents) {
 
 /** ROP3-B25 S16-10 / S12-07 (2차): a show must not resurrect the stale loaded
  *  BGM on an in-game silent stretch, nor force title BGM for an out-of-game
- *  collection CharMenu. Fires the suppressing patch; true => keep silent. */
+ *  collection CharMenu. Fires the suppressing patch; true => keep silent. 
+ * @param {any} s
+ * @param {any} event
+ * @param {any} policy
+ */
 function isShowSuppressed(s, event, policy) {
   if (s.requestedBgmIdx < 0 && event.inGame === true
     && applyRoP3Patch(policy, 'ROP3-B25', 'audio:showSilentInGame', { loadedBgmIdx: s.loadedBgmIdx })) return true;
@@ -475,7 +575,7 @@ function isShowSuppressed(s, event, policy) {
   return false;
 }
 
-/** ROP3-B25 S16-05 (silent) + S16-R2-04 (coalesce): closing Sound options must
+/* ROP3-B25 S16-05 (silent) + S16-R2-04 (coalesce): closing Sound options must
  *  not resurrect a track a script explicitly released (setPlayBg idx<0), and
  *  the in-game Back trace's TWO SM_PlayBg calls (@0x59d70 + @0x59c00) must not
  *  restart the track twice. Fires the suppressing patch; true => skip restore.
@@ -489,6 +589,11 @@ function isShowSuppressed(s, event, policy) {
  *  close restores from silence (playingBgmIdx null), the second sees the same
  *  track already audible and skips. duplicateCount alone cannot decide the
  *  first event — the native in-game Back path always carries two. */
+/**
+ * @param {any} s
+ * @param {any} event
+ * @param {any} policy
+ */
 function isOptionsCloseSuppressed(s, event, policy) {
   if (s.bgmSilencedByScript
     && applyRoP3Patch(policy, 'ROP3-B25', 'audio:optionsCloseSilent', { loadedBgmIdx: s.loadedBgmIdx })) return true;
@@ -503,6 +608,10 @@ export const RO_P3_AUDIO_EVENT_TYPES = Object.freeze([
   'opcode', 'menu', 'title', 'cue', 'gameover', 'staffRoll', 'minigame', 'options',
 ]);
 
+/**
+ * @param {any} operand
+ * @param {any} context
+ */
 function requireByte(operand, context) {
   if (!isInt(operand) || operand < 0 || operand > 255) {
     throw rop3AudioError(`audio: ${context} needs an unsigned operand byte 0..255, got ${operand}`);
@@ -510,6 +619,14 @@ function requireByte(operand, context) {
   return operand;
 }
 
+/**
+ * @param {any} s
+ * @param {any} id
+ * @param {any} site
+ * @param {any} detail
+ * @param {any} intents
+ * @param {any} policy
+ */
 function pushSfxIntent(s, id, site, detail, intents, policy) {
   if (!s.sfxEnabled && isRoP3PatchEnabled('ROP3-B05', policy)) {
     fireRoP3Patch('ROP3-B05', site, detail, policy);
@@ -518,10 +635,16 @@ function pushSfxIntent(s, id, site, detail, intents, policy) {
   intents.push({ play: 'sfx', id });
 }
 
-/** Map / scene-entry / first-draw / hide / reassert lanes extracted from
+/* Map / scene-entry / first-draw / hide / reassert lanes extracted from
  *  advanceRoP3Audio (Map_eventSceneInfo @0x722c0, CheckAndPlayBGM @0x8a7e8,
  *  GameFrame_Process @0x51ef8 with ROP3-B25 audio:firstDrawSilent, HideNotify
  *  @0x6e5f4, onMsgMapEvent @0x4c448). Returns frozen {state,intents} or null. */
+/**
+ * @param {any} s
+ * @param {any} event
+ * @param {any} intents
+ * @param {any} policy
+ */
 function advanceAudioMapOrFirstDraw(s, event, intents, policy) {
   if (!['map', 'mapHeader', 'poll', 'firstDraw', 'hide', 'bgmReassert'].includes(event.type)) return null;
   if (event.type === 'map') {
@@ -554,8 +677,14 @@ function advanceAudioMapOrFirstDraw(s, event, intents, policy) {
   }
   return null;
 }
-/** Show lane (MainFrame_Null @0x6dad8 / ShowNotifySM @0x6e560 / GameShowNotifySM
+/* Show lane (MainFrame_Null @0x6dad8 / ShowNotifySM @0x6e560 / GameShowNotifySM
  *  @0x6e534) with ROP3-B25 isShowSuppressed (S16-10 / S12-R2-07). */
+/**
+ * @param {any} s
+ * @param {any} event
+ * @param {any} intents
+ * @param {any} policy
+ */
 function advanceAudioShow(s, event, intents, policy) {
   if (event.type !== 'show') return null;
   let shouldPlay = event.callback === 'null' || event.callback === 'MainFrame_Null'
@@ -567,8 +696,14 @@ function advanceAudioShow(s, event, intents, policy) {
   if (shouldPlay) startClip(s, s.loadedBgmIdx, 1, intents);
   return { state: Object.freeze(s), intents: Object.freeze(intents.map(validateAudioIntent)) };
 }
-/** Audio-opcode lane: ops 91/92/28 (@0x45c10/@0x45c34/@0x4b12c). SFX has no
+/* Audio-opcode lane: ops 91/92/28 (@0x45c10/@0x45c34/@0x4b12c). SFX has no
  *  row-2 gate (SM_PlayEff @0x8a4b8 / S17-V02 / S08-09 parity). */
+/**
+ * @param {any} s
+ * @param {any} event
+ * @param {any} intents
+ * @param {any} policy
+ */
 function advanceAudioOpcode(s, event, intents, policy) {
   if (event.type !== 'opcode') return null;
   if (!isInt(event.opcode)) throw rop3AudioError(`audio: opcode event needs an integer opcode, got ${event.opcode}`);
@@ -589,9 +724,15 @@ function advanceAudioOpcode(s, event, intents, policy) {
   }
   throw rop3AudioError(`audio: opcode ${event.opcode} is not an audio opcode (this module owns 91/92/28 only)`);
 }
-/** Menu / options lanes (MainMenu nf3 @0x6d85c, OptSndMenu @0x53aac/@0x59c00,
+/* Menu / options lanes (MainMenu nf3 @0x6d85c, OptSndMenu @0x53aac/@0x59c00,
  *  StartMenu @0x8efd4/@0x8ee64, front release/restore, OptMainMenu_setValue
  *  @0x53cb4 with ROP3-B25 audio:coalesceOptSndClose / optionsCloseSilent). */
+/**
+ * @param {any} s
+ * @param {any} event
+ * @param {any} intents
+ * @param {any} policy
+ */
 function advanceAudioMenuOrOptions(s, event, intents, policy) {
   if (event.type !== 'menu' && event.type !== 'options') return null;
   if (event.type === 'options') {
@@ -629,14 +770,18 @@ function advanceAudioMenuOrOptions(s, event, intents, policy) {
 }
 /** The pure decision step: (state, event) -> { state, intents }. Throws
  *  RoP3AudioError on anything malformed — never shrugs. Exported so the
- *  BGM decision table is testable without any player object. */
+ *  BGM decision table is testable without any player object. 
+ * @param {any} state
+ * @param {any} event
+ * @param {any} arg1
+ */
 export function advanceRoP3Audio(state, event, { policy = null } = {}) {
   validateRoP3AudioState(state);
   if (!event || typeof event !== 'object' || typeof event.type !== 'string') {
     throw rop3AudioError(`audio: event must be { type, ... }, got ${JSON.stringify(event)}`);
   }
   const s = { ...state };
-  const intents = [];
+  /** @type {any[]} */ const intents = [];
   const mapResult = advanceAudioMapOrFirstDraw(s, event, intents, policy);
   if (mapResult) return mapResult;
   const showResult = advanceAudioShow(s, event, intents, policy);
@@ -688,12 +833,282 @@ export function advanceRoP3Audio(state, event, { policy = null } = {}) {
 
 /* -------------------------------------------------------------- adapter -- */
 
-export function createRoP3AudioAdapter(ctx = {}) {
+/** @param {any} el @param {{ pause?: boolean }} [options] */
+function releaseAudioElement(el, { pause = true } = {}) {
+  if (!el) return;
+  if (pause) {
+    try { el.pause(); } catch { /* expected: released player may already be detached */ }
+  }
+  try { el.onended = null; el.onerror = null; } catch { /* expected: stub player may reject listener clearing */ }
+  try { el.src = ''; } catch { /* expected: stub player may reject src clearing */ }
+  try { el.removeAttribute?.('src'); } catch { /* expected: stub player may lack attribute removal */ }
+  try { el.load?.(); } catch { /* expected: releasing the media decoder buffer is best-effort */ }
+}
+
+/** @param {any} env @param {any} el @returns {number | null} */
+function applyAudioVolume(env, el) {
+  if (!el) return null;
+  const gain = Math.max(0, Math.min(1, (env.live.policy.volumeLevel * VOLUME_NATIVE_SCALE) / VOLUME_FULL));
+  try { el.volume = gain; } catch { /* expected: volume is best-effort on stub players */ }
+  return gain;
+}
+
+/** @param {any} env @param {any} el @param {any} syncError @param {any} promise */
+function settleRoP3Bgm(env, el, syncError, promise) {
+  /** @param {any} error */
+  const fail = (error) => {
+    if (env.live.bgmEl !== el) return;
+    env.live.bgmBlocked = env.live.bgmId;
+    env.publish('rop3AudioBlocked', '1');
+    env.publish('rop3AudioError', String(error?.name === 'NotAllowedError' ? 'autoplay-blocked' : (error?.message ?? error)));
+  };
+  if (syncError) { fail(syncError); return; }
+  if (promise && typeof promise.then === 'function') {
+    promise.then(
+      () => { if (env.live.bgmEl === el) { env.live.bgmBlocked = null; env.publish('rop3AudioBlocked', '0'); } },
+      /**
+       * @param {any} error
+       */
+      (error) => fail(error),
+    );
+  }
+}
+
+/** @param {any} env @param {number} id */
+function playRoP3Bgm(env, id) {
+  const { live, ctx, publish, createPlayer } = env;
+  const src = bgmSrc(id, ctx.siteBase);
+  if (live.bgmEl && live.bgmId === id) return; // policy coalesced; belt-and-braces
+  releaseAudioElement(live.bgmEl);
+  const el = createPlayer(src);
+  if (!el) { publish('rop3AudioError', `audio adapter: no player factory (id ${id})`); return; }
+  live.bgmEl = el;
+  live.bgmId = id;
+  applyAudioVolume(env, el); // EVERY play carries the level (native applier)
+  try { el.loop = true; } catch { /* expected: stub player may reject loop hint */ }
+  el.onended = () => {
+    if (live.bgmEl === el) {
+      live.bgmId = null;
+      live.bgmEl = null;
+    }
+    releaseAudioElement(el, { pause: false });
+  };
+  el.onerror = () => {
+    if (live.bgmEl === el) {
+      publish('rop3AudioError', `bgm ${id} media error`);
+      live.bgmEl = null;
+    }
+    releaseAudioElement(el);
+  };
+  let played;
+  try { played = el.play(); } catch (error) { settleRoP3Bgm(env, el, error, null); return; }
+  settleRoP3Bgm(env, el, null, played);
+  publish('rop3AudioBgm', `bgm:${id}`);
+}
+
+/** @param {any} env */
+function stopRoP3Bgm(env) {
+  releaseAudioElement(env.live.bgmEl);
+  env.live.bgmEl = null;
+  env.live.bgmId = null;
+  env.live.bgmBlocked = null;
+  env.publish('rop3AudioBgm', 'silent');
+  env.publish('rop3AudioBlocked', '0');
+}
+
+/** SoundPool max streams (AudioBridge.init setMaxStreams(8)). */
+const STREAM_POOL_MAX = 8;
+
+/** @param {any} env @param {number} id */
+function playRoP3Sfx(env, id) {
+  const { live, ctx, publish, createPlayer } = env;
+  const src = sfxSrc(id, ctx.siteBase);
+  if (live.sfx.size >= STREAM_POOL_MAX) {
+    // The oldest live stream is the one the pool steals; the retained
+    // per-sample streamId is NOT rewritten (older-tail behaviour).
+    const oldest = live.sfx.values().next().value;
+    live.sfx.delete(oldest);
+    releaseAudioElement(oldest);
+  }
+  const el = createPlayer(src);
+  if (!el) { publish('rop3AudioError', `audio adapter: no player factory (sfx ${id})`); return; }
+  live.sfx.add(el);
+  live.sfxLatest.set(id, el); // playSound pc24 overwrites the sample's ONE streamId
+  applyAudioVolume(env, el); // the SAME level cell scales SFX (shared applier)
+  /** @param {any} stream */
+  const forget = (stream) => {
+    if (live.sfx.delete(stream)) publish('rop3AudioSfx', String(live.sfx.size));
+    if (live.sfxLatest.get(id) === stream) live.sfxLatest.delete(id);
+  };
+  el.onended = () => { forget(el); releaseAudioElement(el, { pause: false }); };
+  el.onerror = () => { forget(el); releaseAudioElement(el); };
+  let played;
+  try { played = el.play(); } catch { /* expected: SFX never blocks the BGM lane */ }
+  if (played && typeof played.catch === 'function') {
+    played.catch(() => { forget(el); releaseAudioElement(el); });
+  }
+  publish('rop3AudioSfx', String(live.sfx.size));
+}
+
+/** @param {any} env @param {any} intent */
+function executeRoP3AudioIntent(env, intent) {
+  validateAudioIntent(intent); // fail loud on a foreign shape
+  if (intent.play === 'bgm') playRoP3Bgm(env, intent.id);
+  else if (intent.stop === 'bgm') stopRoP3Bgm(env);
+  else if (intent.play === 'sfx') playRoP3Sfx(env, intent.id);
+}
+
+/** @param {any} env */
+function publishRoP3AudioState(env) {
+  env.publish('rop3AudioState', jsonCap(env.live.policy));
+}
+
+/**
+ * Live-apply a volume change to SFX streams: patched (ROP3-B25) updates
+ * every live stream, original updates only each sample's latest stream.
+ * @param {any} env
+ */
+function applyLiveSfxVolumes(env) {
+  if (applyRoP3Patch(env.patchPolicy, 'ROP3-B25', 'audio:updateAllSfxStreams', { count: env.live.sfx.size })) {
+    for (const el of env.live.sfx) applyAudioVolume(env, el);
+    return;
+  }
+  for (const el of env.live.sfxLatest.values()) applyAudioVolume(env, el);
+}
+
+/** @param {any} env @param {string} site */
+function applyLiveBgmVolume(env, site) {
+  if (!env.live.bgmEl) return;
+  if (!isRoP3PatchEnabled('ROP3-B09', env.patchPolicy)) return;
+  fireRoP3Patch('ROP3-B09', site, { level: env.live.policy.volumeLevel }, env.patchPolicy);
+  applyAudioVolume(env, env.live.bgmEl);
+}
+
+/** @param {any} env @param {string} bgmSite */
+function applyVolumeChangeSideEffects(env, bgmSite) {
+  applyLiveSfxVolumes(env);
+  applyLiveBgmVolume(env, bgmSite);
+}
+
+/** @param {any} env @param {any} event @returns {any[]} */
+function handleRoP3AudioEvent(env, event) {
+  const { live, patchPolicy, publish } = env;
+  const prevLevel = live.policy.volumeLevel;
+  const step = advanceRoP3Audio(live.policy, event, { policy: patchPolicy });
+  live.policy = step.state;
+  live.lastIntents = [...step.intents];
+  if (step.state.volumeLevel !== prevLevel) {
+    applyVolumeChangeSideEffects(env, 'createRoP3AudioAdapter:handle');
+  }
+  for (const intent of step.intents) executeRoP3AudioIntent(env, intent);
+  publish('rop3AudioIntents', jsonCap(step.intents));
+  publishRoP3AudioState(env);
+  return step.intents;
+}
+
+/**
+ * Adopt persisted sob cells without firing sound. Returns false on a
+ * foreign/invalid lane. @param {any} env @param {any} cells
+ */
+function adoptRoP3AudioCells(env, cells) {
+  const { live, publishState } = { live: env.live, publishState: publishRoP3AudioState };
+  if (!cells) return false;
+  const merged = Object.freeze({
+    ...live.policy,
+    volumeLevel: cells.volumeLevel,
+    bgmEnabled: cells.bgmEnabled,
+    sfxEnabled: cells.sfxEnabled,
+  });
+  try { validateRoP3AudioState(merged); } catch { return false; }
+  const levelChanged = merged.volumeLevel !== live.policy.volumeLevel;
+  live.policy = merged;
+  if (levelChanged) applyVolumeChangeSideEffects(env, 'createRoP3AudioAdapter:adoptCells');
+  publishState(env);
+  return true;
+}
+
+/** @param {any} env @returns {boolean} */
+function suspendRoP3Audio(env) {
+  if (env.live.suspended) return false;
+  env.live.suspended = true;
+  handleRoP3AudioEvent(env, { type: 'hide' });
+  env.publish('rop3AudioSuspended', '1');
+  return true;
+}
+
+/** @param {any} opts @returns {boolean} */
+function resumeInGameFlag(opts) {
+  if (opts?.inGame !== undefined) return opts.inGame === true;
+  return opts?.replayBgm === true;
+}
+
+/** @param {any} opts @param {boolean} inGame @returns {string} */
+function defaultResumeCallback(opts, inGame) {
+  if (opts?.callback !== null && opts?.callback !== undefined) return opts.callback;
+  if (opts?.loadFrame) return 'null';
+  if (opts?.charMenu || opts?.replayBgm) return 'sm';
+  return inGame ? 'gamesm' : 'null';
+}
+
+/**
+ * ROP3-B22 (out-of-game BGM restore) then ROP3-B25 (char-menu silent
+ * out-of-game) callback adjustments, in native order.
+ * @param {any} env @param {any} opts @param {boolean} inGame @param {string} callback
+ * @returns {string}
+ */
+function adjustResumeCallback(env, opts, inGame, callback) {
+  let result = callback;
+  if (!inGame && result === 'null' && opts?.outGameResumeBgm === true
+    && isRoP3PatchEnabled('ROP3-B22', env.patchPolicy)) {
+    fireRoP3Patch('ROP3-B22', 'createRoP3AudioAdapter:resume', { inGame }, env.patchPolicy);
+    result = 'sm';
+  }
+  if (opts?.charMenu === true && !inGame && result === 'sm'
+    && applyRoP3Patch(env.patchPolicy, 'ROP3-B25', 'audio:charMenuSilentOutGame', {})) {
+    result = 'gamesm';
+  }
+  return result;
+}
+
+/** ShowNotify resume leg (adapter method `resume`). @param {any} env @param {any} opts */
+function resumeRoP3Audio(env, opts = {}) {
+  if (!env.live.suspended) return false;
+  env.live.suspended = false;
+  // ORIGINAL-BUG P3-S08-15: out-of-game Help/Options resume stays silent on
+  // ShowNotify; only an in-game show restarts the current scene track.
+  const inGame = resumeInGameFlag(opts);
+  let callback = defaultResumeCallback(opts, inGame);
+  callback = adjustResumeCallback(env, opts, inGame, callback);
+  handleRoP3AudioEvent(env, { type: 'show', inGame, callback });
+  env.publish('rop3AudioSuspended', '0');
+  return true;
+}
+
+/** Preload S_EFF_00..32 at startup (LoadEffectSound). @param {any} env @returns {number} */
+function preloadRoP3Effects(env) {
+  const { live, ctx, createPlayer } = env;
+  if (live.bank.length > 0) return live.bank.length;
+  for (let id = SFX_ID_MIN; id <= SFX_ID_MAX; id += 1) {
+    let el = null;
+    try { el = createPlayer(sfxSrc(id, ctx.siteBase)); } catch { el = null; }
+    if (!el) continue;
+    try { el.preload = 'auto'; } catch { /* expected: preload hint is best-effort on stub players */ }
+    try { el.loop = false; } catch { /* expected: loop hint is best-effort on stub players */ }
+    applyAudioVolume(env, el);
+    try { el.load?.(); } catch { /* expected: preload decode is best-effort on stub players */ }
+    live.bank.push(el);
+  }
+  return live.bank.length;
+}
+
+/** @param {any} ctx */
+function makeRoP3AudioEnv(ctx) {
   const publish = makePublisher(ctx);
   const patchPolicy = ctx.policy ?? null;
+  /** @type {(src: string) => any} */
   const createPlayer = typeof ctx.createPlayer === 'function'
     ? ctx.createPlayer
-    : (src) => (typeof Audio === 'function' ? new Audio(src) : null);
+    : /** @param {any} src */ (src) => (typeof Audio === 'function' ? new Audio(src) : null);
   const live = {
     mounted: false,
     policy: initialRoP3AudioState(),
@@ -701,405 +1116,191 @@ export function createRoP3AudioAdapter(ctx = {}) {
     bgmId: null,
     bgmBlocked: null, // id whose play() rejected — retried on the next gesture
     sfx: new Set(),   // the live SoundPool streams (max STREAM_POOL_MAX, see playSfx)
-    sfxLatest: new Map(), // id -> the retained latest stream (AudioBridge.applySoundVolume)
-    bank: [],         // LoadEffectSound @0x8a588: S_EFF_00..32 preloaded at init
+    sfxLatest: new Map(), // id -> the retained latest stream
+    bank: [],         // LoadEffectSound: S_EFF_00..32 preloaded at init
     lastIntents: [],
     optionsRestored: false, // lazy sob-lane restore already attempted
-    suspended: false, // [p3-G3] app hidden: BGM stopped / pump frozen (GameFrame_HideNotify @0x50180)
+    suspended: false, // [p3-G3] app hidden: BGM stopped / pump frozen
   };
+  return { ctx, publish, patchPolicy, createPlayer, live };
+}
 
-  function release(el, { pause = true } = {}) {
-    if (!el) return;
-    if (pause) {
-      try { el.pause(); } catch { /* released player hint */ }
-    }
-    try { el.onended = null; el.onerror = null; } catch { /* listener hint */ }
-    try { el.src = ''; } catch { /* src hint */ }
-    try { el.removeAttribute?.('src'); } catch { /* attribute hint */ }
-    try { el.load?.(); } catch { /* release media decoder buffer */ }
+/** @param {any} env @returns {boolean} */
+function mountRoP3AudioAdapter(env) {
+  const { live, ctx } = env;
+  live.mounted = true;
+  live.optionsRestored = adoptRoP3AudioCells(
+    env, optionCellsFromLane(callSeam(ctx.session, 'loadAudioOptions')),
+  ) || live.optionsRestored;
+  preloadRoP3Effects(env);
+  publishRoP3AudioState(env);
+  env.publish('rop3AudioBgm', live.policy.playingBgmIdx === null ? 'silent' : `bgm:${live.policy.playingBgmIdx}`);
+  return true;
+}
+
+/** @param {any} env @param {any} cells @returns {boolean} */
+function adoptOptionCellsRoP3(env, cells) {
+  env.live.optionsRestored = true;
+  return adoptRoP3AudioCells(env, cells);
+}
+
+/** @param {any} env @param {any} level @returns {number} */
+function setVolumeLevelRoP3(env, level) {
+  handleRoP3AudioEvent(env, { type: 'options', row: 0, value: level });
+  return env.live.policy.volumeLevel;
+}
+
+/** @param {any} env @param {any} saves @returns {number} */
+function restoreOptionsRoP3(env, saves) {
+  env.live.optionsRestored = adoptRoP3AudioCells(env, readOptionsLane(saves)) || env.live.optionsRestored;
+  return env.live.policy.volumeLevel;
+}
+
+/** @param {any} env @param {any} act @param {any} saves @param {any} opts @returns {string} */
+function handleOptionRowRoP3(env, act, saves, opts) {
+  const { live, ctx, publish } = env;
+  if (saves && !live.optionsRestored) {
+    live.optionsRestored = true;
+    adoptRoP3AudioCells(env, readOptionsLane(saves)); // cycle FROM the persisted state
   }
-
-  /** The @0x8a2c4 applier, port scale: level*20 (@0x8a2e0 `mov r1,#0x14;
-   *  mul`) over the 0..100 clip domain (@0x94158) == level/5. ONE level for
-   *  BGM and SFX (the @0x8a564 thunk falls into the SFX tail @0x8a57c — no
-   *  second level exists). Instant set, never a ramp; stub players without a
-   *  volume sink keep whatever they carry. */
-  function applyVolume(el) {
-    if (!el) return null;
-    const gain = Math.max(0, Math.min(1, (live.policy.volumeLevel * VOLUME_NATIVE_SCALE) / VOLUME_FULL));
-    try { el.volume = gain; } catch { /* volume is best-effort on stub players */ }
-    return gain;
+  const row = optRowFromAct(act, { inGame: opts.inGame !== false });
+  if (row === -1) return 'none'; // bank miss / cancel 15004 / dead act 15009
+  const current = optionRowValue(live.policy, row);
+  const outcome = optionTapOutcome(row, current);
+  if (outcome.kind === 'noop') {
+    publish('rop3OptRow', `row:${row}:noop`);
+    return `row:${row}:noop`;
   }
+  handleRoP3AudioEvent(env, { type: 'options', row, value: outcome.value });
+  if (saves) writeOptionsLane(saves, ctx.session, optionCellsOf(live.policy));
+  publish('rop3OptRow', `row:${row}:${outcome.kind}:${outcome.value}`);
+  return `row:${row}:${outcome.kind}:${outcome.value}`;
+}
 
-  function playBgm(id) {
-    const src = bgmSrc(id, ctx.siteBase);
-    if (live.bgmEl && live.bgmId === id) return; // policy coalesced; belt-and-braces
-    release(live.bgmEl);
-    const el = createPlayer(src);
-    if (!el) { publish('rop3AudioError', `audio adapter: no player factory (id ${id})`); return; }
-    live.bgmEl = el;
-    live.bgmId = id;
-    applyVolume(el); // EVERY play carries the level (native @0x8a4f4 bl @0x8a2c4)
-    try { el.loop = true; } catch { /* loop hint */ }
-    el.onended = () => {
-      if (live.bgmEl === el) {
-        live.bgmId = null;
-        live.bgmEl = null;
-      }
-      release(el, { pause: false });
-    };
-    el.onerror = () => {
-      if (live.bgmEl === el) {
-        publish('rop3AudioError', `bgm ${id} media error`);
-        live.bgmEl = null;
-      }
-      release(el);
-    };
-    let played;
-    try { played = el.play(); } catch (error) { settleBgm(el, error); return; }
-    settleBgm(el, null, played);
-    publish('rop3AudioBgm', `bgm:${id}`);
-  }
+/** @param {any} env @returns {boolean} */
+function noteGestureRoP3(env) {
+  const { live, ctx } = env;
+  try { ctx.audioContext?.resume?.(); } catch { /* expected: gesture resume of the graph is best-effort */ }
+  if (live.suspended) return false; // [p3-G3] hidden: no retry until ShowNotify/resume
+  if (live.bgmBlocked === null) return false;
+  const id = live.bgmBlocked;
+  live.bgmBlocked = null;
+  releaseAudioElement(live.bgmEl);
+  live.bgmEl = null; live.bgmId = null;
+  playRoP3Bgm(env, id);
+  return true;
+}
 
-  function settleBgm(el, syncError, promise) {
-    const fail = (error) => {
-      if (live.bgmEl !== el) return;
-      live.bgmBlocked = live.bgmId;
-      publish('rop3AudioBlocked', '1');
-      publish('rop3AudioError', String(error?.name === 'NotAllowedError' ? 'autoplay-blocked' : (error?.message ?? error)));
-    };
-    if (syncError) { fail(syncError); return; }
-    if (promise && typeof promise.then === 'function') {
-      promise.then(
-        () => { if (live.bgmEl === el) { live.bgmBlocked = null; publish('rop3AudioBlocked', '0'); } },
-        (error) => fail(error),
-      );
-    }
-  }
+/** @param {any} env @returns {boolean} */
+function unmountRoP3Audio(env) {
+  const { live, publish } = env;
+  stopRoP3Bgm(env);
+  for (const el of live.sfx) releaseAudioElement(el);
+  live.sfx.clear();
+  live.sfxLatest.clear();
+  for (const el of live.bank) releaseAudioElement(el);
+  live.bank = [];
+  live.mounted = false;
+  publish('rop3AudioSfx', '0');
+  return true;
+}
 
-  function stopBgm() {
-    release(live.bgmEl);
-    live.bgmEl = null;
-    live.bgmId = null;
-    live.bgmBlocked = null;
-    publish('rop3AudioBgm', 'silent');
-    publish('rop3AudioBlocked', '0');
-  }
+/** @param {any} env */
+function statusRoP3Audio(env) {
+  const { live } = env;
+  return {
+    mounted: live.mounted,
+    policy: live.policy,
+    bgmId: live.bgmId,
+    blocked: live.bgmBlocked,
+    sfxLive: live.sfx.size,
+    sfxBank: live.bank.length,
+    lastIntents: live.lastIntents.slice(),
+    suspended: live.suspended,
+  };
+}
 
-  /** AudioBridge.init code_off 0x3c308 pc56-58: SoundPool.Builder.setMaxStreams(8).
-   *  playSound code_off 0x3c480 pc18-24 issues a fresh SoundPool.play and retains
-   *  its streamId for the sample; a ninth concurrent play evicts the oldest
-   *  still-playing stream (the Android pool's max-streams policy). */
-  const STREAM_POOL_MAX = 8;
+/** @param {any} env @param {any} intent @returns {boolean} */
+function playIntentRoP3(env, intent) {
+  executeRoP3AudioIntent(env, intent);
+  env.live.lastIntents = [intent];
+  env.publish('rop3AudioIntents', jsonCap([intent]));
+  return true;
+}
 
-  function playSfx(id) {
-    const src = sfxSrc(id, ctx.siteBase);
-    if (live.sfx.size >= STREAM_POOL_MAX) {
-      // The oldest live stream is the one the pool steals; the retained
-      // per-sample streamId is NOT rewritten (AudioBridge.applySoundVolume
-      // keeps pointing at the stolen id — S16-18's older-tail behaviour).
-      const oldest = live.sfx.values().next().value;
-      live.sfx.delete(oldest);
-      release(oldest);
-    }
-    const el = createPlayer(src);
-    if (!el) { publish('rop3AudioError', `audio adapter: no player factory (sfx ${id})`); return; }
-    live.sfx.add(el);
-    // ORIGINAL-BUG P3-S16-18: the bridge retains ONE streamId per sample (playSound pc24 overwrites it), so a volume edit mutes only the latest overlapping instance; older tails keep their old gain.
-    live.sfxLatest.set(id, el); // playSound pc24 overwrites the sample's ONE streamId
-    applyVolume(el); // the SAME level cell scales SFX (shared @0x8a2c4 applier)
-    el.onended = () => {
-      if (live.sfx.delete(el)) publish('rop3AudioSfx', String(live.sfx.size));
-      if (live.sfxLatest.get(id) === el) live.sfxLatest.delete(id);
-      release(el, { pause: false });
-    };
-    el.onerror = () => {
-      if (live.sfx.delete(el)) publish('rop3AudioSfx', String(live.sfx.size));
-      if (live.sfxLatest.get(id) === el) live.sfxLatest.delete(id);
-      release(el);
-    };
-    let played;
-    try { played = el.play(); } catch { /* SFX never blocks the BGM lane */ }
-    if (played && typeof played.catch === 'function') played.catch(() => {
-      if (live.sfx.delete(el)) publish('rop3AudioSfx', String(live.sfx.size));
-      if (live.sfxLatest.get(id) === el) live.sfxLatest.delete(id);
-      release(el);
-    });
-    publish('rop3AudioSfx', String(live.sfx.size));
-  }
+/** @param {any} env @param {any} on @returns {boolean} */
+function setBgmEnabledRoP3(env, on) {
+  env.live.policy = withBgmEnabled(env.live.policy, on);
+  publishRoP3AudioState(env);
+  return env.live.policy.bgmEnabled;
+}
 
-  function execute(intent) {
-    validateAudioIntent(intent); // fail loud on a foreign shape
-    if (intent.play === 'bgm') playBgm(intent.id);
-    else if (intent.stop === 'bgm') stopBgm();
-    else if (intent.play === 'sfx') playSfx(intent.id);
-  }
+/** @param {any} env @param {any} on @returns {boolean} */
+function setSfxEnabledRoP3(env, on) {
+  env.live.policy = withSfxEnabled(env.live.policy, on);
+  publishRoP3AudioState(env);
+  return env.live.policy.sfxEnabled;
+}
 
-  function publishState() {
-    publish('rop3AudioState', jsonCap(live.policy));
-  }
-
-  function handle(event) {
-    const prevLevel = live.policy.volumeLevel;
-    const step = advanceRoP3Audio(live.policy, event, { policy: patchPolicy });
-    live.policy = step.state;
-    live.lastIntents = [...step.intents];
-    if (step.state.volumeLevel !== prevLevel) {
-      // ORIGINAL-BUG P3-S16-R2-02: SM_SetVolume @0x8a2c0 branches to SetEffectVolume @0x8a27c, which scales _pEffectClip only; playing BGM is not updated until the next PlayBgmSound.
-      // SM_SetVolume's live-apply half (@0x8a2a4-@0x8a2b0) runs INSIDE the
-      // setValue BEFORE afterSetValue's feedback ping. It lands on the retained
-      // latest stream of EVERY loaded effect sample (MC_mdaClipSetVolume(effect0) +
-      // AndroidService::setSoundVolume -> AudioBridge.applySoundVolume code_off 0x3c1d4 pc27-41).
-      // Older overlapping stream ids were overwritten in the sample's single SoundClip and stay
-      // at their old gain (the original bug S16-18).
-      if (applyRoP3Patch(patchPolicy, 'ROP3-B25', 'audio:updateAllSfxStreams', { count: live.sfx.size })) {
-        for (const el of live.sfx) applyVolume(el);
-      } else {
-        for (const el of live.sfxLatest.values()) applyVolume(el);
-      }
-      if (live.bgmEl && isRoP3PatchEnabled('ROP3-B09', patchPolicy)) {
-        fireRoP3Patch('ROP3-B09', 'createRoP3AudioAdapter:handle', { level: live.policy.volumeLevel }, patchPolicy);
-        applyVolume(live.bgmEl);
-      }
-    }
-    for (const intent of step.intents) execute(intent);
-    publish('rop3AudioIntents', jsonCap(step.intents));
-    publishState();
-    return step.intents;
-  }
-
-  /** Adopt persisted sob cells without firing sound (the GameData-load path:
-   *  RAM lands, the next play reads it; a level change on a live track still
-   *  gets the @0x8a2a4 treatment). Returns false on a foreign/invalid lane. */
-  function adoptCells(cells) {
-    if (!cells) return false;
-    const merged = Object.freeze({
-      ...live.policy,
-      volumeLevel: cells.volumeLevel,
-      bgmEnabled: cells.bgmEnabled,
-      sfxEnabled: cells.sfxEnabled,
-    });
-    try { validateRoP3AudioState(merged); } catch { return false; }
-    const levelChanged = merged.volumeLevel !== live.policy.volumeLevel;
-    live.policy = merged;
-    if (levelChanged) {
-      // ORIGINAL-BUG P3-S16-R2-02: SM_SetVolume @0x8a2c0 branches to SetEffectVolume @0x8a27c, which scales _pEffectClip only; playing BGM is not updated until the next PlayBgmSound.
-      if (applyRoP3Patch(patchPolicy, 'ROP3-B25', 'audio:updateAllSfxStreams', { count: live.sfx.size })) {
-        for (const el of live.sfx) applyVolume(el);
-      } else {
-        for (const el of live.sfxLatest.values()) applyVolume(el);
-      }
-      if (live.bgmEl && isRoP3PatchEnabled('ROP3-B09', patchPolicy)) {
-        fireRoP3Patch('ROP3-B09', 'createRoP3AudioAdapter:adoptCells', { level: live.policy.volumeLevel }, patchPolicy);
-        applyVolume(live.bgmEl);
-      }
-    }
-    publishState();
-    return true;
-  }
-
-  /** [p3-G3] no-hide-show-lifecycle-pack3: MainFrame_HideNotify @0x6e5f4
-   *  invokes the installed GameFrame_HideNotify @0x50180 / MainFrame_
-   *  GameHideNotifySM @0x6e584 (both -> SM_StopSound @0x8a438) and then
-   *  tails SM_StopSound itself. StopBgmSound @0x8a3c8 stops the player and
-   *  clears _bBgmPlaying/_currentBgmClipIdx but KEEPS the clip (FreeBGMSound
-   *  is not on this path), and it never touches the SoundPool effect streams:
-   *  ordinary one-shots keep playing to completion (no pause/free call exists
-   *  on the hide path). The reducer records the Stop so the ShowNotify leg
-   *  can replay the loaded latch. */
-  function suspend() {
-    if (live.suspended) return false;
-    live.suspended = true;
-    handle({ type: 'hide' });
-    publish('rop3AudioSuspended', '1');
-    return true;
-  }
-  /** [p3-G3] MainFrame_ShowNotify @0x6e594 -> installed GameShowNotifySM
-   *  @0x6e534: only when _bInGame != 0 it tails SM_PlayBg(1) @0x8a564 (which
-   *  reads the LOADED latch _iBgIdx and, with a null clip, merely arms the
-   *  stale ID; the polls reload/play it — S16-10). MainMenu_initVal leaves
-   *  _bInGame = 0, so the main menu issues NO PlayBg here: BG00 returns on
-   *  the next post-paint CheckPlayBGM poll (timerCB @0x7ea9c — S16-12).
-   *  MainFrame_ShowNotify itself only remains ResumeSound @0x8a1ac, which is
-   *  limited to effect ids 126/127 (absent from the shipped scripts). */
-  function resume(opts = {}) {
-    if (!live.suspended) return false;
-    live.suspended = false;
-    // ORIGINAL-BUG P3-S08-15: out-of-game Help/Options resume therefore stays
-    // silent on ShowNotify (@0x6e544..@0x6e54c returns without SM_PlayBg when
-    // _bInGame == 0); only an in-game show restarts the current scene track.
-    const inGame = opts?.inGame !== undefined ? opts.inGame === true : opts?.replayBgm === true;
-    let callback = opts?.callback ?? (opts?.loadFrame ? 'null' : ((opts?.charMenu || opts?.replayBgm) ? 'sm' : (inGame ? 'gamesm' : 'null')));
-    if (!inGame && callback === 'null' && opts?.outGameResumeBgm === true && isRoP3PatchEnabled('ROP3-B22', patchPolicy)) {
-      fireRoP3Patch('ROP3-B22', 'createRoP3AudioAdapter:resume', { inGame }, patchPolicy);
-      callback = 'sm';
-    }
-    if (opts?.charMenu === true && !inGame && callback === 'sm'
-      && applyRoP3Patch(patchPolicy, 'ROP3-B25', 'audio:charMenuSilentOutGame', {})) {
-      callback = 'gamesm';
-    }
-    handle({ type: 'show', inGame, callback });
-    publish('rop3AudioSuspended', '0');
-    return true;
-  }
-
-  /** LoadEffectSound @0x8a588 (MainFrame_Initialize @0x6e6f0): create/load
-   *  S_EFF_00..32 from the local VFS during startup, BEFORE any splash/title/
-   *  menu input. The loop stops at 33 (`cmp r8,#0x21 @0x8a634`). The browser
-   *  keeps the autoplay gate on PLAY; this preload only fetches/decodes. */
-  function preloadEffects() {
-    if (live.bank.length > 0) return live.bank.length;
-    for (let id = SFX_ID_MIN; id <= SFX_ID_MAX; id += 1) {
-      let el = null;
-      try { el = createPlayer(sfxSrc(id, ctx.siteBase)); } catch { el = null; }
-      if (!el) continue;
-      try { el.preload = 'auto'; } catch { /* preload hint */ }
-      try { el.loop = false; } catch { /* loop hint */ }
-      applyVolume(el);
-      try { el.load?.(); } catch { /* decode hint */ }
-      live.bank.push(el);
-    }
-    return live.bank.length;
-  }
-
+/** @param {any} [ctx]  @param {any} ctx*/
+export function createRoP3AudioAdapter(ctx = {}) {
+  const env = makeRoP3AudioEnv(ctx);
   return Object.freeze({
     surface: 'audio',
-    mount() {
-      live.mounted = true;
-      // Boot restore of the persisted sob lane through the OPTIONAL session
-      // seam `loadAudioOptions` (callSeam is null-safe: the wrapper may not
-      // expose it — then the native factory cells stand, level 5 = full).
-      live.optionsRestored = adoptCells(
-        optionCellsFromLane(callSeam(ctx.session, 'loadAudioOptions')),
-      ) || live.optionsRestored;
-      preloadEffects(); // SM_soundMgrInit -> LoadEffectSound, in MainFrame_Initialize
-      publishState();
-      publish('rop3AudioBgm', live.policy.playingBgmIdx === null ? 'silent' : `bgm:${live.policy.playingBgmIdx}`);
-      return true;
-    },
-    /** Feed one policy event: runs the decision step and executes its intents. */
-    handle,
-    /** CheckAndPlayBGM @0x8a7e8 frame poll: timerCB @0x7ea9c post-flush,
-     *  GameFrame_Process @0x51eb8/@0x51ee0, EventMgr_Render @0x4c27c. */
-    poll() {
-      return handle({ type: 'poll' });
-    },
-    handleAll: (events) => events.flatMap((e) => [...handle(e)]),
-    /** Execute a hand-built intent (bypasses the policy; still validated). */
-    playIntent(intent) {
-      execute(intent);
-      live.lastIntents = [intent];
-      publish('rop3AudioIntents', jsonCap([intent]));
-      return true;
-    },
-    /** [rop3-parity-title-menu] Silent adoption of the native "o_g" cells
-     *  (GameData_loadOptData @0x4dbac runs setValue per cell: cell stores, no
-     *  OptMainMenu_afterSetValue ping). Marks the options restored so the
-     *  legacy lane is never re-read over them. */
-    adoptOptionCells(cells) {
-      live.optionsRestored = true;
-      return adoptCells(cells);
-    },
-    /** SM_StopSound @0x8a438 -> b @0x8a434 -> StopBgmSound @0x8a3c8: stops the
-     *  playing BGM clip (and _currentBgmClipIdx := -1 @0x8a3fc); the clip
-     *  stays loaded. Native SM_StopSound never touches the effect clips. */
-    stopSound() {
-      handle({ type: 'hide' });
-      return true;
-    },
-    setBgmEnabled(on) {
-      live.policy = withBgmEnabled(live.policy, on);
-      publishState();
-      return live.policy.bgmEnabled;
-    },
-    setSfxEnabled(on) {
-      live.policy = withSfxEnabled(live.policy, on);
-      publishState();
-      return live.policy.sfxEnabled;
-    },
-    /** Direct SM_SetVolume equivalent (cell store @0x8a298 + live-apply
-     *  twin @0x8a2a4): goes through the reducer so the adapter's apply
-     *  bookkeeping (live-track gain, publish) runs identically. */
-    setVolumeLevel(level) {
-      handle({ type: 'options', row: 0, value: level });
-      return live.policy.volumeLevel;
-    },
-    /** Adopt persisted sob cells (volume level + the two gates) silently —
-     *  the save/load landing, not a row tap. */
-    restoreOptionsFromProfile(saves) {
-      live.optionsRestored = adoptCells(readOptionsLane(saves)) || live.optionsRestored;
-      return live.policy.volumeLevel;
-    },
-    /** THE OPTIONS ROW HANDLER — OptMainMenu row tap. Mounted from src/app.js
-     *  rop3LeafTap with ONE line (reported, not applied):
-     *    if (leaf.kind === 'opt') return rop3Host.audio.handleOptionRow(act, rop3Host.saves);
-     *  act -> row (decode + tap cycle in options3.js) -> policy options event
-     *  (setValue -> SM_SetVolume store + live apply; gates) -> lane persist
-     *  through the saves seam. Row 3+/dead acts are the DEFAULT arm @0x53d40. */
-    handleOptionRow(act, saves = null, opts = {}) {
-      if (saves && !live.optionsRestored) {
-        live.optionsRestored = true;
-        adoptCells(readOptionsLane(saves)); // cycle FROM the persisted state
-      }
-      const row = optRowFromAct(act, { inGame: opts.inGame !== false });
-      if (row === -1) return 'none'; // bank miss / cancel 15004 / dead act 15009
-      const current = optionRowValue(live.policy, row);
-      const outcome = optionTapOutcome(row, current);
-      if (outcome.kind === 'noop') {
-        publish('rop3OptRow', `row:${row}:noop`);
-        return `row:${row}:noop`;
-      }
-      handle({ type: 'options', row, value: outcome.value });
-      if (saves) writeOptionsLane(saves, ctx.session, optionCellsOf(live.policy));
-      publish('rop3OptRow', `row:${row}:${outcome.kind}:${outcome.value}`);
-      return `row:${row}:${outcome.kind}:${outcome.value}`;
-    },
-    /** User gesture: resume the graph (if the host injected one) and retry a
-     *  blocked BGM through the direct-play path (the element that failed
-     *  inside rAF cannot play inside a gesture — release it first). */
-    noteGesture() {
-      try { ctx.audioContext?.resume?.(); } catch { /* best-effort */ }
-      if (live.suspended) return false; // [p3-G3] hidden: no retry until ShowNotify/resume
-      if (live.bgmBlocked === null) return false;
-      const id = live.bgmBlocked;
-      live.bgmBlocked = null;
-      release(live.bgmEl);
-      live.bgmEl = null; live.bgmId = null;
-      playBgm(id);
-      return true;
-    },
-    /** [p3-G3] HideNotify/ShowNotify legs (host lifecycle owner wires these
-     *  to visibilitychange/pagehide/blur + focus/pageshow, pack-2 shape). */
-    suspend,
-    resume,
-    tick() { return 0; }, // audio is event-driven: no frame cadence to hold
-    paint() { return null; },
-    handlePointer() { return null; },
-    handleClientPointer() { return null; },
-    handleKey() { return null; },
-    dismiss() { return false; },
-    unmount() {
-      stopBgm();
-      for (const el of live.sfx) release(el);
-      live.sfx.clear();
-      live.sfxLatest.clear();
-      for (const el of live.bank) release(el);
-      live.bank = [];
-      live.mounted = false;
-      publish('rop3AudioSfx', '0');
-      return true;
-    },
-    status() {
-      return {
-        mounted: live.mounted,
-        policy: live.policy,
-        bgmId: live.bgmId,
-        blocked: live.bgmBlocked,
-        sfxLive: live.sfx.size,
-        sfxBank: live.bank.length,
-        lastIntents: live.lastIntents.slice(),
-        suspended: live.suspended,
-      };
-    },
+    mount: () => mountRoP3AudioAdapter(env),
+    /**
+     * @param {any} event
+     */
+    handle: (/** @type {any} */ event) => handleRoP3AudioEvent(env, event),
+    poll: () => handleRoP3AudioEvent(env, { type: 'poll' }),
+    /**
+     * @param {any} events
+     */
+    handleAll: (/** @type {any[]} */ events) => events.flatMap(/** @param {any} e */ (e) => [...handleRoP3AudioEvent(env, e)]),
+    /**
+     * @param {any} intent
+     */
+    playIntent: (/** @type {any} */ intent) => playIntentRoP3(env, intent),
+    /**
+     * @param {any} cells
+     */
+    adoptOptionCells: (/** @type {any} */ cells) => adoptOptionCellsRoP3(env, cells),
+    stopSound: () => { handleRoP3AudioEvent(env, { type: 'hide' }); return true; },
+    /**
+     * @param {any} on
+     */
+    setBgmEnabled: (/** @type {any} */ on) => setBgmEnabledRoP3(env, on),
+    /**
+     * @param {any} on
+     */
+    setSfxEnabled: (/** @type {any} */ on) => setSfxEnabledRoP3(env, on),
+    /**
+     * @param {any} level
+     */
+    setVolumeLevel: (/** @type {any} */ level) => setVolumeLevelRoP3(env, level),
+    /**
+     * @param {any} saves
+     */
+    restoreOptionsFromProfile: (/** @type {any} */ saves) => restoreOptionsRoP3(env, saves),
+    /**
+     * @param {any} act
+     * @param {any} saves
+     * @param {any} opts
+     */
+    handleOptionRow: (/** @type {any} */ act, saves = null, opts = {}) => handleOptionRowRoP3(env, act, saves, opts),
+    noteGesture: () => noteGestureRoP3(env),
+    suspend: () => suspendRoP3Audio(env),
+    /**
+     * @param {any} opts
+     */
+    resume: (/** @type {any} */ opts = {}) => resumeRoP3Audio(env, opts),
+    tick: () => 0, // audio is event-driven: no frame cadence to hold
+    paint: () => null,
+    handlePointer: () => null,
+    handleClientPointer: () => null,
+    handleKey: () => null,
+    dismiss: () => false,
+    unmount: () => unmountRoP3Audio(env),
+    status: () => statusRoP3Audio(env),
   });
 }

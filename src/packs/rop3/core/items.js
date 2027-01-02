@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) item drivers — the I1 pipeline (USE / MERGE / DISASM / TRANSFER).
+// @ts-check
+/* GAME-PACK 3 (RoP3) item drivers — the I1 pipeline (USE / MERGE / DISASM / TRANSFER).
  *
  * Native words (fixture `tests/fixtures/rop3-itemuse-gameover-faithful/
  * native-words.json`; EVERY `bl` target below re-verified against
@@ -71,9 +72,12 @@ import { setMissionSwitchRoP3 } from './saves.js'; // [rop3-parity-lifecycle] na
 import { applyRoP3Patch } from './patches/policy.js';
 import * as W3 from './world.js'; // [P3-C11] the live cursor block is the single cursor owner
 
-/** Bag cap is owned by vm-rop3.js (`ROP3_ITEM_SLOT_COUNT` == findBlank
+/* Bag cap is owned by vm-rop3.js (`ROP3_ITEM_SLOT_COUNT` == findBlank
  *  `cmp r0,#0xf @0x694a0`); the drivers take it as a parameter so this
  *  module never duplicates the native word. */
+/**
+ * @param {any} cap
+ */
 function requireCap(cap) {
   if (!Number.isInteger(cap) || cap <= 0) {
     throw new TypeError(`rop3 items: bag cap must be a positive integer, got ${String(cap)}`);
@@ -81,6 +85,9 @@ function requireCap(cap) {
   return cap;
 }
 
+/**
+ * @param {any} session
+ */
 function requireGame(session) {
   const game = session?.game;
   if (!game || !Array.isArray(game.itemSlots)) {
@@ -90,9 +97,13 @@ function requireGame(session) {
   return game;
 }
 
-/** Room-idle gate: the native confirms run from the menu owner, never
+/* Room-idle gate: the native confirms run from the menu owner, never
  *  mid-drain (the @0x89b6c machine refuses while the interpreter owns the
  *  frame; the port fails closed on the aggregate wait/queue). */
+/**
+ * @param {any} session
+ * @param {any} name
+ */
 function requireIdle(session, name) {
   session.throwIfBlocked();
   if (session.wait !== null || (session.funcQueue?.length ?? 0) > 0) {
@@ -100,38 +111,54 @@ function requireIdle(session, name) {
   }
 }
 
+/**
+ * @param {any} game
+ */
 function heroOf(game) {
   return Number.isInteger(game.heroChar) ? game.heroChar : 0;
 }
 
 // ---- bag primitives (Item_insertItem @0x69510 / findBlank @0x6949c / removeItemAt @0x695dc) ----
 
-/** `findBlank @0x6949c`: `cmp r0,#0xf @0x694a0` (16 slots), out-of-range ->
+/* `findBlank @0x6949c`: `cmp r0,#0xf @0x694a0` (16 slots), out-of-range ->
  *  -1 (`mov r0,#0xff000000 @0x694fc`). The port bag is dense (the native
  *  @0x69630 shift-down keeps it packed), so the blank is the tail iff the
  *  bag is short of the cap. */
-/** One item-get notice per merge/disassembly result, in insert order: the
+/* One item-get notice per merge/disassembly result, in insert order: the
  *  first opens now (Item_setNotifyItem @0x69ce8 -> setEvtPopup(0, 0, item) +
  *  SM_PlayEff), the rest wait in session.roP3ItemNotices until each OK
  *  (QuickMenu_KeyPressed @0x89ab8 -> Item_checkGetItemList @0x69d2c). */
+/**
+ * @param {any} session
+ * @param {any} items
+ */
 function openItemNotices(session, items) {
-  const list = items.filter((t) => Number.isInteger(t) && t >= 0);
+  const list = items.filter(/** @param {any} t */ (t) => Number.isInteger(t) && t >= 0);
   if (list.length === 0) return;
   session.roP3ItemNotices = list.slice(1);
   session._openRoP3Popup(0, { itemId: list[0] }, { arg: 0 });
 }
 
+/**
+ * @param {any} game
+ * @param {any} cap
+ */
 export function findBlankRoP3(game, cap) {
   requireCap(cap);
   if (!Array.isArray(game.itemSlots)) throw new TypeError('rop3 items: game.itemSlots is required');
   return game.itemSlots.length < cap ? game.itemSlots.length : -1;
 }
 
-/** `Item_insertItem @0x69510`: findBlank (`bl @0x6951c`), full -> SILENT
+/* `Item_insertItem @0x69510`: findBlank (`bl @0x6951c`), full -> SILENT
  *  return 0 (`bmi @0x69550`), u8 catalog mask (`and r4,r4,#0xff @0x6953c`),
  *  halfword store (`strh @0x69548`). Returns true when stored, false when the
  *  bag is full — the CALLER decides whether that is fatal: the DISASM loop
  *  ignores it (`@0x69e28`), every other caller fails closed. */
+/**
+ * @param {any} game
+ * @param {any} type
+ * @param {any} cap
+ */
 export function insertItemRoP3(game, type, cap) {
   if (!Number.isInteger(type)) {
     throw new TypeError(`rop3 insertItem: item type must be an integer, got ${String(type)}`);
@@ -141,11 +168,15 @@ export function insertItemRoP3(game, type, cap) {
   return true;
 }
 
-/** `removeItemAt @0x695dc`: slot bound (`cmp r0,#0xe @0x695e0; bgt #0x69670 ->
+/* `removeItemAt @0x695dc`: slot bound (`cmp r0,#0xe @0x695e0; bgt #0x69670 ->
  *  @0x6965c strh -1,[r3,#0x1e]` cleanly clears slot 15 without shifting; for
  *  0..14 the halfword shift-down loop `@0x69630-0x69644` == port `splice` and
  *  clears slot 15). Native signed `bgt` omits `< 0` (`S11-K01`); the port keeps
  *  the `0..len-1` `RangeError` safety guard. Returns the removed TYPE. */
+/**
+ * @param {any} game
+ * @param {any} slot
+ */
 export function removeItemAtRoP3(game, slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot >= game.itemSlots.length) {
     throw new RangeError(`rop3 removeItemAt @0x695dc: slot ${String(slot)} outside 0..${game.itemSlots.length - 1}`);
@@ -153,19 +184,25 @@ export function removeItemAtRoP3(game, slot) {
   return game.itemSlots.splice(slot, 1)[0];
 }
 
-/** `GetCountAll @0x69584` (the bag-count read at `@0x4f6e0` and `@0x35a8c`). */
+/* `GetCountAll @0x69584` (the bag-count read at `@0x4f6e0` and `@0x35a8c`). */
+/**
+ * @param {any} game
+ */
 export function getCountAllRoP3(game) {
   return game.itemSlots.length;
 }
 
 // ---- arm chain (initUseData @0x4f678 / changeUseItem @0x4f6d4 / setUseItemMode @0x69ca8) ----
 
-/** `GameData_initUseData @0x4f678`: armed check (`ldrsh +0` `cmp #0`
+/* `GameData_initUseData @0x4f678`: armed check (`ldrsh +0` `cmp #0`
  *  @0x4f68c/0x4f690) -> ARMED-ONLY `setItemCursor(-1,-1)` (@0x4f698/0x4f6a0,
  *  the downgrade arm clears a type-1 cursor); tuple := -1,-1 (`mvn r2,#0;
  *  strb [r3,#2] @0x4f6b4; strh [r3] @0x4f6b8`); hero mirror
  *  (`strb [useData,#3] @0x4f6c0`). Pure state; the session drivers journal the
  *  cursor leg the native performs. */
+/**
+ * @param {any} game
+ */
 export function initUseDataRoP3(game) {
   const armed = (game.useData[0] ?? -1) >= 0;
   if (armed && game.cursorType === 1) game.cursorType = 0; // @0x35ae8 downgrade
@@ -174,7 +211,7 @@ export function initUseDataRoP3(game) {
   return armed ? 'disarmed' : 'cleared';
 }
 
-/** `GameData_changeUseItem @0x4f6d4`: count (`bl @0x69584 @0x4f6e0`),
+/* `GameData_changeUseItem @0x4f6d4`: count (`bl @0x69584 @0x4f6e0`),
  *  `strh id->[useData+0] @0x4f6fc`, useChar re-mirror unless the u8 bag
  *  count is exactly 1 (`cmp r0,#0x1000000 @0x4f6f8; beq`, `strb r3,[r2,#3] @0x4f710`), `cmp id,#0 @0x4f714`: negative ->
  *  `bl @0x4f678 initUseData @0x4f72c` ('cleared'); else the setItemCursor
@@ -182,6 +219,10 @@ export function initUseDataRoP3(game) {
  *  ENUM:=1 (`strb [r3,#0x12] @0x35ab0)` or downgrades 1->0 on an empty bag
  *  (@0x35ab8/@0x35ae8 — the type-2 +0x1a arm @0x35ad4 has no port cell and is
  *  NEVER touched). Returns 'armed' / 'cleared' / 'downgraded'. */
+/**
+ * @param {any} game
+ * @param {any} type
+ */
 export function changeUseItemRoP3(game, type) {
   if (!Number.isInteger(type)) {
     throw new TypeError(`rop3 changeUseItem @0x4f6d4: item id must be an integer, got ${String(type)}`);
@@ -204,12 +245,16 @@ export function changeUseItemRoP3(game, type) {
   return 'downgraded';
 }
 
-/** `Item_setUseItemMode @0x69ca8`: reads BOTH use cells (`ldrsb
+/* `Item_setUseItemMode @0x69ca8`: reads BOTH use cells (`ldrsb
  *  [useData,#2] @0x69cbc` mode, `ldrsh [useData] @0x69cc0` id), `setItemCursor`
  *  (`bl @0x35a68 @0x69ccc` — same ENUM/empty-downgrade arms as @0x4f728),
  *  `SetElementFunc` (`bl @0x503a8 @0x69cd0`) and visible `mov r0,#1 @0x69cd4`
  *  + `b @0x34fe8` (`strb [cursor,#0x22] @0x34ffc`). The port owns no
  *  element-func/visible cells, so both legs are journalled only. */
+/**
+ * @param {any} session
+ * @param {any} via
+ */
 export function setUseItemModeRoP3(session, via) {
   const game = requireGame(session);
   const mode = game.useData[1];
@@ -239,12 +284,16 @@ export function setUseItemModeRoP3(session, via) {
 
 // ---- the four drivers ----
 
-/** QuickMenu_MergeDisasmSuc @0x87d94: first-slot lookup @0x697fc, then
+/* QuickMenu_MergeDisasmSuc @0x87d94: first-slot lookup @0x697fc, then
  *  setItemCursor + changeItem (@0x36174 -> changeUseItem, TYPE:=1).
  *  This runs before the result notice owns the frame; it must not run the
  *  ordinary USE driver's setUseItemMode/SetElementFunc/visibility tail.
  *  Native sel=-1 reads bag[-1] (unmodelled adjacent memory). Keep that
  *  selection, record it, and downgrade the cursor without inventing an arm. */
+/**
+ * @param {any} session
+ * @param {any} result
+ */
 function selectItemResultRoP3(session, result) {
   const game = session.game;
   const selection = result < 0 ? -1 : game.itemSlots.indexOf(result);
@@ -264,10 +313,15 @@ function selectItemResultRoP3(session, result) {
   return selection;
 }
 
-/** USE: the item-leaf confirm on a slot — `changeUseItem @0x4f6d4` arm +
+/* USE: the item-leaf confirm on a slot — `changeUseItem @0x4f6d4` arm +
  *  `setUseItemMode @0x69ca8` cursor; NO table, NO popup. The script trigger 2
  *  (`inspect`/OnMsgEventOkKey) + the cond-12 gate downstream are what the arm
  *  enables. */
+/**
+ * @param {any} session
+ * @param {any} slot
+ * @param {any} cap
+ */
 export function useItemSlotRoP3(session, slot, cap) {
   requireIdle(session, 'useItemSlot @0x4f6d4');
   const game = requireGame(session);
@@ -291,7 +345,7 @@ export function useItemSlotRoP3(session, slot, cap) {
   return session.snapshot();
 }
 
-/** MERGE (assignment PROVISIONAL `@0x69e7c`). `rows` = the HELD item's four
+/* MERGE (assignment PROVISIONAL `@0x69e7c`). `rows` = the HELD item's four
  *  mix-slot recipe rows (`Item_setMergedItem @0x6a04c` 4-mix-byte items; the
  *  4-halfword pair check @0x69e98/@0x69eac/@0x69ec0/@0x69ed4 walks them in
  *  slot order) — each {in0,in1,results[]} or null for an absent slot.
@@ -306,6 +360,13 @@ export function useItemSlotRoP3(session, slot, cap) {
  *  results filter; a full-bag insert THROWS here (only @0x69e28 is pinned
  *  return-ignored). Notify @0x87d94 + popup tail @0x69ce8 (item acquisition,
  *  `strb (r0-1)` @0x69d0c -> type 0) + m0 tail `setMissionSwitch(0,1)`. */
+/**
+ * @param {any} session
+ * @param {any} slotHeld
+ * @param {any} slotPartner
+ * @param {any} rows
+ * @param {any} cap
+ */
 export function mergePairRoP3(session, slotHeld, slotPartner, rows, cap) {
   requireIdle(session, 'mergePair @0x69e7c');
   const game = requireGame(session);
@@ -334,7 +395,7 @@ export function mergePairRoP3(session, slotHeld, slotPartner, rows, cap) {
   if (!Array.isArray(row.results)) {
     throw new TypeError('rop3 MERGE @0x69e7c: matched row results[] required (insert order/count OPEN — a blank path fails closed)');
   }
-  const outputs = row.results.filter((t) => Number.isInteger(t) && t >= 0);
+  const outputs = row.results.filter(/** @param {any} t */ (t) => Number.isInteger(t) && t >= 0);
   // @0x69f18..0x69f30: a matched slot with both results -1 takes the same
   // state-4 failure sink, before consuming either input or awarding m0.
   if (outputs.length === 0) return { merged: false, held: typeHeld, partner: typePartner };
@@ -360,13 +421,13 @@ export function mergePairRoP3(session, slotHeld, slotPartner, rows, cap) {
   return { merged: true, held: typeHeld, partner: typePartner, result: primary, selection, snapshot: session.snapshot() };
 }
 
-/** ROP3-B27 full-bag guard: only a full two-output bag can lose an item. */
+/** ROP3-B27 full-bag guard: only a full two-output bag can lose an item.  @param {any} session @param {any} game @param {any} slot @param {any} row @param {any} cap @param {any} options*/
 function isFullBagDisasmBlocked(session, game, slot, row, cap, options) {
   if (game.itemSlots.length - 1 + row.outputs.length <= cap) return false;
   return applyRoP3Patch(options?.policy ?? session?.patchPolicy ?? null, 'ROP3-B27', 'items:disassembleFullBag', { slot, len: game.itemSlots.length, outputs: row.outputs.length });
 }
 
-/** DISASSEMBLE (assignment PROVISIONAL `@0x69dd4`). `row` = {id, outputs[]}
+/* DISASSEMBLE (assignment PROVISIONAL `@0x69dd4`). `row` = {id, outputs[]}
  *  (optionally parentItem) from the ITEM's `disAsm` table index — a missing
  *  row throws (the mixCount @0x6a830 source is host data; a blank path fails
  *  closed). Negative item -> fail notice sink (r0=5, @0x69e6c-@0x69e78) and
@@ -375,6 +436,13 @@ function isFullBagDisasmBlocked(session, game, slot, row, cap, options) {
  *  IGNORES the insert return: full-bag outputs drop silently (pack-1 D3
  *  shape). Notify @0x87d94 + popup tail @0x69ce8 + m1 `setMissionSwitch(1,1)`
  *  (@0x69e5c/@0x69e68). mixCount counts col1/col2 -> 1..2 outputs. */
+/**
+ * @param {any} session
+ * @param {any} slot
+ * @param {any} row
+ * @param {any} cap
+ * @param {any} options
+ */
 export function disassembleSlotRoP3(session, slot, row, cap, options = {}) {
   requireIdle(session, 'disassembleSlot @0x69dd4');
   const game = requireGame(session);
@@ -394,7 +462,7 @@ export function disassembleSlotRoP3(session, slot, row, cap, options = {}) {
   if (row.parentItem !== undefined && row.parentItem !== null && row.parentItem !== type) {
     throw new Error(`rop3 DISASM @0x69dd4: row ${row.id} belongs to item ${row.parentItem}, not ${type}`);
   }
-  const outputs = row.outputs.filter((t) => Number.isInteger(t) && t >= 0);
+  const outputs = row.outputs.filter(/** @param {any} t */ (t) => Number.isInteger(t) && t >= 0);
   if (outputs.length < 1 || outputs.length > 2) {
     throw new RangeError(`rop3 DISASM @0x69dd4: row ${row.id} has ${outputs.length} present outputs (mixCount @0x6a830 counts col1/col2 — 1..2)`);
   }
@@ -415,7 +483,7 @@ export function disassembleSlotRoP3(session, slot, row, cap, options = {}) {
   session.effects.push({ type: 'missionSwitch', mapId: session.mapId, id: 1, value: 1, via: 'disasm-m1' });
   session.effects.push({
     type: 'disassemble', mapId: session.mapId, disasmId: row.id,
-    consumed: type, outputs: outputs.map((t) => t & 0xff), via: 'disasm-69dd4',
+    consumed: type, outputs: outputs.map(/** @param {any} t */ (t) => t & 0xff), via: 'disasm-69dd4',
   });
   // Item_setNotifyItem(count, output0) @0x69e58: _cntGetItem = count-1; each OK
   // then notifies output[count - remain] (Item_checkGetItemList @0x69d60-0x69d98).
@@ -423,12 +491,16 @@ export function disassembleSlotRoP3(session, slot, row, cap, options = {}) {
   return { disassembled: true, consumed: type, outputs, result: primary, selection, snapshot: session.snapshot() };
 }
 
-/** TRANSFER = `QuickMenu_PassKey @0x89364`: `setUseChar` (`bl @0x4cb18`),
+/* TRANSFER = `QuickMenu_PassKey @0x89364`: `setUseChar` (`bl @0x4cb18`),
  *  `setUseItemMode` (`bl @0x69ca8 @0x89368`), m2 item-pass (`mov r0,#2 +
  *  bl @0x4eda4 @0x8936c-@0x89374`). Disarmed takes the fail sink
  *  (`mov r0,#0; b @0x87ef0 @0x89390-@0x8939c`): notice 0, NO char write, NO
  *  setUseItemMode, NO m2. The disarmed GUARD itself is inferred at the sink
  *  (the branch test is not in the words) — PROVISIONAL, and it fails closed. */
+/**
+ * @param {any} session
+ * @param {any} charId
+ */
 export function transferPassKeyRoP3(session, charId) {
   requireIdle(session, 'transferPassKey @0x89364');
   const game = requireGame(session);

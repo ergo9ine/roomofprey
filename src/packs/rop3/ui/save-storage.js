@@ -1,14 +1,36 @@
+// @ts-check
 // Web Storage commits one key at a time. Pair each gallery/reset or inventory
 // operation with its auxiliary record, committing the native run envelope last.
 // An interrupted write leaves enough information to undo only its own change.
+/**
+ * @param {any} storage
+ * @param {any} key
+ * @param {any} raw
+ * @returns {any}
+ */
 function put(storage, key, raw) {
   const result = raw === null ? storage.removeItem(key) : storage.setItem(key, raw);
   if (result === false) throw new Error('rop3 saves: storage rejected ' + key);
 }
 
+/**
+ * @param {any} storageOf
+ * @param {any} publish
+ * @param {any} _
+ * @returns {any}
+ */
 export function createRoP3SaveStorage(storageOf, publish, { runKey, profileKey, cashKey, pendingKey }) {
+    /**
+   * @param {any} error
+   * @returns {any}
+   */
   const report = (error) => publish('rop3SaveError', String(error?.message ?? error));
 
+    /**
+   * @param {any} storage
+   * @param {any} _
+   * @returns {any}
+   */
   function recover(storage, { reading = false, rollback = false } = {}) {
     const raw = storage.getItem(pendingKey);
     if (raw == null) return;
@@ -30,12 +52,21 @@ export function createRoP3SaveStorage(storageOf, publish, { runKey, profileKey, 
     }
   }
 
+    /**
+   * @param {any} storage
+   * @param {any} options
+   * @returns {any}
+   */
   function open(storage = storageOf(), options = {}) {
     if (!storage) throw new Error('rop3 saves: no storage available');
     recover(storage, options);
     return storage;
   }
 
+    /**
+   * @param {any} key
+   * @returns {any}
+   */
   function readEnvelope(key) {
     let raw;
     try {
@@ -54,6 +85,11 @@ export function createRoP3SaveStorage(storageOf, publish, { runKey, profileKey, 
     return { corrupt: true };
   }
 
+    /**
+   * @param {any} key
+   * @param {any} envelope
+   * @returns {any}
+   */
   function writeEnvelope(key, envelope) {
     try {
       put(open(), key, JSON.stringify(envelope));
@@ -64,6 +100,12 @@ export function createRoP3SaveStorage(storageOf, publish, { runKey, profileKey, 
     }
   }
 
+    /**
+   * @param {any} run
+   * @param {any} key
+   * @param {any} auxiliary
+   * @returns {any}
+   */
   function writePair(run, key, auxiliary) {
     const storage = open();
     const before = storage.getItem(key) ?? null;

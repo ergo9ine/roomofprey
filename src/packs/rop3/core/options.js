@@ -1,4 +1,5 @@
-/** RoP3 OPTIONS ROW handler — the pack-3 sound-page row logic (native
+// @ts-check
+/* RoP3 OPTIONS ROW handler — the pack-3 sound-page row logic (native
  *  `OptMainMenu`, guest3.arm32) kept OUT of src/app.js: the app's rop3LeafTap
  *  mounts it with one line (`rop3Host.audio.handleOptionRow(act, saves)`),
  *  this module owns the act->row decode, the tap cycles and the sob-style
@@ -46,6 +47,9 @@
  * Dataset keys (published by the ADAPTER, this module stays pure): rop3OptRow.
  */
 
+/**
+ * @param {any} v
+ */
 const isInt = (v) => Number.isInteger(v);
 
 /** In-game T_D_GM page 0xf row acts (src/render/rop3/secondary.js
@@ -56,7 +60,10 @@ export const OPT_ROWS_INGAME = Object.freeze({ base: 15005, rows: 4, deadAct: 15
 export const OPT_ROWS_OUTGAME = Object.freeze({ base: 15001, rows: 5 });
 
 /** act -> options row (0..9 native dispatch domain), or -1 for cancel, the
- *  dead act 15009 and anything outside the row bands (a bank MISS). */
+ *  dead act 15009 and anything outside the row bands (a bank MISS). 
+ * @param {any} act
+ * @param {any} arg1
+ */
 export function optRowFromAct(act, { inGame = true } = {}) {
   if (!isInt(act)) return -1;
   if (inGame) {
@@ -76,7 +83,7 @@ export function optRowFromAct(act, { inGame = true } = {}) {
 /** Row count of the options page the leaf shows (app publishes rows:4 in-game). */
 export const OPT_ROWS_AUDIO = Object.freeze([0, 1, 2]); // the audio-owned rows
 
-/** Pack-3 sob options lane fresh row: audio cells at the NATIVE init (row 0
+/* Pack-3 sob options lane fresh row: audio cells at the NATIVE init (row 0
  *  = 5 per @0x53d70; rows 1/2 = 1 ON — the gates default open so the title/
  *  menu BGM keeps playing) and the 3..6 tail passed through from the
  *  documented saves.js default row (speed 4, mapFx 0, vibrate 1, text 0 —
@@ -90,7 +97,9 @@ export const OPTION_ROW_LABELS = Object.freeze([
 /** Decode a persisted lane into the three audio cells; null when the lane is
  *  missing/foreign/short (the RoP1 exportProfile 5-value passthrough and any
  *  corrupt shape → keep the native factory cells, never seed gates from a
- *  lane whose row semantics are not pack-3's 7-row sob mirror). */
+ *  lane whose row semantics are not pack-3's 7-row sob mirror). 
+ * @param {any} lane
+ */
 export function optionCellsFromLane(lane) {
   if (!Array.isArray(lane) || lane.length < OPTION_LANE_DEFAULTS.length) return null;
   const [level, bgm, sfx] = lane;
@@ -99,7 +108,7 @@ export function optionCellsFromLane(lane) {
   return Object.freeze({ volumeLevel: level, bgmEnabled: bgm !== 0, sfxEnabled: sfx !== 0 });
 }
 
-/** Re-encode the audio cells into a 7-row lane, tail preserved. */
+/** Re-encode the audio cells into a 7-row lane, tail preserved.  @param {any} lane @param {any} cells*/
 export function laneWithOptionCells(lane, cells) {
   const src = Array.isArray(lane) && lane.length >= OPTION_LANE_DEFAULTS.length
     ? lane : OPTION_LANE_DEFAULTS;
@@ -111,11 +120,14 @@ export function laneWithOptionCells(lane, cells) {
   ];
 }
 
-/** Read the persisted audio cells through the saves seam. Null-safe: no
+/* Read the persisted audio cells through the saves seam. Null-safe: no
  *  adapter / no envelope / foreign lane all mean "native factory cells".
  *  ONLY a real envelope (`via === 'profile'`) may seed the cells — boot
  *  without a persisted profile (`via === 'default'`) returns null and keeps
  *  the native init (5, @0x53d70). */
+/**
+ * @param {any} saves
+ */
 export function readOptionsLane(saves) {
   if (typeof saves?.loadProfile !== 'function') return null;
   const env = saves.loadProfile();
@@ -126,7 +138,11 @@ export function readOptionsLane(saves) {
 /** Write the audio cells through the saves seam (OptMenu_saveFile-on-change).
  *  Endings ride the envelope untouched: the loaded profile's bank first, the
  *  session seam's export as fallback; neither present → refuse (saves would
- *  reject it anyway). Returns true when the envelope was written. */
+ *  reject it anyway). Returns true when the envelope was written. 
+ * @param {any} saves
+ * @param {any} session
+ * @param {any} cells
+ */
 export function writeOptionsLane(saves, session, cells) {
   if (typeof saves?.saveProfile !== 'function') return false;
   const loaded = typeof saves.loadProfile === 'function' ? saves.loadProfile() : null;
@@ -138,7 +154,10 @@ export function writeOptionsLane(saves, session, cells) {
 }
 
 /** One row tap -> the value to write (or the DEFAULT no-op). `current` is the
- *  row's live cell: level 0..5 for row 0, 0/1 for rows 1/2. */
+ *  row's live cell: level 0..5 for row 0, 0/1 for rows 1/2. 
+ * @param {any} row
+ * @param {any} current
+ */
 export function optionTapOutcome(row, current) {
   if (row === 0) {
     const from = isInt(current) && current >= 0 && current <= 5 ? current : 5;
@@ -150,7 +169,7 @@ export function optionTapOutcome(row, current) {
   return Object.freeze({ kind: 'noop', row, value: current ?? null });
 }
 
-/** Current-cell reader for a row (policy state in, row value out). */
+/** Current-cell reader for a row (policy state in, row value out).  @param {any} state @param {any} row*/
 export function optionRowValue(state, row) {
   if (row === 0) return state.volumeLevel;
   if (row === 1) return state.bgmEnabled ? 1 : 0;
@@ -158,7 +177,7 @@ export function optionRowValue(state, row) {
   return null;
 }
 
-/** Audio cells snapshot of a policy state (what the lane persists). */
+/** Audio cells snapshot of a policy state (what the lane persists).  @param {any} state*/
 export function optionCellsOf(state) {
   return Object.freeze({
     volumeLevel: state.volumeLevel,

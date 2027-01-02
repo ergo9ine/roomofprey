@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) minigame engine — an instruction-level transliteration
+// @ts-check
+/* GAME-PACK 3 (RoP3) minigame engine — an instruction-level transliteration
  *  of the shipped guest `.analysis/rop3/native/guest3.arm32` (SHA-256
  *  292825e1…3eb3), proven frame-by-frame against the native code run under
  *  Unicorn (tools/rop-audit/rop3-minigame-cpu.py → tests/fixtures/
@@ -43,29 +44,44 @@ export const KEY = Object.freeze({
   D5: 0x35, D6: 0x36, D7: 0x37, D8: 0x38, D9: 0x39,
 });
 
+/**
+ * @param {any} v
+ */
 const s8 = (v) => ((((v | 0) & 0xff) ^ 0x80) - 0x80);
+/**
+ * @param {any} v
+ */
 const s16 = (v) => ((((v | 0) & 0xffff) ^ 0x8000) - 0x8000);
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 const cdiv = (a, b) => Math.trunc(a / b);
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 const crem = (a, b) => a - Math.trunc(a / b) * b;
 
 /* ------------------------------------------------------------ .data -- */
-/** _iAnalog_X @0xa8144, _iAnalog_SelX @0xa8148, _iAnalog_Y @0xa8150 (GOT+0xc80). */
+/* _iAnalog_X @0xa8144, _iAnalog_SelX @0xa8148, _iAnalog_Y @0xa8150 (GOT+0xc80). */
 export const ANALOG_X = Object.freeze([-38, 14]);
 export const ANALOG_SELX = Object.freeze([-72, 64, -28]);
 export const ANALOG_Y = Object.freeze([49, 79, 109, 139, 168, 203]);
-/** _iMonth_X @0xa815c, _iMonth_Y @0xa8160, _iDay_First_X/_Gap_X/_First_Y/_Gap_Y @0xa8162.. */
+/* _iMonth_X @0xa815c, _iMonth_Y @0xa8160, _iDay_First_X/_Gap_X/_First_Y/_Gap_Y @0xa8162.. */
 export const MONTH_X = Object.freeze([-23, -11]);
 export const MONTH_Y = -64;
 export const DAY = Object.freeze({ firstX: -82, gapX: 23, firstY: 3, gapY: 24 });
-/** _iLight_X @0xa816c / _iLight_Y @0xa8178 (5 entries; [4] = the combo panel). */
+/* _iLight_X @0xa816c / _iLight_Y @0xa8178 (5 entries; [4] = the combo panel). */
 export const LIGHT_X = Object.freeze([-60, -31, 0, 27, -71]);
 export const LIGHT_Y = Object.freeze([-65, -37, -10, 18, 67]);
-/** _iDigit_X @0xa8184 (4) / _iDigit_Y @0xa818c (5). */
+/* _iDigit_X @0xa8184 (4) / _iDigit_Y @0xa818c (5). */
 export const DIGIT_X = Object.freeze([-61, -20, 20, -40]);
 export const DIGIT_Y = Object.freeze([-78, -39, 1, 39, -91]);
-/** _iAnalogKey_0 @0xa8138 — slots 13/14/15 static codes. */
+/* _iAnalogKey_0 @0xa8138 — slots 13/14/15 static codes. */
+/** @type {any} */
 export const STATIC_ANALOG_CODES = Object.freeze({ 13: Object.freeze([2, 4, 6, 9]), 14: Object.freeze([7, 6, 2, 5]), 15: Object.freeze([2, 5, 4, 7]) });
-/** UNIT_GROUP @0xa04b4 (4×6), PUZ_UNIT @0xa03a4 (17×16), PUZ_GROUP @0xa04cc (7×9, row = UM_Rand(0,6) @0x7e4c4), GRASP_ARRAY @0xa050c. */
+/* UNIT_GROUP @0xa04b4 (4×6), PUZ_UNIT @0xa03a4 (17×16), PUZ_GROUP @0xa04cc (7×9, row = UM_Rand(0,6) @0x7e4c4), GRASP_ARRAY @0xa050c. */
 export const UNIT_GROUP = Object.freeze([
   Object.freeze([0, 1, 15, 3, 4, 5]), Object.freeze([6, 1, 3, 7, 8, 5]),
   Object.freeze([9, 10, 11, 12, 1, 13]), Object.freeze([14, 15, 16, 9, 2, 8]),
@@ -80,7 +96,7 @@ export const PUZ_UNIT = Object.freeze([
   [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0],
   [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0],
   [0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0],
-].map((r) => Object.freeze(r)));
+].map(/** @param {any} r */ (r) => Object.freeze(r)));
 export const PUZ_GROUP = Object.freeze([
   Object.freeze([5, 6, 0, 4, 7, 3, 1, 2, 99]), Object.freeze([2, 0, 1, 7, 4, 5, 3, 6, 99]),
   Object.freeze([3, 5, 6, 4, 7, 1, 0, 2, 99]), Object.freeze([4, 3, 1, 0, 7, 6, 5, 2, 99]),
@@ -88,26 +104,36 @@ export const PUZ_GROUP = Object.freeze([
   Object.freeze([4, 3, 5, 7, 1, 2, 0, 6, 99]),
 ]);
 export const GRASP_ARRAY = Object.freeze([0, 4, 5, 6, 1, 2, 7, 13, 9, 10, 12, 15, 11, 14, 3, 8]);
-/** MINIGAME_SUC_SWITCH @0xa8114 / MINIGAME_FAIL_SWITCH @0xa8124. */
+/* MINIGAME_SUC_SWITCH @0xa8114 / MINIGAME_FAIL_SWITCH @0xa8124. */
 export const SUC_SWITCH = Object.freeze([51, 0xff, 52, 53, 54, 56, 58, 60, 62, 64, 66, 67, 0xff, 69, 71, 73]);
 export const FAIL_SWITCH = Object.freeze([0xff, 0xff, 0xff, 0xff, 55, 57, 59, 61, 63, 65, 0xff, 0xff, 0xff, 70, 72, 74]);
 
-/** MiniGame_Grasp_getRealImgIdx @0x78d30: ≤2 identity, 3..15 table, else the value itself (default arm `bx lr`). */
+/* MiniGame_Grasp_getRealImgIdx @0x78d30: ≤2 identity, 3..15 table, else the value itself (default arm `bx lr`). */
 const GRASP_REAL = [1, 3, 4, 2, 5, 6, 7, 3, 8, 9, 6, 10, 11];
+/**
+ * @param {any} v
+ */
 export function graspRealImgIdx(v) {
   if (v <= 2) return v;
   const i = v - 3;
   return i >= 0 && i <= 12 ? GRASP_REAL[i] : v;
 }
 
-/** Background gbm per slot (LoadRes @0x7e62c: `i/MGR_MINI_%02d`). */
+/* Background gbm per slot (LoadRes @0x7e62c: `i/MGR_MINI_%02d`). */
 export const ART_VARIANT = Object.freeze([0, 1, 2, 2, 4, 4, 6, 6, 6, 6, 10, 11, 12, 0, 0, 0]);
+/**
+ * @param {any} slot
+ */
 export const artRecord = (slot) => `i/MGR_MINI_${String(ART_VARIANT[slot]).padStart(2, '0')}`;
+/**
+ * @param {any} back
+ */
 export const imbRecord = (back) => (back === -1 ? null : `i/IMG_MINI_B_${String(back).padStart(2, '0')}`);
-/** gState calloc sizes (LoadRes @0x7e75c..0x7e87c). */
+/* gState calloc sizes (LoadRes @0x7e75c..0x7e87c). */
 export const STATE_BYTES = Object.freeze([13, 0, 26, 26, 28, 28, 72, 72, 72, 72, 19, 10, 0, 13, 13, 13]);
 
 /** Manifest child sizes [w,h] the native Gbm_getWidth/Height read. */
+/** @type {any} */
 export const ART_SIZES = Object.freeze({
   'i/MGR_MINI_00': [[29, 24], [16, 12]],
   'i/MGR_MINI_01': [[26, 27], [120, 18]],
@@ -120,14 +146,25 @@ export const ART_SIZES = Object.freeze({
   'i/MGR_MINI_POP': [[7, 72], [113, 7]],
   'i/MGR_TIMER': [[50, 21], [99, 14]],
 });
+/**
+ * @param {any} src
+ * @param {any} c
+ */
 const W_ = (src, c) => ART_SIZES[src][c][0];
+/**
+ * @param {any} src
+ * @param {any} c
+ */
 const H_ = (src, c) => ART_SIZES[src][c][1];
 
-/** Text_getText bank: _isTouchPhone (the shipped Android build stores
+/* Text_getText bank: _isTouchPhone (the shipped Android build stores
  *  MainFrame_IsTouchPhone()=1, @0x6e6ec) ? 0xb (t/T_TOUCH_MINI) : 4 (t/T_MINI). */
 export const TEXT_BANK = Object.freeze({ touch: 0xb, keypad: 4 });
 export const TEXT_BANK_NAME = Object.freeze({ 0xb: 't/T_TOUCH_MINI', 4: 't/T_MINI' });
-/** DrawPopUp base: 3→10, 5→20, 7→30, 9→40, 13..15→0, else (slot·5)&0xff (@0x7adf0..0x7ae34). */
+/* DrawPopUp base: 3→10, 5→20, 7→30, 9→40, 13..15→0, else (slot·5)&0xff (@0x7adf0..0x7ae34). */
+/**
+ * @param {any} slot
+ */
 export function textBase(slot) {
   if (slot === 3) return 10; if (slot === 5) return 20; if (slot === 7) return 30; if (slot === 9) return 40;
   if (slot >= 13 && slot <= 15) return 0;
@@ -135,23 +172,64 @@ export function textBase(slot) {
 }
 
 export const FAMILY_OF = Object.freeze(['Ana', 'Peek', 'Light', 'Light', 'Digi', 'Digi', 'Press', 'Press', 'Release', 'Release', 'Grasp', 'Puzzle', 'Peek', 'Ana', 'Ana', 'Ana']);
+/** @type {any} */
 const POP_NAME = { [-1]: 'play', 0: 'intro', 1: 'success', 2: 'failure' };
+/** @type {any} */
 const POP_VALUE = { play: -1, intro: 0, success: 1, failure: 2 };
-/** ctx+4 popup byte, derived from the single `popup` field. */
+/** ctx+4 popup byte, derived from the single `popup` field.  @param {any} s*/
 export const popupValue = (s) => POP_VALUE[s.popup] ?? 3;
 
 /* ------------------------------------------------------- draw helpers -- */
+/**
+ * @param {any} src
+ * @param {any} c
+ * @param {any} x
+ * @param {any} y
+ * @param {any} o
+ */
 const effOp = (src, c, x, y, o = {}) => ({
   k: 'eff', src, c, x: s16(x), y: s16(y), mir: o.mir ?? 0x10, rot: o.rot ?? 0, sx: 100, sy: 100,
   blend: o.blend ?? 0, alpha255: o.alpha ?? 0xff, q: 5, anchor: o.anchor ?? 9,
 });
+/**
+ * @param {any} src
+ * @param {any} c
+ * @param {any} x
+ * @param {any} y
+ * @param {any} w
+ * @param {any} h
+ * @param {any} cx
+ * @param {any} o
+ */
 const clipOp = (src, c, x, y, w, h, cx, o = {}) => ({
   k: 'effClip', src, c, x: s16(x), y: s16(y), w, h, cx, cy: 0, mir: o.mir ?? 0x10, rot: 0, sx: 100, sy: 100,
   blend: o.blend ?? 0, alpha255: o.alpha ?? 0xff, q: 5, anchor: o.anchor ?? 9,
 });
+/**
+ * @param {any} src
+ * @param {any} c
+ * @param {any} x
+ * @param {any} y
+ * @param {any} anchor
+ */
 const imgOp = (src, c, x, y, anchor) => ({ k: 'img', src, c, x: s16(x), y: s16(y), anchor });
+/**
+ * @param {any} x
+ * @param {any} y
+ * @param {any} w
+ * @param {any} h
+ * @param {any} rgb
+ */
 const fillOp = (x, y, w, h, rgb) => ({ k: 'fill', x: s16(x), y: s16(y), w, h, rgb });
-/** Constant_drawRoundRect @0x34c58: SetFgColor + four DM_FillRect edges. */
+/* Constant_drawRoundRect @0x34c58: SetFgColor + four DM_FillRect edges. */
+/**
+ * @param {any} ops
+ * @param {any} x
+ * @param {any} y
+ * @param {any} w
+ * @param {any} h
+ * @param {any} rgb
+ */
 function constantRoundRect(ops, x, y, w, h, rgb) {
   ops.push({ k: 'fg', rgb });
   ops.push({ k: 'fillFg', x: s16(x + 1), y: s16(y), w: w - 2, h: 1 });
@@ -159,23 +237,29 @@ function constantRoundRect(ops, x, y, w, h, rgb) {
   ops.push({ k: 'fillFg', x: s16(x - 1 + w), y: s16(y + 1), w: 1, h: h - 2 });
   ops.push({ k: 'fillFg', x: s16(x + 1), y: s16(y - 1 + h), w: w - 2, h: 1 });
 }
+/**
+ * @param {any} s
+ */
 const guiButton = (s) => imgOp('i/MGR_GUI', s.touch ? 0x1c : 5, s.lcd.w, s.lcd.h, 0x24);
 
 /* --------------------------------------------------------- ctx timer -- */
-/** MiniGame_TimerSet @0x79180 samples MC_knlCurrentTime at @0x7919c and its
+/* MiniGame_TimerSet @0x79180 samples MC_knlCurrentTime at @0x7919c and its
  *  TimerPause(1) tail samples again at @0x79144, so the construction
  *  interval counts. `clock` is the host's live sample for that pair only;
  *  every other transition runs at a host-passed nowMs (see timerPause). */
+/**
+ * @param {any} s
+ */
 function sampleNow(s) {
   if (typeof s.clock === 'function') {
     try {
       const v = Math.trunc(s.clock());
       if (Number.isFinite(v)) return v;
-    } catch { /* fall back to the frame sample */ }
+    } catch { /* expected: host clock may throw; fall back to the frame sample */ }
   }
   return s.nowMs;
 }
-/** MiniGame_TimerPause @0x790f8 (u64 ctx+0x50 dur, +0x58 start, +0x60 accum, +0x68 paused).
+/* MiniGame_TimerPause @0x790f8 (u64 ctx+0x50 dur, +0x58 start, +0x60 accum, +0x68 paused).
  *  Native samples MC_knlCurrentTime at the call (@0x79134 resume, @0x79144
  *  pause) in the SAME domain the draw reads (@0x7c0d0). The port's frame
  *  domain discards the async art-load wall time the native synchronous
@@ -186,6 +270,10 @@ function sampleNow(s) {
  *  into the frame domain: after a 1000 ms load a Press resume anchored
  *  at 1025 while the draw read 50, leaving 10975 ms of a 10 s timer
  *  instead of 9975. */
+/**
+ * @param {any} s
+ * @param {any} p
+ */
 function timerPause(s, p) {
   const t = s.timer;
   if (!t || !(t.durationMs > 0)) return;
@@ -199,7 +287,11 @@ function timerPause(s, p) {
     t.accumMs += dt;
   }
 }
-/** MiniGame_TimerSet @0x79180: dur, start=now, paused=0, accum=0, then TimerPause(1). */
+/* MiniGame_TimerSet @0x79180: dur, start=now, paused=0, accum=0, then TimerPause(1). */
+/**
+ * @param {any} s
+ * @param {any} dur
+ */
 function timerSet(s, dur) {
   const start = sampleNow(s);
   s.timer = { durationMs: dur, startMs: start, accumMs: 0, paused: false };
@@ -211,7 +303,11 @@ function timerSet(s, dur) {
   if (dt < 0 && applyRoP3Patch(s.policy ?? null, 'ROP3-B24', 'minigame:timerSetMonotonic', { dt })) dt = 0;
   s.timer.accumMs = dt;
 }
-/** Remaining ms exactly as Press_drawTimer @0x7bcc4/0x7c0c8 computes it (not clamped). */
+/* Remaining ms exactly as Press_drawTimer @0x7bcc4/0x7c0c8 computes it (not clamped). */
+/**
+ * @param {any} s
+ * @param {any} nowMs
+ */
 export function timerRemaining(s, nowMs = s.nowMs) {
   const t = s.timer;
   if (!t) return null;
@@ -220,7 +316,7 @@ export function timerRemaining(s, nowMs = s.nowMs) {
   if (dt < 0 && applyRoP3Patch(s.policy ?? null, 'ROP3-B24', 'minigame:timerRemainingMonotonic', { dt })) dt = 0;
   return t.durationMs - t.accumMs - dt;
 }
-/** Host pause/resume for the minigame clock (ROP3-B23, S18-01). */
+/** Host pause/resume for the minigame clock (ROP3-B23, S18-01).  @param {any} s @param {any} paused @param {any} nowMs*/
 export function nativePauseTimer(s, paused, nowMs) {
   if (Number.isFinite(nowMs)) s.nowMs = nowMs;
   if (applyRoP3Patch(s.policy ?? null, 'ROP3-B23', 'nativePauseTimer', { slot: s.slot, paused })) timerPause(s, paused ? 1 : 0);
@@ -228,7 +324,11 @@ export function nativePauseTimer(s, paused, nowMs) {
 }
 
 /* ------------------------------------------------------------ popups -- */
-/** MiniGame_SetPop @0x7b268. */
+/* MiniGame_SetPop @0x7b268. */
+/**
+ * @param {any} s
+ * @param {any} v
+ */
 function setPop(s, v) {
   if (s.done) return;
   if (popupValue(s) === v) return;
@@ -238,7 +338,11 @@ function setPop(s, v) {
   s.popup = POP_NAME[v] ?? String(v);
   if (v === 1 || v === 2) { s.sfx = 'snd/S_EFF_00'; s.sfxCount = (s.sfxCount | 0) + 1; } // SM_PlayEff(0,0)
 }
-/** MiniGame_ExitMiniGame @0x7d538: the switch byte is written by the VM seam. */
+/* MiniGame_ExitMiniGame @0x7d538: the switch byte is written by the VM seam. */
+/**
+ * @param {any} s
+ * @param {any} arg
+ */
 function exitMiniGame(s, arg) {
   s.done = true;
   s.success = arg !== 0;
@@ -247,17 +351,28 @@ function exitMiniGame(s, arg) {
 }
 
 /* ------------------------------------------------------- initialize -- */
+/**
+ * @param {any} s
+ * @param {any} ctx
+ */
 function initAna(s, ctx) {
   s.cursor = 0; s.count = 0; s.armed = 0; s.cells = new Array(10).fill(0);
   const src = s.slot === 0 ? ctx.answer : STATIC_ANALOG_CODES[s.slot];
-  s.code = Array.from(src, (v) => s8(v));       // _iAnalogCompareKey @0xbe434 (0x7e2b4 copy loop)
+  s.code = Array.from(src, /** @param {any} v */ (v) => s8(v));       // _iAnalogCompareKey @0xbe434 (0x7e2b4 copy loop)
 }
+/**
+ * @param {any} s
+ * @param {any} rng
+ */
 function initLight(s, rng) {
   s.variant = s8(s.slot === 2 ? rng(0, 1) : rng(2, 3));  // 0x7e518 / 0x7e320
   s.units = UNIT_GROUP[s.variant].slice();
   s.bulbs = new Array(16).fill(0);
   s.attempts = 5; s.combo = 0;
 }
+/**
+ * @param {any} s
+ */
 function initDigi(s) {
   s.len = s.slot === 4 ? 3 : 5;                   // 0x7e538 / 0x7e3e0
   s.input = new Array(7).fill(0);
@@ -265,6 +380,9 @@ function initDigi(s) {
   s.cmd = new Array(7).fill(0);
   s.playIdx = 0; s.tick = 0; s.pos = 0; s.lastKey = NOKEY; s.round = -1; s.phase = -1; s.flash = 0;
 }
+/**
+ * @param {any} s
+ */
 function initPress(s) {
   s.gauge = 0; s.decay = 8; s.pressFlag = 0; s.spriteFrame = 0; s.step = 0;
   if (s.slot === 6) { timerSet(s, 10000); s.step = 6; }
@@ -272,14 +390,27 @@ function initPress(s) {
   else if (s.slot === 8) timerSet(s, 10000);
   else timerSet(s, 8000);
 }
-function initGrasp(s) { s.tiles = Array.from({ length: 16 }, (_, i) => i); s.swapStage = 0; s.cursor = 0; s.held = -1; }
+/**
+ * @param {any} s
+ */
+function initGrasp(s) { s.tiles = Array.from({ length: 16 }, /** @param {any} _ @param {any} i */ (_, i) => i); s.swapStage = 0; s.cursor = 0; s.held = -1; }
+/**
+ * @param {any} s
+ * @param {any} ctx
+ * @param {any} rng
+ */
 function initPuzzle(s, ctx, rng) {
   s.b9 = 0;
   const v = Array.isArray(ctx.start) ? null : s8(rng(0, 6)); // 0x7e4ac mov r0,#0 / 0x7e4b0 mov r1,#6
   s.variant = v;
-  s.tiles = (v === null ? ctx.start : PUZ_GROUP[v]).map((t) => s8(t));
+  s.tiles = (v === null ? ctx.start : PUZ_GROUP[v]).map(/** @param {any} t */ (t) => s8(t));
 }
 
+/**
+ * @param {any} s
+ * @param {any} ctx
+ * @param {any} rng
+ */
 function dispatchSlotInit(s, ctx, rng) {
   switch (s.slot) {
     case 0: case 13: case 14: case 15: initAna(s, ctx); break;
@@ -292,14 +423,18 @@ function dispatchSlotInit(s, ctx, rng) {
   }
 }
 
-/**
+/*
  * MiniGame_LoadRes @0x7e5cc + MiniGame_Initialize @0x7e0e8.
  * ctx: { answer (slot 0: _iAnalogKey; slot 1: the calendar key), rng(lo,hi)
  * (UM_Rand, slots 2/3/11 and the Digi rounds), nowMs, backImgIdx, dpy,
  * showY, touch (default 1 = shipped Android build), lcd, start (11, tests) }.
  */
+/**
+ * @param {any} slot
+ * @param {any} ctx
+ */
 export function createNative(slot, ctx = {}) {
-  const s = {
+  const s = /** @type {any} */ ({
     slot, family: FAMILY_OF[slot],
     popup: 'intro', done: false, success: false, exitArg: null, exitSwitch: null,
     nowMs: Number.isFinite(ctx.nowMs) ? ctx.nowMs : 0, frames: 0,
@@ -312,9 +447,13 @@ export function createNative(slot, ctx = {}) {
     clock: typeof ctx.clock === 'function' ? ctx.clock : null,
     sfx: null, sfxCount: 0, roomTimersPaused: false, frameOps: null,
     rng: typeof ctx.rng === 'function' ? ctx.rng : null,
-  };
+  });
   s.policy = ctx.policy ?? null;
-  if (slot === 1) s.answer = Array.from(ctx.answer ?? [0xff, 0xff, 0xff, 0xff], (v) => s8(v));
+  if (slot === 1) s.answer = Array.from(ctx.answer ?? [0xff, 0xff, 0xff, 0xff], /** @param {any} v */ (v) => s8(v));
+  /**
+   * @param {any} lo
+   * @param {any} hi
+   */
   const rng = (lo, hi) => {
     if (!s.rng) throw new RangeError(`rop3 minigame slot ${slot}: rng(lo,hi) required (UM_Rand @0x8f698)`);
     const v = s.rng(lo, hi);
@@ -328,6 +467,11 @@ export function createNative(slot, ctx = {}) {
 }
 
 /* -------------------------------------------------------------- RNG -- */
+/**
+ * @param {any} s
+ * @param {any} lo
+ * @param {any} hi
+ */
 function rand(s, lo, hi) {
   if (!s.rng) throw new RangeError(`rop3 minigame slot ${s.slot}: rng(lo,hi) required (UM_Rand @0x8f698)`);
   const v = s.rng(lo, hi);
@@ -336,63 +480,92 @@ function rand(s, lo, hi) {
 }
 
 /* --------------------------------------------------- CheckSucFail -- */
-/** MiniGame_CheckSucFail @0x7b2f4 (table @0x7b318). Returns r0. */
+/** @param {any} s */
+function sucFailAna(s) {
+  for (let i = 0; i < 4; i += 1) if (s.cells[crem(s.code[i] + 9, 10)] !== 1) return 0;
+  return 1;
+}
+
+/** @param {any} s */
+function sucFailLight(s) {
+  for (let i = 0; i < 16; i += 1) {
+    if (s8(s.bulbs[i]) !== 0) continue;
+    if (s8(s.attempts) > 0) return 0;
+    setPop(s, 2);
+    return 0;
+  }
+  setPop(s, 1);
+  return 1;
+}
+
+/** @param {any} s */
+function sucFailDigi(s) {
+  if (s.len > 0) {
+    for (let i = 0; i < s.len; i += 1) {
+      if (s8(s.input[i]) !== s8(s.cmd[i])) { setPop(s, 2); return 0; }
+    }
+  }
+  if (s8(s.round) > 1) { setPop(s, 1); return 1; }
+  digiStartNew(s);
+  return 1;
+}
+
+/** @param {any} s */
+function sucFailGrasp(s) {
+  for (let i = 0; i < 16; i += 1) if (s8(s.tiles[i]) !== GRASP_ARRAY[i]) return 0;
+  return 1;
+}
+
+/** @param {any} s */
+function sucFailPuzzle(s) {
+  for (let i = 0; i < 8; i += 1) if (s8(s.tiles[i]) >= s8(s.tiles[i + 1])) return 0;
+  setPop(s, 1);
+  return 1;
+}
+
+/** MiniGame_CheckSucFail 0x7b2f4 (table 0x7b318). Returns r0. @param {any} s */
 function checkSucFail(s) {
   switch (s.slot) {
-    case 0: case 13: case 14: case 15: {             // 0x7b394
-      for (let i = 0; i < 4; i += 1) if (s.cells[crem(s.code[i] + 9, 10)] !== 1) return 0;
-      return 1;
-    }
-    case 2: case 3: {                                  // 0x7b3f4
-      for (let i = 0; i < 16; i += 1) {
-        if (s8(s.bulbs[i]) === 0) {
-          if (s8(s.attempts) > 0) return 0;
-          setPop(s, 2); return 0;
-        }
-      }
-      setPop(s, 1); return 1;
-    }
-    case 4: case 5: {                                  // 0x7b490
-      if (s.len > 0) {
-        for (let i = 0; i < s.len; i += 1) {
-          if (s8(s.input[i]) !== s8(s.cmd[i])) { setPop(s, 2); return 0; }
-        }
-      }
-      if (s8(s.round) > 1) { setPop(s, 1); return 1; }
-      digiStartNew(s); return 1;
-    }
-    case 6: case 7: case 8: case 9:                    // 0x7b430
-      setPop(s, s8(s.gauge) === 100 ? 1 : 2); return 1;
-    case 10:                                           // 0x7b458
-      for (let i = 0; i < 16; i += 1) if (s8(s.tiles[i]) !== GRASP_ARRAY[i]) return 0;
-      return 1;
-    case 11:                                           // 0x7b358
-      for (let i = 0; i < 8; i += 1) if (s8(s.tiles[i]) >= s8(s.tiles[i + 1])) return 0;
-      setPop(s, 1); return 1;
+    case 0: case 13: case 14: case 15: return sucFailAna(s);
+    case 2: case 3: return sucFailLight(s);
+    case 4: case 5: return sucFailDigi(s);
+    case 6: case 7: case 8: case 9: setPop(s, s8(s.gauge) === 100 ? 1 : 2); return 1;
+    case 10: return sucFailGrasp(s);
+    case 11: return sucFailPuzzle(s);
     default: return 1;                                 // 0x7b38c (slots 1, 12)
   }
 }
 
 /* ---------------------------------------------------------- Digi -- */
-/** MiniGame_CreateRanNum @0x7a384 (dst=cmd, 0..len, UM_Rand(0,11)) — every new
+/* MiniGame_CreateRanNum @0x7a384 (dst=cmd, 0..len, UM_Rand(0,11)) — every new
  *  digit is re-rolled until it differs from ALL earlier ones (full rescans). */
+/**
+ * Re-roll `s.cmd[i]` until it differs from every earlier digit (full
+ * rescans, exactly the native loop). @param {any} s @param {number} i @param {number} lo @param {number} hi
+ */
+function rerollDistinctDigit(s, i, lo, hi) {
+  let ok = false;
+  while (!ok) {
+    ok = true;
+    for (let j = 1; j <= i; j += 1) {
+      if (s.cmd[i] === s.cmd[i - j]) { s.cmd[i] = s8(rand(s, lo, hi)); ok = false; }
+    }
+  }
+}
+
+/** @param {any} s @param {number} start @param {number} end @param {number} lo @param {number} hi */
 function createRanNum(s, start, end, lo, hi) {
   if (start >= end) return;
   s.cmd[start] = s8(rand(s, lo, hi));
   for (let i = start + 1; i < end; i += 1) {
     s.cmd[i] = s8(rand(s, lo, hi));
-    if (i > 0) {
-      let ok;
-      do {
-        ok = true;
-        for (let j = 1; j <= i; j += 1) {
-          if (s.cmd[i] === s.cmd[i - j]) { s.cmd[i] = s8(rand(s, lo, hi)); ok = false; }
-        }
-      } while (!ok);
-    }
+    if (i > 0) rerollDistinctDigit(s, i, lo, hi);
   }
 }
-/** MiniGame_Digi_StartNew @0x7a4ec + Digi_CreateNumber @0x7a488. */
+/* MiniGame_Digi_StartNew @0x7a4ec + Digi_CreateNumber @0x7a488. */
+/**
+ * @param {any} s
+ */
 function digiStartNew(s) {
   s.flash = -1; s.phase = 0;
   s.round = s8(s.round + 1);
@@ -404,7 +577,11 @@ function digiStartNew(s) {
 }
 
 /* ------------------------------------------------------- Press -- */
-/** MiniGame_Press_gagePlus @0x7b684. */
+/* MiniGame_Press_gagePlus @0x7b684. */
+/**
+ * @param {any} s
+ * @param {any} d
+ */
 function gagePlus(s, d) {
   // ORIGINAL-BUG P3-S13-01: exactly 100 returns without a verdict; success needs a further press or the timeout.
   const v = s8(s.gauge + d);
@@ -421,8 +598,15 @@ function gagePlus(s, d) {
 }
 
 /* ---------------------------------------------------------- input -- */
+/**
+ * @param {any} k
+ */
 const isOk = (k) => k === -5 || k === 0x35;
-/** MiniGame_PopKeyProc @0x7d5d4. Returns 1 when the popup consumed the key. */
+/* MiniGame_PopKeyProc @0x7d5d4. Returns 1 when the popup consumed the key. */
+/**
+ * @param {any} s
+ * @param {any} key
+ */
 function popKeyProc(s, key) {
   const p = popupValue(s);
   if (p === 0) {
@@ -441,7 +625,11 @@ function popKeyProc(s, key) {
   s.keyCode = NOKEY;
   return 1;
 }
-/** MiniGame_Press_KeyProc @0x7d6cc (slots 6/7, run from KeyPressed). */
+/* MiniGame_Press_KeyProc @0x7d6cc (slots 6/7, run from KeyPressed). */
+/**
+ * @param {any} s
+ * @param {any} key
+ */
 function pressKeyProc(s, key) {
   if (popKeyProc(s, key)) return;
   if (!isOk(key)) return;
@@ -449,7 +637,11 @@ function pressKeyProc(s, key) {
   gagePlus(s, s8(s.step));
 }
 
-/** Per-slot KeyProc arms (table @0x7d7dc). Return true to KEEP the latch (0x7d7c0). */
+/* Per-slot KeyProc arms (table @0x7d7dc). Return true to KEEP the latch (0x7d7c0). */
+/**
+ * @param {any} s
+ * @param {any} k
+ */
 function keyProcAna(s, k) {
   if (k === -1 || k === 0x32) {
     if (s.armed) { s.armed = 0; return false; }
@@ -484,6 +676,10 @@ function keyProcAna(s, k) {
   s.count = s8(v ? s.count + 1 : s.count - 1);
   return false;
 }
+/**
+ * @param {any} s
+ * @param {any} k
+ */
 function keyProcLight(s, k) {
   if (isOk(k)) {                                               // pressSelect @0x7c960
     if (s8(s.attempts) > 0) s.attempts = s8(s.attempts - 1);
@@ -498,6 +694,10 @@ function keyProcLight(s, k) {
   }
   return false;
 }
+/**
+ * @param {any} s
+ * @param {any} k
+ */
 function keyProcDigi(s, k) {
   if (s8(s.phase) !== 3) return false;
   if (s8(s.len) < s8(s.pos)) return false;
@@ -516,6 +716,10 @@ function keyProcDigi(s, k) {
   s.pos = s8(s.pos + 1);
   return false;
 }
+/**
+ * @param {any} s
+ * @param {any} k
+ */
 function keyProcGrasp(s, k) {
   if (k === -4 || k === 0x36) { if (crem(s8(s.cursor), 4) <= 2) s.cursor = s8(s.cursor + 1); }
   else if (k === -3 || k === 0x34) { if (crem(s8(s.cursor), 4) > 0) s.cursor = s8(s.cursor - 1); }
@@ -529,6 +733,10 @@ function keyProcGrasp(s, k) {
   if (k === -16) exitMiniGame(s, 0);
   return false;
 }
+/**
+ * @param {any} s
+ * @param {any} k
+ */
 function keyProcPuzzle(s, k) {
   if (k === -16) { exitMiniGame(s, 0); return false; }
   if (k < -16) return false;
@@ -537,9 +745,17 @@ function keyProcPuzzle(s, k) {
   puzzleMovCheck(s, p);
   return false;
 }
-/** MiniGame_Puzzle_MovCheck @0x7b588 (+ Puzzle_change @0x7b558). */
+/* MiniGame_Puzzle_MovCheck @0x7b588 (+ Puzzle_change @0x7b558). */
+/**
+ * @param {any} s
+ * @param {any} p
+ */
 function puzzleMovCheck(s, p) {
   const t = s.tiles;
+  /**
+   * @param {any} a
+   * @param {any} b
+   */
   const change = (a, b) => { const x = t[a]; t[a] = t[b]; t[b] = x; checkSucFail(s); };
   let checkUp;
   if (p > 0) {
@@ -559,7 +775,10 @@ function puzzleMovCheck(s, p) {
   if (p <= 5 && t[p + 3] === 99) change(p, p + 3);
 }
 
-/** MiniGame_KeyProc @0x7d774 on the latched key. */
+/* MiniGame_KeyProc @0x7d774 on the latched key. */
+/**
+ * @param {any} s
+ */
 function keyProc(s) {
   const k = s.keyCode;
   if (k === NOKEY) return;
@@ -579,65 +798,105 @@ function keyProc(s) {
   }
   if (!keep) s.keyCode = NOKEY;
 }
-function keepIgnore() {}
+/** @param {any} _ignored */
+function keepIgnore(_ignored) { void _ignored; }
 
-/** MiniGame_KeyPressed @0x7d720. */
+/* MiniGame_KeyPressed @0x7d720. */
+/**
+ * @param {any} s
+ * @param {any} key
+ */
 export function nativeKeyPressed(s, key) {
   if (s.done) return;
   if (s.slot === 6 || s.slot === 7) { pressKeyProc(s, key); return; }
   if (s.keyCode === NOKEY) s.keyCode = key;
 }
-/** MiniGame_KeyReleased @0x78ce8. */
+/* MiniGame_KeyReleased @0x78ce8. */
+/**
+ * @param {any} s
+ */
 export function nativeKeyReleased(s) {
   s.mouseCTime = 0;
   s.keyCode = NOKEY;
 }
 
-/** MiniGame_checkTouchPoint @0x7d0f0 for one act code (−1 = touching, no zone). */
+/** @param {any} s @param {number} a @param {number} n @param {any} press */
+function tapAna(s, a, n, press) {
+  if (n <= 9) { s.cursor = s8(a + 0x68); s.armed = 0; press(s, -5); return; }
+  if (a === 15010) { s.armed = 1; press(s, -5); }
+}
+
+/**
+ * Digi pad cell halfword (gState+0x18, the Light arm fall-in).
+ * @param {any} s @param {number} n @param {any} press
+ */
+function tapDigiCell(s, n, press) {
+  if (s16(s.input[5] | (s.input[6] << 8)) !== n) { s.input[5] = s8(n); s.input[6] = 0; return; }
+  press(s, -5);
+}
+
+/** @param {any} s @param {number} a @param {number} n @param {any} press */
+function tapDigi(s, a, n, press) {
+  const special = /** @type {any} */ ({ 15009: 0x2a, 15010: 0x30, 15011: 0x23 });
+  if (n <= 8) {
+    press(s, s16(a) - 0x3a67);
+    if (n <= 5) tapDigiCell(s, n, press);
+    return;
+  }
+  if (special[a] !== undefined) press(s, special[a]);
+}
+
+/** @param {any} s @param {number} a @param {number} n @param {any} press */
+function tapLight(s, a, n, press) {
+  if (n > 5) return;
+  if (s.combo !== n) s.combo = n;
+  else press(s, -5);
+  void a;
+}
+
+/** @param {any} s @param {number} a @param {number} n @param {any} press */
+function tapGrasp(s, a, n, press) {
+  if (n <= 15) {
+    if (s8(s.cursor) !== n) s.cursor = n;
+    else press(s, -5);
+  } else if (a === 15016) press(s, -16);
+}
+
+/** @param {any} s @param {number} a @param {number} n @param {any} press */
+function tapPuzzle(s, a, n, press) {
+  if (n <= 8) press(s, s16(a) - 0x3a67);
+  else if (a === 15009) press(s, -16);
+}
+
+/* MiniGame_checkTouchPoint @0x7d0f0 for one act code (−1 = touching, no zone). */
+/**
+ * @param {any} s
+ * @param {any} act
+ * @param {any} press
+ * @param {any} release
+ */
 export function nativeCheckTouch(s, act, press = nativeKeyPressed, release = nativeKeyReleased) {
   if (s.done) return;
-  const nativeKeyPressed = press; const nativeKeyReleased = release; // eslint-disable-line no-shadow
   const a = act & 0xffff;
   const n = (a - 15000) & 0xffff;
-  if (popupValue(s) !== -1) { nativeKeyReleased(s); nativeKeyPressed(s, -5); return; }
+  if (popupValue(s) !== -1) { release(s); press(s, -5); return; }
   switch (s.slot) {
-    case 0: case 13: case 14: case 15:
-      if (n <= 9) { s.cursor = s8(a + 0x68); s.armed = 0; nativeKeyPressed(s, -5); }
-      else if (a === 15010) { s.armed = 1; nativeKeyPressed(s, -5); }
-      break;
-    case 1: case 12:
-      if (a === 15000) nativeKeyPressed(s, -16);
-      break;
-    case 4: case 5:
-      if (n <= 8) {
-        nativeKeyPressed(s, s16(a) - 0x3a67);
-        if (n <= 5) { // falls into the Light arm @0x7d298: halfword at gState+0x18 (Digi input[5..6])
-          if (s16(s.input[5] | (s.input[6] << 8)) !== n) { s.input[5] = s8(n); s.input[6] = 0; }
-          else nativeKeyPressed(s, -5);
-        }
-      } else if (a === 15009) nativeKeyPressed(s, 0x2a);
-      else if (a === 15010) nativeKeyPressed(s, 0x30);
-      else if (a === 15011) nativeKeyPressed(s, 0x23);
-      break;
-    case 2: case 3:
-      if (n <= 5) { if (s.combo !== n) s.combo = n; else nativeKeyPressed(s, -5); }
-      break;
-    case 6: case 7:
-      if (a === 15000) nativeKeyPressed(s, -5);
-      break;
-    case 10:
-      if (n <= 15) { if (s8(s.cursor) !== n) s.cursor = n; else nativeKeyPressed(s, -5); }
-      else if (a === 15016) nativeKeyPressed(s, -16);
-      break;
-    case 11:
-      if (n <= 8) nativeKeyPressed(s, s16(a) - 0x3a67);
-      else if (a === 15009) nativeKeyPressed(s, -16);
-      break;
+    case 0: case 13: case 14: case 15: tapAna(s, a, n, press); break;
+    case 1: case 12: if (a === 15000) press(s, -16); break;
+    case 4: case 5: tapDigi(s, a, n, press); break;
+    case 2: case 3: tapLight(s, a, n, press); break;
+    case 6: case 7: if (a === 15000) press(s, -5); break;
+    case 10: tapGrasp(s, a, n, press); break;
+    case 11: tapPuzzle(s, a, n, press); break;
     default: break;
   }
 }
 
 /* ------------------------------------------------------- renderers -- */
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderAna(s, ops) {
   const { ox } = s.lcd; const src = artRecord(s.slot);
   for (let i = 0; i < 10; i += 1) {
@@ -651,6 +910,10 @@ function renderAna(s, ops) {
     ops.push(effOp(src, 1, ANALOG_SELX[2] + ox, ANALOG_Y[5] + 4 + s.dpy));
   }
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderCalendar(s, ops) {
   const { ox, oy } = s.lcd; const src = artRecord(1);
   const w10 = cdiv(W_(src, 1), 10); const h = H_(src, 1);
@@ -662,11 +925,21 @@ function renderCalendar(s, ops) {
   ops.push(effOp(src, 0, ox + DAY.firstX + DAY.gapX * col, oy + DAY.firstY + row * DAY.gapY, { blend: 3 }));
   ops.push(guiButton(s));
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderRule(s, ops) {
   const { ox, oy } = s.lcd;
   ops.push(effOp(artRecord(12), 0, ox, oy, { anchor: 0x12 }));
   ops.push(guiButton(s));
 }
+/**
+ * @param {any} ops
+ * @param {any} x
+ * @param {any} y
+ * @param {any} dir
+ */
 function lrArrow(ops, x, y, dir) {
   ops.push({ k: 'fg', rgb: 0xffffff });
   const x0 = dir ? x + 3 : x; const step = dir ? -1 : 0;
@@ -674,6 +947,12 @@ function lrArrow(ops, x, y, dir) {
   const x1 = dir ? x + 1 : x0; const step2 = dir ? 1 : 0;
   for (let j = 0, r = 3; r >= 1; r -= 1, j += 1) ops.push({ k: 'fillFg', x: s16(x1 + step2 * j), y: s16(y + 7 - r), w: r, h: 1 });
 }
+/**
+ * @param {any} ops
+ * @param {any} x
+ * @param {any} y
+ * @param {any} dir
+ */
 function udArrow(ops, x, y, dir) {
   let cx = dir ? x : x + 5; let w = dir ? 0xb : 1;
   ops.push({ k: 'fg', rgb: 0x737373 });
@@ -682,6 +961,10 @@ function udArrow(ops, x, y, dir) {
     if (dir) { cx += 1; w -= 2; } else { cx -= 1; w += 2; }
   }
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderLight(s, ops) {
   const { ox, oy } = s.lcd; const src = artRecord(s.slot);
   ops.push(imgOp(src, 0, ox, oy - 0x47, 0x11));
@@ -718,21 +1001,30 @@ function renderLight(s, ops) {
   udArrow(ops, cxp + 3 + 6, py - 8, 1);
   udArrow(ops, cxp + 3 + 6, py + 0x17, 0);
 }
-function renderDigi(s, ops) {
-  const { ox, oy } = s.lcd; const src = artRecord(s.slot);
-  const lamp = (v) => fillOp(ox + 0xa + DIGIT_X[crem(v, 3)], oy + 0xb + DIGIT_Y[cdiv(v, 3)], 0x13, 0x13, 0xfff5b0);
-  const ph = s8(s.phase);
+/** @param {any} s @param {number} v */
+function digiLampOp(s, v) {
+  const { ox, oy } = s.lcd;
+  return fillOp(ox + 0xa + DIGIT_X[crem(v, 3)], oy + 0xb + DIGIT_Y[cdiv(v, 3)], 0x13, 0x13, 0xfff5b0);
+}
+
+/** @param {any} s @param {any[]} ops @param {number} ph */
+function renderDigiLamps(s, ops, ph) {
+  const { ox, oy } = s.lcd;
   if (ph === 0 || ph === 1) {
     for (let i = 0; i < 12; i += 1) {
       ops.push(fillOp(ox + 0xa + DIGIT_X[i % 3], oy + 0xb + DIGIT_Y[cdiv(i, 3)], 0x13, 0x13, ph === 0 ? 0xfff5b0 : 0));
     }
   } else if (ph === 2) {
-    ops.push(lamp(s8(s.cmd[s8(s.playIdx)])));
+    ops.push(digiLampOp(s, s8(s.cmd[s8(s.playIdx)])));
   } else if (ph === 3) {
-    if (s.lastKey !== NOKEY && s8(s.flash) !== -1) ops.push(lamp(s.lastKey));
+    if (s.lastKey !== NOKEY && s8(s.flash) !== -1) ops.push(digiLampOp(s, s.lastKey));
   }
-  const imb = imbRecord(s.backImgIdx);
-  ops.push(imgOp(imb ?? 'imb', 0, ox, oy - 6, 0x12));
+}
+
+/** @param {any} s @param {any[]} ops @param {number} ph */
+function renderDigiEffs(s, ops, ph) {
+  const { ox, oy } = s.lcd;
+  const src = artRecord(s.slot);
   if (ph === 2) {
     const v = s8(s.cmd[s8(s.playIdx)]);
     ops.push(effOp(src, 0, ox + DIGIT_X[crem(v, 3)], oy + DIGIT_Y[cdiv(v, 3)], { blend: 4 }));
@@ -746,6 +1038,10 @@ function renderDigi(s, ops) {
   } else if (ph === 0) {
     for (let i = 0; i < 12; i += 1) ops.push(effOp(src, 0, ox + DIGIT_X[i % 3], oy + DIGIT_Y[cdiv(i, 3)], { blend: 4 }));
   }
+}
+
+/** Tick/phase advance, re-reading the phase (effs may have changed it). @param {any} s */
+function advanceDigiPhase(s) {
   const p2 = s8(s.phase);
   if (p2 === 0 || p2 === 1) {
     s.tick = s8(s.tick + 1);
@@ -761,10 +1057,25 @@ function renderDigi(s, ops) {
     if (s.flash > 0x63) s.flash = 0;
   }
 }
-/** MiniGame_Press_drawTimer @0x7bc9c. */
+
+/** @param {any} s @param {any[]} ops */
+function renderDigi(s, ops) {
+  const { ox, oy } = s.lcd;
+  const ph = s8(s.phase);
+  renderDigiLamps(s, ops, ph);
+  const imb = imbRecord(s.backImgIdx);
+  ops.push(imgOp(imb ?? 'imb', 0, ox, oy - 6, 0x12));
+  renderDigiEffs(s, ops, ph);
+  advanceDigiPhase(s);
+}
+/* MiniGame_Press_drawTimer @0x7bc9c. */
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function pressDrawTimer(s, ops) {
   const { ox, oy } = s.lcd;
-  let r = timerRemaining(s);
+  let r = /** @type {any} */ (timerRemaining(s));
   ops.push({ k: 'fillA', x: s16(ox + 0x46), y: s16(oy - 0xa0), w: 0x32, h: 0x15, alphaPct: 0x32, rgb: 0 });
   if (r < 0) r = 0;
   const tw = cdiv(W_('i/MGR_TIMER', 1), 11); const th = H_('i/MGR_TIMER', 1);
@@ -779,7 +1090,11 @@ function pressDrawTimer(s, ops) {
   ops.push(clipOp(src, 4, dx + tw + tw + 3, dy - 3, gw, gh, gw * f));
   if (r === 0) checkSucFail(s);
 }
-/** MiniGame_Press_Release_draw @0x7b6d8. */
+/* MiniGame_Press_Release_draw @0x7b6d8. */
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function pressReleaseDraw(s, ops) {
   const { ox, oy } = s.lcd; const src = artRecord(s.slot);
   if (popupValue(s) === -1) {
@@ -810,11 +1125,19 @@ function pressReleaseDraw(s, ops) {
   ops.push(effOp(src, 3, ox, by2 + h3, { mir: 4, anchor: 0x11 }));
   ops.push(effOp(src, 2, ox, by2 + 0xa, { anchor: 0x11 }));
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderPress(s, ops) {
   pressDrawTimer(s, ops);
   pressReleaseDraw(s, ops);
   if (s8(s.pressFlag) > 0) s.pressFlag = s8(s.pressFlag - 1);
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderRelease(s, ops) {
   if (popupValue(s) === -1) {
     if (s.mouseCTime === 0) s.pressFlag = 0;
@@ -823,6 +1146,10 @@ function renderRelease(s, ops) {
   pressDrawTimer(s, ops);
   pressReleaseDraw(s, ops);
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderGrasp(s, ops) {
   const { ox, oy } = s.lcd; const src = artRecord(10);
   ops.push(guiButton(s));
@@ -866,6 +1193,10 @@ function renderGrasp(s, ops) {
   if (!keepPick) s.held = -1;
   s.swapStage = s8(s.swapStage - 1);
 }
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function renderPuzzle(s, ops) {
   const { ox, oy } = s.lcd; const src = artRecord(11);
   ops.push(guiButton(s));
@@ -876,45 +1207,67 @@ function renderPuzzle(s, ops) {
   }
 }
 
-/** HF_GetLineCount @0x63250 over HF_GetByteLenPrintable @0x63138 (maxLines 1):
+/* HF_GetLineCount @0x63250 over HF_GetByteLenPrintable @0x63138 (maxLines 1):
  *  Hangul REAL_WIDTH_HAN 10 (+1), ASCII _iWidthEng @0xa808c (+1), ';' and the
  *  t/CTT colour escapes are zero-width, a leading space is skipped. */
 const WIDTH_ENG = [3, 2, 4, 8, 6, 6, 8, 3, 4, 4, 5, 7, 3, 8, 2, 6, 6, 4, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 6, 6, 6, 6,
   8, 7, 6, 6, 6, 6, 6, 6, 6, 2, 5, 6, 6, 7, 6, 7, 6, 7, 6, 6, 7, 6, 7, 7, 7, 7, 6, 4, 6, 4, 6, 7, 4, 6, 5, 5, 5, 5, 5,
   5, 5, 2, 4, 5, 2, 7, 5, 5, 5, 5, 4, 5, 4, 5, 5, 5, 5, 6, 5, 4, 2, 4, 8];
 const ESCAPES = new Set([0x26, 0x24, 0x7b, 0x7d, 0x7c, 0x5c]);
+/**
+ * @param {any} text
+ */
 export function cp949Bytes(text) {
-  const out = [];
+  /** @type {any[]} */ const out = [];
   for (const ch of String(text ?? '')) {
-    const c = ch.codePointAt(0);
+    const c = /** @type {any} */ (ch.codePointAt(0));
     if (c < 0x80) out.push(c); else out.push(0xb0, 0xa1); // a 2-byte lead/trail pair (width model only)
   }
   return out;
 }
-export function hfLineCount(text, width) {
-  const b = cp949Bytes(text); const len = b.length;
-  let start = 0; let lines = 0;
-  for (;;) {
-    let pos = start; let cur = 0; let ln = 0;
-    while (pos < len && ln < 1) {
-      const c = b[pos];
-      if (c === 0x20 && cur === 0) { pos += 1; continue; }
-      if (c & 0x80) {
-        if (cur + 10 <= width) { cur += 11; pos += 2; } else { ln += 1; cur = 0; }
-        continue;
-      }
-      if (c === 0x3b || ESCAPES.has(c)) { if (c === 0x3b) { ln += 1; cur = 0; } pos += 1; continue; }
-      if (c === 0) break;
-      const w = c >= 0x20 && c <= 0x7d ? WIDTH_ENG[c - 0x20] : 6;
-      if (width < cur + w) { ln += 1; cur = 0; } else { cur += 1 + w; pos += 1; }
+/**
+ * Scan ONE line (maxLines 1) from `start`; returns the stop position.
+ * @param {any} b @param {number} start @param {number} width
+ */
+function scanHfLine(b, start, width) {
+  const len = b.length;
+  let pos = start;
+  let cur = 0;
+  let ln = 0;
+  while (pos < len && ln < 1) {
+    const c = b[pos];
+    if (c === 0x20 && cur === 0) { pos += 1; continue; }
+    if (c & 0x80) {
+      if (cur + 10 <= width) { cur += 11; pos += 2; } else { ln += 1; cur = 0; }
+      continue;
     }
+    if (c === 0x3b || ESCAPES.has(c)) { if (c === 0x3b) { ln += 1; cur = 0; } pos += 1; continue; }
+    if (c === 0) break;
+    const w = c >= 0x20 && c <= 0x7d ? WIDTH_ENG[c - 0x20] : 6;
+    if (width < cur + w) { ln += 1; cur = 0; } else { cur += 1 + w; pos += 1; }
+  }
+  return pos;
+}
+
+/** @param {any} text @param {number} width */
+export function hfLineCount(text, width) {
+  const b = cp949Bytes(text);
+  let start = 0;
+  let lines = 0;
+  for (;;) {
+    const pos = scanHfLine(b, start, width);
     const n = pos - start;
     if (n === 0) return lines;
-    lines += 1; start += n;
+    lines += 1;
+    start += n;
   }
 }
 
-/** MiniGame_drawPopImg @0x7a570. */
+/* MiniGame_drawPopImg @0x7a570. */
+/**
+ * @param {any} s
+ * @param {any} ops
+ */
 function drawPopImg(s, ops) {
   const { ox, oy } = s.lcd; const P = 'i/MGR_MINI_POP';
   const a = Math.trunc((0x5a * 0xff) / 100) & 0xff;      // DM_change255Alpha(90) = 229
@@ -941,7 +1294,12 @@ function drawPopImg(s, ops) {
   }
   ops.push(fillOp(ox - 0x49, sb + 0x26, 0x92, 1, 0x423e37));
 }
-/** MiniGame_DrawPopUp @0x7ada8. `texts(bank, idx)` resolves the string (for lengths). */
+/* MiniGame_DrawPopUp @0x7ada8. `texts(bank, idx)` resolves the string (for lengths). */
+/**
+ * @param {any} s
+ * @param {any} ops
+ * @param {any} texts
+ */
 function drawPopUp(s, ops, texts) {
   const { ox, oy, w } = s.lcd; const P = 'i/MGR_MINI_POP';
   const bank = s.touch ? 0xb : 4; const base = textBase(s.slot);
@@ -951,7 +1309,13 @@ function drawPopUp(s, ops, texts) {
   const sb = intro ? oy - 0x5a : oy - 0x2d;
   const titleY = sb + 0x16; const y2 = titleY + 0x16;
   const arrowOff = H_(P, 1) + (intro ? 2 * H_(P, 0) : H_(P, 0)) - 0xb;
+  /**
+   * @param {any} i
+   */
   const txt = (i) => (typeof texts === 'function' ? texts(bank, i) : '');
+  /**
+   * @param {any} i
+   */
   const len = (i) => cp949Bytes(txt(i)).length;
   drawPopImg(s, ops);
   ops.push({ k: 'color', rgb: 0xffffff });
@@ -976,76 +1340,122 @@ function drawPopUp(s, ops, texts) {
   ops.push({ k: 'dnArrow', x: s16((fixArrow ? (w >> 1) : w) + 0x58), y: s16(arrowOff + y) });
 }
 
-/**
+/*
  * One MiniGame_Render @0x7dd98 frame at nowMs. Mutates s; returns the ops
  * (also left in s.frameOps). `texts(bank, idx)` feeds popup string lengths.
  */
+/** Consume one pending touch (Process 0x7dd70; consumed once). @param {any} s */
+function consumePendingTouch(s) {
+  if (s.pendingAct === -1 && !s.pendingTouch) return;
+  const a = s.pendingAct;
+  s.pendingAct = -1;
+  s.pendingTouch = false;
+  nativeCheckTouch(s, a);
+}
+
+/** Backdrop ops before the slot renderer. @param {any} s @param {any[]} ops */
+function frameBackdropOps(s, ops) {
+  const { ox, oy, w, h } = s.lcd;
+  if (s.backImgIdx === -1) {
+    ops.push(imgOp('room', 0, ox, oy, 0x12));
+    ops.push({ k: 'fillA', x: 0, y: 0, w, h, alphaPct: 0x3c, rgb: 0 });
+    return;
+  }
+  ops.push(imgOp('room', 0, ox, s.showY, 0x11));
+  ops.push({ k: 'fillA', x: 0, y: 0, w, h, alphaPct: 0x3c, rgb: 0 });
+  const imb = imbRecord(s.backImgIdx);
+  if (s.slot === 0 || s.slot >= 13) ops.push(imgOp(imb, 0, ox, s.dpy, 0x11));
+  else if (s.slot !== 4 && s.slot !== 5) ops.push(imgOp(imb, 0, ox, oy, 0x12));
+}
+
+/** @type {Readonly<Record<number, (s: any, ops: any[]) => void>>} */
+const SLOT_RENDERERS = Object.freeze({
+  0: renderAna,
+  1: renderCalendar,
+  2: renderLight,
+  3: renderLight,
+  4: renderDigi,
+  5: renderDigi,
+  6: renderPress,
+  7: renderPress,
+  8: renderRelease,
+  9: renderRelease,
+  10: renderGrasp,
+  11: renderPuzzle,
+  12: renderRule,
+  13: renderAna,
+  14: renderAna,
+  15: renderAna,
+});
+
+/** @param {any} s @param {any[]} ops */
+function renderSlotFrame(s, ops) {
+  const renderer = SLOT_RENDERERS[s.slot];
+  if (renderer) renderer(s, ops);
+}
+
+/** @param {any} s @param {any[]} ops @param {any} texts */
+function framePopupOrTimer(s, ops, texts) {
+  if (popupValue(s) !== -1) drawPopUp(s, ops, texts);
+  else ops.push({ k: 'roomTimer', mode: 1 });
+}
+
+/** @param {any} s @param {any} nowMs @param {any} texts */
 export function nativeFrame(s, nowMs, texts) {
   if (Number.isFinite(nowMs)) s.nowMs = nowMs;
   s.frames = (s.frames | 0) + 1;
+  /** @type {any[]} */
   const ops = [];
   if (s.done) { s.frameOps = ops; return ops; }
-  // Process @0x7dd70: stuExistActCode (act ≠ −1) || MainFrame_isTouchState
-  // (a finger is down, even outside every zone) → checkTouchPoint, which ends
-  // with MainFrame_initTouchPoint (the touch is consumed once).
-  if (s.pendingAct !== -1 || s.pendingTouch) { const a = s.pendingAct; s.pendingAct = -1; s.pendingTouch = false; nativeCheckTouch(s, a); }
+  consumePendingTouch(s);
   keyProc(s);
   if (s.done) { s.frameOps = ops; return ops; }
-  const { ox, oy, w, h } = s.lcd;
+  const { w, h } = s.lcd;
   ops.push(fillOp(0, 0, w, h, 0));
-  if (s.backImgIdx !== -1) {
-    ops.push(imgOp('room', 0, ox, s.showY, 0x11));
-    ops.push({ k: 'fillA', x: 0, y: 0, w, h, alphaPct: 0x3c, rgb: 0 });
-    const imb = imbRecord(s.backImgIdx);
-    if (s.slot === 0 || s.slot >= 13) ops.push(imgOp(imb, 0, ox, s.dpy, 0x11));
-    else if (s.slot !== 4 && s.slot !== 5) ops.push(imgOp(imb, 0, ox, oy, 0x12));
-  } else {
-    ops.push(imgOp('room', 0, ox, oy, 0x12));
-    ops.push({ k: 'fillA', x: 0, y: 0, w, h, alphaPct: 0x3c, rgb: 0 });
-  }
-  switch (s.slot) {
-    case 0: case 13: case 14: case 15: renderAna(s, ops); break;
-    case 1: renderCalendar(s, ops); break;
-    case 2: case 3: renderLight(s, ops); break;
-    case 4: case 5: renderDigi(s, ops); break;
-    case 6: case 7: renderPress(s, ops); break;
-    case 8: case 9: renderRelease(s, ops); break;
-    case 10: renderGrasp(s, ops); break;
-    case 11: renderPuzzle(s, ops); break;
-    case 12: renderRule(s, ops); break;
-    default: break;
-  }
-  if (popupValue(s) !== -1) drawPopUp(s, ops, texts);
-  else ops.push({ k: 'roomTimer', mode: 1 });
+  frameBackdropOps(s, ops);
+  renderSlotFrame(s, ops);
+  framePopupOrTimer(s, ops, texts);
   s.frameOps = ops;
   return ops;
 }
 
-/** Compat: run the KeyProc of the CURRENT latch now (the frame's Process). */
+/** Compat: run the KeyProc of the CURRENT latch now (the frame's Process).  @param {any} s*/
 export function nativeKeyProcNow(s) { keyProc(s); }
 
-/** gState byte image (for the native parity replay). */
+/** gState byte image (for the native parity replay).  @param {any} s*/
 export function gStateBytes(s) {
   const b = new Array(STATE_BYTES[s.slot]).fill(0);
+  /**
+   * @param {any} i
+   * @param {any} v
+   */
   const put = (i, v) => { b[i] = v & 0xff; };
+  /**
+   * @param {any} i
+   * @param {any} v
+   */
   const put16 = (i, v) => { put(i, v); put(i + 1, v >> 8); };
+  /**
+   * @param {any} i
+   * @param {any} v
+   */
   const put32 = (i, v) => { put16(i, v); put16(i + 2, v >> 16); };
   switch (s.slot) {
     case 0: case 13: case 14: case 15:
-      put(0, s.cursor); s.cells.forEach((v, i) => put(1 + i, v)); put(0xb, s.armed); put(0xc, s.count); break;
+      put(0, s.cursor); s.cells.forEach(/** @param {any} v @param {any} i */ (v, i) => put(1 + i, v)); put(0xb, s.armed); put(0xc, s.count); break;
     case 2: case 3:
-      s.units.forEach((v, i) => put(i, v)); s.bulbs.forEach((v, i) => put(6 + i, v));
+      s.units.forEach(/** @param {any} v @param {any} i */ (v, i) => put(i, v)); s.bulbs.forEach(/** @param {any} v @param {any} i */ (v, i) => put(6 + i, v));
       put(0x16, s.variant); put(0x17, s.attempts); put16(0x18, s.combo); break;
     case 4: case 5:
-      put(0, s.phase); put(1, s.tick); put(2, s.playIdx); s.cmd.forEach((v, i) => put(3 + i, v));
+      put(0, s.phase); put(1, s.tick); put(2, s.playIdx); s.cmd.forEach(/** @param {any} v @param {any} i */ (v, i) => put(3 + i, v));
       put32(0xc, s.lastKey); put(0x10, s.len); put(0x11, s.pos); put(0x12, s.round);
-      s.input.forEach((v, i) => put(0x13 + i, v)); put(0x1a, s.flash); break;
+      s.input.forEach(/** @param {any} v @param {any} i */ (v, i) => put(0x13 + i, v)); put(0x1a, s.flash); break;
     case 6: case 7: case 8: case 9:
       put(0, s.gauge); put(1, s.decay); put(2, s.pressFlag); put(3, s.step); put(0x44, s.spriteFrame); break;
     case 10:
-      s.tiles.forEach((v, i) => put(i, v)); put(0x10, s.held); put(0x11, s.cursor); put(0x12, s.swapStage); break;
+      s.tiles.forEach(/** @param {any} v @param {any} i */ (v, i) => put(i, v)); put(0x10, s.held); put(0x11, s.cursor); put(0x12, s.swapStage); break;
     case 11:
-      s.tiles.forEach((v, i) => put(i, v)); put(9, s.b9); break;
+      s.tiles.forEach(/** @param {any} v @param {any} i */ (v, i) => put(i, v)); put(9, s.b9); break;
     default: break;
   }
   return b;

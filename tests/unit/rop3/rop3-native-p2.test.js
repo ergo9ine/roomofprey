@@ -2968,9 +2968,9 @@ test('[P3-C31] the modular host never reads the minigame slot as the room, nor t
       'c.state.session.titleRead.floor = miniMapFloor(rop3MiniMapIdxS8(g));', 'title peek: StartMenu_initVal @0x8ef68 ldrsb -> MiniMap_getCurFloor @0x8ef6c'],
     [sessionBridge, 'function rop3TitleReadData(c) {', 'function rop3TitleOnPhase(c, phase, opts) {',
       'roomTitle: c.rop3ShellCatalog(getRoP3RoomTitleNative, rop3MiniMapIdxS8(g)),', 'read data: RestartMenu_drawReadData @0x8e78c ldrsb -> @0x8e798'],
-    [notebook, 'miniMapIdx: rop3MiniMapIdxS8(g), textWidth: (tok) => rop3NbTextWidth(c, tok),', 'textOf: (tok) => rop3NotebookTextOf',
+    [notebook, 'miniMapIdx: rop3MiniMapIdxS8(g),', 'textOf: (tok) => rop3NotebookTextOf',
       'miniMapIdx: rop3MiniMapIdxS8(g),', 'in-game keyword: KeywordMenu_drawIcon @0x6bba8 / drawBg @0x6c3b8'],
-    [collectionFront, 'miniMapIdx: rop3MiniMapIdxS8(game), textWidth: (tok) => nbTextWidth(c, tok),', 'textOf: c.rop3NotebookTextOf',
+    [collectionFront, 'miniMapIdx: rop3MiniMapIdxS8(game),', 'textOf: c.rop3NotebookTextOf',
       'miniMapIdx: rop3MiniMapIdxS8(game),', 'collection keyword: KeywordMenu_drawIcon / drawBg'],
   ]) assert.ok(span(src, from, to).includes(pin), `${why}: ${pin}`);
   // The composition those pins name, on a saved sentinel (dg_u+0x19 = 255): native

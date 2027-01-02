@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) collection hub — CollMain @0x8e05c + the
+// @ts-check
+/* GAME-PACK 3 (RoP3) collection hub — CollMain @0x8e05c + the
  *  EndingMenu 3x7x30 gallery @0x8c754 + EndDscMenu @0x8c338.
  *
  *  FORKED from the ending-gallery half of src/render/rop2/secondary.js as
@@ -29,7 +30,7 @@ export const ROP3_COLLECTION_ACT_BASE = ACT_BASE; // 15000 (T_D_MM leaf acts)
 
 /* ================================ CollMain ================================ */
 
-/** CollMain_OnMsgOpen @0x8e05c -> stuSetPage(9). Decoded T_D_MM page 9:
+/* CollMain_OnMsgOpen @0x8e05c -> stuSetPage(9). Decoded T_D_MM page 9:
  *  close 15000 x3 (button + top/bottom bands) + FOUR rows 15001..15004 at
  *  abs (73,201)-(168,224) / (73,225)-(168,248) / (75,249)-(166,272) /
  *  (75,274)-(166,297). Sub-view titles are t/T_MAINM 0xd..0x11 — FIVE
@@ -46,7 +47,7 @@ export const ROP3_COLLMAIN = Object.freeze({
   percent: Object.freeze({ cite: 'CollMain_drawPercent @0x8ccc0' }),
 });
 
-/** Row -> sub-view. PROVEN byte-for-byte (collchildren-faithful test 1):
+/* Row -> sub-view. PROVEN byte-for-byte (collchildren-faithful test 1):
  *  CollMain_select @0x8cc68 (`cmp r0,#3 @0x8cc6c`, `addls pc,pc,r0,lsl#2
  *  @0x8cc70`, table base 0x8cc78 = PC+8): 0x8cc78 -> CharMenu_OnMsgOpen
  *  (bl @0x8ccb8), 0x8cc7c -> KeywordMenu_OnMsgOpen (@0x8ccac), 0x8cc80 ->
@@ -59,7 +60,7 @@ export const ROP3_COLLMAIN_ROUTES = Object.freeze([
   Object.freeze({ row: 3, leaf: 'MissionMenu', titleId: 0x10, native: '-> MissionMenu_OnMsgOpen(1) @0x8cc8c (T_D_MM 0xf)' }),
 ]);
 
-export function collMainTapOutcome(act, { cursor = 0 } = {}) {
+export function collMainTapOutcome(/** @type {any} */ act, /** @type {any} */ { cursor = 0 } = {}) {
   if (act === 15000) return Object.freeze({ kind: 'key', key: -16, to: 'StartMenu_OnMsgOpen' });
   if (act >= 15001 && act <= 15004) {
     const row = act - 15001;
@@ -71,7 +72,7 @@ export function collMainTapOutcome(act, { cursor = 0 } = {}) {
 
 /* ============================== EndingMenu =============================== */
 
-/** EndingMenu_Init @0x8c714: 3 rows x 7 cols, 30 endings, 21 per page.
+/* EndingMenu_Init @0x8c714: 3 rows x 7 cols, 30 endings, 21 per page.
  *  Grid origin: (CX-0x61, CY-0x12) @0x8cec0/0x8ce7c, pitch (27, 30) @0x8cedc/0x8cfa8,
  *  row-break sentinel CX+0x41 @0x8cebc.
  *  Locked: 4x4 #565149 dot at (+6,+8) @0x8c8f0..0x8c930.
@@ -142,13 +143,13 @@ export const ROP3_ENDING_MENU = Object.freeze({
   }),
 });
 
-function requireInt(v, what, min = -Infinity, max = Infinity) {
+function requireInt(/** @type {any} */ v, /** @type {any} */ what, /** @type {any} */ min = -Infinity, /** @type {any} */ max = Infinity) {
   if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`rop3 collection: ${what} = ${v}`);
   return v;
 }
 
-/** Grid origin: x0 = CX-0x61 (@0x8cec0); y0 = CY-0x12 (@0x8ce7c). Live CX/CY. */
-export function endingGridOrigin(CX, CY) {
+/* Grid origin: x0 = CX-0x61 (@0x8cec0); y0 = CY-0x12 (@0x8ce7c). Live CX/CY. */
+export function endingGridOrigin(/** @type {any} */ CX, /** @type {any} */ CY) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   const g = ROP3_ENDING_MENU.grid;
@@ -157,7 +158,7 @@ export function endingGridOrigin(CX, CY) {
 
 /** Cell draw position for a page-relative cellIdx 0..20:
  *  (x0 + col*27 + jx[cellIdx], y0 + row*30 + jy[cellIdx]). */
-export function endingCellXY(CX, CY, cellIdx = 0, { jx = null, jy = null } = {}) {
+export function endingCellXY(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ cellIdx = 0, /** @type {any} */ { jx = null, jy = null } = {}) {
   requireInt(cellIdx, 'cellIdx', 0, ROP3_ENDING_MENU.perPage - 1);
   const { x0, y0 } = endingGridOrigin(CX, CY);
   const g = ROP3_ENDING_MENU.grid;
@@ -169,14 +170,14 @@ export function endingCellXY(CX, CY, cellIdx = 0, { jx = null, jy = null } = {})
 }
 
 /** Percent origin: (CX-0x6b, CY-0x32) DEVICE-DERIVED. */
-export function endingPercentXY(CX, CY) {
+export function endingPercentXY(/** @type {any} */ CX, /** @type {any} */ CY) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   return Object.freeze({ x: CX - ROP3_ENDING_MENU.percent.xSub, y: CY - ROP3_ENDING_MENU.percent.ySub });
 }
 
 /** Bottom panel rect: (CX-0x70, CY+0x56, 225, 39). */
-export function endingPanelRect(CX, CY) {
+export function endingPanelRect(/** @type {any} */ CX, /** @type {any} */ CY) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   const p = ROP3_ENDING_MENU.panel;
@@ -184,7 +185,7 @@ export function endingPanelRect(CX, CY) {
 }
 
 /** Scrollbar: (CX+0x69, CY-0xc, 81) iff pages > 1. */
-export function endingScrollbar(CX, CY, total = 30) {
+export function endingScrollbar(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ total = 30) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   requireInt(total, 'total', 0);
@@ -196,7 +197,7 @@ export function endingScrollbar(CX, CY, total = 30) {
 
 /** Touch hit-test over the native draw grid (CX-0x61, CY-0x12), pitch (27,30).
  *  Returns 15003..15023 if inside a cell, else -1. */
-export function endingHitAct(lx, ly, CX, CY) {
+export function endingHitAct(/** @type {any} */ lx, /** @type {any} */ ly, /** @type {any} */ CX, /** @type {any} */ CY) {
   if (!Number.isInteger(lx) || !Number.isInteger(ly)) return -1;
   const actualCX = CX !== undefined ? CX : ROP3_LCD.CX;
   const actualCY = CY !== undefined ? CY : ROP3_LCD.CY;
@@ -217,11 +218,11 @@ export function endingHitAct(lx, ly, CX, CY) {
 
 /** Ending-window cells for the cursor's page (row-major walk over the
  *  7x3 grid; page 2 carries only the first 9 ids). */
-export function endingWindow(cursor) {
+export function endingWindow(/** @type {any} */ cursor) {
   const per = ROP3_ENDING_MENU.perPage;
   const page = Math.floor(cursor / per) + 1;
   const start = (page - 1) * per;
-  const cells = [];
+  /** @type {any[]} */ const cells = [];
   for (let j = 0; j < ROP3_ENDING_MENU.rows; j += 1) {
     for (let i = 0; i < ROP3_ENDING_MENU.cols; i += 1) {
       const idx = start + j * ROP3_ENDING_MENU.cols + i;
@@ -232,7 +233,7 @@ export function endingWindow(cursor) {
   return Object.freeze({ page, pages: ROP3_ENDING_MENU.pages, start, cells: Object.freeze(cells) });
 }
 
-export function endingTapOutcome(act, { cursor } = {}) {
+export function endingTapOutcome(/** @type {any} */ act, /** @type {any} */ { cursor } = {}) {
   if (act === 15000) return Object.freeze({ kind: 'key', key: -16, to: 'CollMain_OnMsgOpen' });
   if (act === 15001) return Object.freeze({ kind: 'key', key: -1 });
   if (act === 15002) return Object.freeze({ kind: 'key', key: -2 });
@@ -248,7 +249,7 @@ export function endingTapOutcome(act, { cursor } = {}) {
   return Object.freeze({ kind: 'none' });
 }
 
-/** Native ending gallery draw plan.
+/* Native ending gallery draw plan.
  *  - Per unlocked cell: gbm art child 0xb / 0xd from _cGMImage @0x8c8d0/4.
  *  - Per locked cell: 4x4 #565149 dot at (+6,+8) @0x8c8f0..0x8c930.
  *  - Draw grid: (CX-0x61, CY-0x12) pitch (27,30) @0x8ce7c..0x8cfa8.
@@ -256,19 +257,9 @@ export function endingTapOutcome(act, { cursor } = {}) {
  *    percent @0x8ce68, scrollbar @0x8d004, footer panel @0x8d05c.
  *  - Footer title for cursor cell: unlocked -> getEndTitle @0x8d024; locked -> Text(5,0x12) @0x8d16c.
  */
-export function describeEndingGalleryDraw({
-  CX = ROP3_LCD.CX, CY = ROP3_LCD.CY, cursor = 0,
-  getEndSwitch, getEndTitle, getEndSummary = null, getEndSection = null,
-  texts = null, jx = null, jy = null, decodedMM = null,
-} = {}) {
-  const actualCX = CX !== undefined ? requireInt(CX, 'CX') : ROP3_LCD.CX;
-  const actualCY = CY !== undefined ? requireInt(CY, 'CY') : ROP3_LCD.CY;
-  if (typeof getEndSwitch !== 'function') {
-    throw new RangeError('rop3 collection: getEndSwitch(idx)->0..1 required (the cell icon follows the switch bank, nothing else)');
-  }
-  const win = endingWindow(cursor);
-  const ops = [];
-
+/* Plate + subtitle + percent header ops of describeEndingGalleryDraw. */
+function endingHeaderOps(/** @type {any} */ actualCX, /** @type {any} */ actualCY, /** @type {any} */ texts) {
+  /** @type {any[]} */ const ops = [];
   // Plate: _cMMImage child 2 at (CX-0x6e, CY-0x50) @0x8d1e8/0x8d1f0
   ops.push(Object.freeze({
     kind: 'gbm',
@@ -279,7 +270,6 @@ export function describeEndingGalleryDraw({
     anchor: ROP3_ENDING_MENU.plate.anchor,
     cite: '_cMMImage child 2 at (CX-0x6e, CY-0x50) @0x8d1e8/0x8d1f0',
   }));
-
   // Subtitle: Text(5,0xa) @0x8d1f8 at (CX-0x11 @0x8d208, CY-0x44 @0x6eb98)
   ops.push(Object.freeze({
     kind: 'text',
@@ -288,7 +278,6 @@ export function describeEndingGalleryDraw({
     text: typeof texts === 'function' ? texts(ROP3_ENDING_MENU.subtitle.bank, ROP3_ENDING_MENU.subtitle.id) : ROP3_ENDING_MENU.subtitle,
     cite: 'Text(5,0xa) @0x8d1f8 at (CX-0x11, CY-0x44 @0x6eb98)',
   }));
-
   // Percent: CollMain_drawPercent(CX-0x6b, CY-0x32, _iEndingCnt, 30) @0x8ce38..0x8ce68
   const pct = endingPercentXY(actualCX, actualCY);
   ops.push(Object.freeze({
@@ -299,74 +288,60 @@ export function describeEndingGalleryDraw({
     value: 'openEnding',
     cite: ROP3_ENDING_MENU.percent.cite,
   }));
+  return ops;
+}
 
-  // Cells in window
-  for (const cell of win.cells) {
-    const sw = getEndSwitch(cell.idx);
-    const pos = endingCellXY(actualCX, actualCY, cell.cellIdx, { jx, jy });
-    const isCursor = cell.idx === cursor;
-    if (sw) {
-      // Unlocked: gbm art child 0xb / 0xd-on-cursor
-      const child = isCursor ? ROP3_ENDING_MENU.art.childSel : ROP3_ENDING_MENU.art.childNorm;
-      ops.push(Object.freeze({
-        kind: 'gbm',
-        record: ROP3_ENDING_MENU.art.record,
-        child,
-        x: pos.x,
-        y: pos.y,
-        anchor: ROP3_ENDING_MENU.art.anchor,
-        idx: cell.idx,
-        unlocked: true,
-        cite: 'Gbm_getGbm(_cGMImage, child 0xb/0xd) @0x8c8d0/4',
-      }));
-    } else {
-      // Locked: 4x4 #565149 dot at (x+6, y+8)
-      const d = ROP3_ENDING_MENU.dot;
-      ops.push(Object.freeze({
-        kind: 'dot',
-        idx: cell.idx,
-        x: pos.x + d.dx,
-        y: pos.y + d.dy,
-        w: d.w,
-        h: d.h,
-        rgb: d.rgb,
-        alpha: d.alpha,
-        unlocked: false,
-        cite: 'DM_FillRoundRectRGB 4x4 dot @0x8c900',
-      }));
-    }
-    if (isCursor) {
-      ops.push(Object.freeze({
-        kind: 'cursor',
-        idx: cell.idx,
-        x: pos.x,
-        y: pos.y,
-        cite: 'drawCMEff (_SprCMEff @0xbe370)',
-      }));
-    }
-  }
-
-  // Scrollbar: iff pageCount > 1
-  const bar = endingScrollbar(actualCX, actualCY, ROP3_ENDING_MENU.total);
-  if (bar) {
+/* One gallery cell's ops (unlocked art or locked dot, plus the cursor). */
+function endingCellOps(/** @type {any} */ { cell, cursor, getEndSwitch, actualCX, actualCY, jx, jy }) {
+  /** @type {any[]} */ const ops = [];
+  const sw = getEndSwitch(cell.idx);
+  const pos = endingCellXY(actualCX, actualCY, cell.cellIdx, { jx, jy });
+  const isCursor = cell.idx === cursor;
+  if (sw) {
+    // Unlocked: gbm art child 0xb / 0xd-on-cursor
+    const child = isCursor ? ROP3_ENDING_MENU.art.childSel : ROP3_ENDING_MENU.art.childNorm;
     ops.push(Object.freeze({
-      kind: 'scrollbar',
-      ...bar,
-      cur: win.page,
-      cite: 'MenuFrame_drawScrollBar @0x8d004',
+      kind: 'gbm',
+      record: ROP3_ENDING_MENU.art.record,
+      child,
+      x: pos.x,
+      y: pos.y,
+      anchor: ROP3_ENDING_MENU.art.anchor,
+      idx: cell.idx,
+      unlocked: true,
+      cite: 'Gbm_getGbm(_cGMImage, child 0xb/0xd) @0x8c8d0/4',
+    }));
+  } else {
+    // Locked: 4x4 #565149 dot at (x+6, y+8)
+    const d = ROP3_ENDING_MENU.dot;
+    ops.push(Object.freeze({
+      kind: 'dot',
+      idx: cell.idx,
+      x: pos.x + d.dx,
+      y: pos.y + d.dy,
+      w: d.w,
+      h: d.h,
+      rgb: d.rgb,
+      alpha: d.alpha,
+      unlocked: false,
+      cite: 'DM_FillRoundRectRGB 4x4 dot @0x8c900',
     }));
   }
+  if (isCursor) {
+    ops.push(Object.freeze({
+      kind: 'cursor',
+      idx: cell.idx,
+      x: pos.x,
+      y: pos.y,
+      cite: 'drawCMEff (_SprCMEff @0xbe370)',
+    }));
+  }
+  return ops;
+}
 
-  // Footer panel: (CX-0x70, CY+0x56, 225, 39) #dfdfdf blend 3 @0x8d05c..0x8d068
-  const panel = endingPanelRect(actualCX, actualCY);
-  ops.push(Object.freeze({
-    kind: 'fillBlend',
-    ...panel,
-    rgb: ROP3_ENDING_MENU.panel.rgb,
-    level: ROP3_ENDING_MENU.panel.level,
-    cite: 'DM_FillRectBlendingRGB @0x8d05c',
-  }));
-
+/* Footer title (+ optional summary) ops of describeEndingGalleryDraw. */
+function endingFooterOps(/** @type {any} */ { actualCX, actualCY, cursor, getEndSwitch, getEndTitle, getEndSection, getEndSummary, texts }) {
+  /** @type {any[]} */ const ops = [];
   // Footer text (selected cell only — @0x8d178 locked arm rejoins @0x8d030 so summary renders for BOTH):
   const selUnlocked = !!getEndSwitch(cursor);
   if (selUnlocked) {
@@ -400,6 +375,51 @@ export function describeEndingGalleryDraw({
       cite: 'Text(5,0x14+sec)+ItemData_getEndSummary @0x8d100..13c',
     }));
   }
+  return ops;
+}
+
+export function describeEndingGalleryDraw(/** @type {any} */ {
+  CX = ROP3_LCD.CX, CY = ROP3_LCD.CY, cursor = 0,
+  getEndSwitch, getEndTitle, getEndSummary = null, getEndSection = null,
+  texts = null, jx = null, jy = null, decodedMM: _decodedMM = null,
+} = {}) {
+  const actualCX = CX !== undefined ? requireInt(CX, 'CX') : ROP3_LCD.CX;
+  const actualCY = CY !== undefined ? requireInt(CY, 'CY') : ROP3_LCD.CY;
+  if (typeof getEndSwitch !== 'function') {
+    throw new RangeError('rop3 collection: getEndSwitch(idx)->0..1 required (the cell icon follows the switch bank, nothing else)');
+  }
+  const win = endingWindow(cursor);
+  /** @type {any[]} */ const ops = [];
+
+  ops.push(...endingHeaderOps(actualCX, actualCY, texts));
+
+  // Cells in window
+  for (const cell of win.cells) {
+    ops.push(...endingCellOps({ cell, cursor, getEndSwitch, actualCX, actualCY, jx, jy }));
+  }
+
+  // Scrollbar: iff pageCount > 1
+  const bar = endingScrollbar(actualCX, actualCY, ROP3_ENDING_MENU.total);
+  if (bar) {
+    ops.push(Object.freeze({
+      kind: 'scrollbar',
+      ...bar,
+      cur: win.page,
+      cite: 'MenuFrame_drawScrollBar @0x8d004',
+    }));
+  }
+
+  // Footer panel: (CX-0x70, CY+0x56, 225, 39) #dfdfdf blend 3 @0x8d05c..0x8d068
+  const panel = endingPanelRect(actualCX, actualCY);
+  ops.push(Object.freeze({
+    kind: 'fillBlend',
+    ...panel,
+    rgb: ROP3_ENDING_MENU.panel.rgb,
+    level: ROP3_ENDING_MENU.panel.level,
+    cite: 'DM_FillRectBlendingRGB @0x8d05c',
+  }));
+
+  ops.push(...endingFooterOps({ actualCX, actualCY, cursor, getEndSwitch, getEndTitle, getEndSection, getEndSummary, texts }));
 
   return Object.freeze({ window: win, ops: Object.freeze(ops) });
 }
@@ -407,7 +427,7 @@ export function describeEndingGalleryDraw({
 /** Origin-marker execution over an ending plan:
  *  counts N art children + (cells - N) dots at the pinned origins.
  *  A blank sink scores 0. */
-export function paintEndingPlan(sink, plan) {
+export function paintEndingPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 ending paint: fillRect-shaped sink required');
   }
@@ -428,7 +448,7 @@ export function paintEndingPlan(sink, plan) {
   return Object.freeze(audit);
 }
 
-/** EndDscMenu detail paint — BUILT from tests/fixtures/rop3-detail-paints-words
+/* EndDscMenu detail paint — BUILT from tests/fixtures/rop3-detail-paints-words
  *  (EndDscMenu_drawText @0x8bd08; body through the shared MenuFrame
  *  drawPageText helper in src/render/rop3/details.js — 4 lines/page,
  *  spacing 2, scrollbar (CX+0x64, CY+0x1a, len 47)). details.js is the
@@ -437,7 +457,7 @@ export { describeEndDscDraw, paintEndDscPlan as paintEndDscDetailPlan, ROP3_ENDD
 
 /* ============================== EndDscMenu =============================== */
 
-/** EndDscMenu @0x8c338 -> stuSetPage(0xe). Decoded T_D_MM page 0xe: close
+/* EndDscMenu @0x8c338 -> stuSetPage(0xe). Decoded T_D_MM page 0xe: close
  *  15000 x3 + two buttons 15001 (62,151)-(109,186) / 15002 (142,151)-(186,186).
  *  Native touch EndDscMenu_checkTouchPoint @0x8bbec:
  *  - act 15001 -> key -3 @0x8bc4c (left-pages detail text)
@@ -452,7 +472,7 @@ export const ROP3_ENDDSC = Object.freeze({
   backTo: 'EndingMenu_OnMsgOpen(0) @0x8c754',
 });
 
-export function endDscTapOutcome(act, { buttonRoutes = {} } = {}) {
+export function endDscTapOutcome(/** @type {any} */ act, /** @type {any} */ { buttonRoutes = {} } = {}) {
   if (act === 15000) return Object.freeze({ kind: 'key', key: -16, to: ROP3_ENDDSC.backTo });
   const route = buttonRoutes[act] ?? null;
   if (act === 15001) return Object.freeze({ kind: 'key', key: -3, route, cite: 'EndDscMenu_checkTouchPoint @0x8bc4c (left-page detail text)' });

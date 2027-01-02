@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) chapter-countdown HUD strip — `GameFrame_drawTimer
+// @ts-check
+/* GAME-PACK 3 (RoP3) chapter-countdown HUD strip — `GameFrame_drawTimer
  *  @0x5129c`'s paint block (@0x51430) and its shared digit format, modelled
  *  word-by-word in `.analysis/rop3/timer-hud-build.md`.
  *
@@ -56,11 +57,11 @@ import { rop3BlendTableValue } from './prim565.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 import { ROP3_CLOCK_STRIP_ALARM_THRESHOLD, ROP3_CLOCK_STRIP_SUPPRESSED_WAITS } from '../core/clock-strip.js';
 
-/** The bank drawTimer blits (symbol + GOT: `_cTimerImage @0xbcbb0` =
+/* The bank drawTimer blits (symbol + GOT: `_cTimerImage @0xbcbb0` =
  *  GOT+0x5d4), the manifest entry that serves it, and the geometry words.
  *  stripWidth/stripHeight are RECORD art dimensions (manifest-pinned), not
  *  device values. */
-export const ROP3_TIMER_HUD = Object.freeze({
+export const /** @type {any} */ ROP3_TIMER_HUD = Object.freeze({
   record: 'i/MGR_TIMER',
   recordIndex: 110, // public/assets3/manifest.json, sha256 ae9b50fcd30ed5cf...
   plateChild: 0, //   50x21, drawn twice per frame
@@ -78,23 +79,23 @@ export const ROP3_TIMER_HUD = Object.freeze({
   alpha: 0xff, // desc+0x28 = 0xff @0x51484 (full opacity both layers)
   scalePercent: 100, // sl = 0x64 @0x51454 -> desc+0x1c/0x20 = 100/100
   alarmThreshold: ROP3_CLOCK_STRIP_ALARM_THRESHOLD, // tick seconds * 1000 (@0x5134c mov r2,#0x3e8)
-  /** Contexts whose frame the room does NOT own (EventMgr draws instead of
+  /* Contexts whose frame the room does NOT own (EventMgr draws instead of
    *  GameFrame_Render @0x51e00, so drawTimer never runs): the port's seam
    *  mirrors that suppression. 'minigame' is NOT in the set — the @0x7dff4
    *  tail polls drawTimer(1) and the paint block sits ABOVE the arg gate. */
   suppressedWaits: ROP3_CLOCK_STRIP_SUPPRESSED_WAITS,
 });
 
-const reqInt = (v, what) => {
+const reqInt = (/** @type {any} */ v, /** @type {any} */ what) => {
   if (!Number.isInteger(v)) throw new RangeError(`rop3 clock strip: ${what} must be an integer, got ${String(v)}`);
 };
 
-/** Split a remaining-time (ms) into the painted MM : SS : CC digits —
+/* Split a remaining-time (ms) into the painted MM : SS : CC digits —
  *  the @0x9ccc8 ldivmod chain: hours are divided out (@0x5159c) and never
  *  painted, minutes = (rem % 3600000)/60000, seconds = (rem % 60000)/1000,
  *  centiseconds = (rem % 1000)/10, everything clamped at 0 (the @0x5165c
  *  movlt arm of the block). */
-export function rop3ClockDigits(remainingMs, policy = null) {
+export function rop3ClockDigits(/** @type {any} */ remainingMs, /** @type {any} */ policy = null) {
   reqInt(remainingMs, 'remainingMs');
   // ORIGINAL-BUG P3-S06-14: GameFrame_drawTimer's __aeabi_ldivmod chain keeps
   // SIGNED minutes/seconds when the argument-1 puzzle clock runs past zero;
@@ -117,7 +118,7 @@ export function rop3ClockDigits(remainingMs, policy = null) {
   });
 }
 
-/**
+/*
  * `planRoP3TimerHud({lcd, remainingMs|frames, alarm, visible})` -> the
  * positioned glyph ops for ONE poll. `lcd` carries the LIVE display words
  * (_lcdG convention: {CX, CY, W, H}) plus the room display-Y the native
@@ -132,7 +133,7 @@ export function rop3ClockDigits(remainingMs, policy = null) {
  *     {cell, digit, cropX=cell*T, x, y=dpy, w=T, h=14}.
  * Invisible plans return a ZERO-op plan (never "hidden by empty art").
  */
-export function planRoP3TimerHud({ lcd, remainingMs = null, frames = null, alarm = false, visible = false, policy = null } = {}) {
+export function planRoP3TimerHud(/** @type {any} */ { lcd, remainingMs = null, frames = null, alarm = false, visible = false, policy = null } = {}) {
   if (!lcd || typeof lcd !== 'object') throw new TypeError('rop3 clock strip: planRoP3TimerHud needs the live lcd');
   reqInt(lcd.CX, 'lcd.CX');
   reqInt(lcd.CY, 'lcd.CY');
@@ -155,7 +156,7 @@ export function planRoP3TimerHud({ lcd, remainingMs = null, frames = null, alarm
   }
   const hud = ROP3_TIMER_HUD;
   const T = Math.trunc(hud.stripWidth / hud.cells); // @0x51560 magic: 99/11 = 9
-  const out = {
+  const /** @type {any} */ out = {
     visible: visible === true,
     alarm: alarm === true,
     remainingMs: ms,
@@ -176,7 +177,7 @@ export function planRoP3TimerHud({ lcd, remainingMs = null, frames = null, alarm
     passes: hud.platePasses,
   });
   const digits = rop3ClockDigits(ms, policy);
-  const sequence = Object.freeze([
+  const /** @type {any} */ sequence = Object.freeze([
     { kind: 'digit', cell: digits.minTens }, { kind: 'digit', cell: digits.minOnes },
     { kind: 'colon', cell: hud.colonCell },
     { kind: 'digit', cell: digits.secTens }, { kind: 'digit', cell: digits.secOnes },
@@ -184,8 +185,8 @@ export function planRoP3TimerHud({ lcd, remainingMs = null, frames = null, alarm
     { kind: 'digit', cell: digits.csTens }, { kind: 'digit', cell: digits.csOnes },
   ]);
   // the @0x518f8/@0x51b08 chain: +T after each digit, +7 after each colon
-  const advances = Object.freeze([T, T, hud.colonAdvance, T, T, hud.colonAdvance, T]);
-  const glyphs = [];
+  const /** @type {any} */ advances = Object.freeze([T, T, hud.colonAdvance, T, T, hud.colonAdvance, T]);
+  const /** @type {any} */ glyphs = [];
   let x = lcd.CX - hud.xOff; // @0x515a0 sub ip,ip,#0x22
   for (let i = 0; i < sequence.length; i += 1) {
     const g = sequence[i];
@@ -210,11 +211,11 @@ export function planRoP3TimerHud({ lcd, remainingMs = null, frames = null, alarm
  *  else browser canvases via a temp; test doubles carry `.px` directly. */
 const timerSrcCache = new WeakMap();
 
-/** Pure `Image565` source entry (zero DOM/canvas). The 99x14 strip is
+/* Pure `Image565` source entry (zero DOM/canvas). The 99x14 strip is
  *  padded to stride 100 with word 0 / alpha 0 at column 99, so a
  *  negative-`sx` crop wraps into the preceding row exactly like the
  *  native `GM_DrawImageBlendingClip565 @0x60900`. */
-function image565TimerSource(img, w, h) {
+function image565TimerSource(/** @type {any} */ img, /** @type {any} */ w, /** @type {any} */ h) {
   if (w === 99 && h === 14) {
     const stride = 100;
     const words = new Uint16Array(stride * h);
@@ -229,7 +230,7 @@ function image565TimerSource(img, w, h) {
 }
 
 /** Legacy RGBA source entry (`img.px`, else a temp-canvas readback). */
-function canvasTimerSource(img, w, h) {
+function canvasTimerSource(/** @type {any} */ img, /** @type {any} */ w, /** @type {any} */ h) {
   let rawPx = img.px;
   if (!rawPx) {
     if (typeof document === 'undefined') {
@@ -237,7 +238,7 @@ function canvasTimerSource(img, w, h) {
     }
     const temp = document.createElement('canvas');
     temp.width = w; temp.height = h;
-    const tctx = temp.getContext('2d', { willReadFrequently: true });
+    const /** @type {any} */ tctx = temp.getContext('2d', { willReadFrequently: true });
     tctx.drawImage(img, 0, 0);
     const data = tctx.getImageData(0, 0, w, h);
     rawPx = data.data;
@@ -259,7 +260,7 @@ function canvasTimerSource(img, w, h) {
   return { w, h, stride: w, px: rawPx };
 }
 
-function timerSourcePixels(img) {
+function timerSourcePixels(/** @type {any} */ img) {
   let hit = timerSrcCache.get(img);
   if (!hit) {
     const w = img.width ?? img.w;
@@ -272,21 +273,21 @@ function timerSourcePixels(img) {
   return hit;
 }
 
-const up5 = (v) => ((v << 3) | (v >> 2)) & 0xff;
-const up6 = (v) => ((v << 2) | (v >> 4)) & 0xff;
+const up5 = (/** @type {any} */ v) => ((v << 3) | (v >> 2)) & 0xff;
+const up6 = (/** @type {any} */ v) => ((v << 2) | (v >> 4)) & 0xff;
 
 /** Intersect the dest rect `(dx,dy,w,h)` with device bounds. */
-function clippedDestRect(bx0, by0, bx1, by1, req) {
+function clippedDestRect(/** @type {any} */ bx0, /** @type {any} */ by0, /** @type {any} */ bx1, /** @type {any} */ by1, /** @type {any} */ req) {
   const x0 = Math.max(bx0, req.dx); const y0 = Math.max(by0, req.dy);
   const x1 = Math.min(bx1, req.dx + req.w); const y1 = Math.min(by1, req.dy + req.h);
   return [x0, y0, x1, y1];
 }
 
-/** Contiguous native source word index for dest offset `(u,v)`, or -1.
+/* Contiguous native source word index for dest offset `(u,v)`, or -1.
  *  A negative `su` is NOT clamped — it lands in the preceding row of the
  *  same map (ORIGINAL-BUG S06-14); stride 100 for the 99-wide strip keeps
  *  column 99 transparent (`GM_DrawImageBlendingClip565 @0x60900`). */
-function sourceWordIndex(src, req, u, v) {
+function sourceWordIndex(/** @type {any} */ src, /** @type {any} */ req, /** @type {any} */ u, /** @type {any} */ v) {
   const sv = req.sy + v;
   if (sv < 0 || sv >= src.h) return -1;
   const su = req.mirrorX ? src.w - 1 - (req.sx + u) : req.sx + u;
@@ -297,7 +298,7 @@ function sourceWordIndex(src, req, u, v) {
 }
 
 /** Framebuffer clip bounds, falling back to canvas dims when `fb` omits them. */
-function fbDestBounds(ctx, fb) {
+function fbDestBounds(/** @type {any} */ ctx, /** @type {any} */ fb) {
   const bounds = fbClipBounds565(fb);
   if (Number.isFinite(bounds[2]) && Number.isFinite(bounds[3])) return bounds;
   const w = fb.width ?? ctx.canvas?.width ?? 0;
@@ -306,7 +307,7 @@ function fbDestBounds(ctx, fb) {
 }
 
 /** Direct `ctx.fb.words` blend from an `Image565` source (zero canvas traffic). */
-function blitFbFromWords(ctx, src, req) {
+function blitFbFromWords(/** @type {any} */ ctx, /** @type {any} */ src, /** @type {any} */ req) {
   const fb = ctx.fb;
   const [cx0, cy0, cx1, cy1] = fbDestBounds(ctx, fb);
   const dstW = fb.width ?? ctx.canvas?.width ?? cx1;
@@ -320,9 +321,9 @@ function blitFbFromWords(ctx, src, req) {
       if (src.alpha[siWord] === 0 || src.words[siWord] === 0) continue;
       const swd = src.words[siWord];
       const dwd = fb.words[y * dstW + x];
-      const tR = rop3BlendTableValue(req.mode, (swd >> 11) & 0x1f, (dwd >> 11) & 0x1f);
-      const tG = rop3BlendTableValue(req.mode, ((swd >> 5) & 0x3f) >> 1, ((dwd >> 5) & 0x3f) >> 1);
-      const tB = rop3BlendTableValue(req.mode, swd & 0x1f, dwd & 0x1f);
+      const /** @type {any} */ tR = rop3BlendTableValue(req.mode, (swd >> 11) & 0x1f, (dwd >> 11) & 0x1f);
+      const /** @type {any} */ tG = rop3BlendTableValue(req.mode, ((swd >> 5) & 0x3f) >> 1, ((dwd >> 5) & 0x3f) >> 1);
+      const /** @type {any} */ tB = rop3BlendTableValue(req.mode, swd & 0x1f, dwd & 0x1f);
       fb.words[y * dstW + x] = ((tR << 11) | ((tG << 6) & 0x7e0) | (tB & 0x1f)) & 0xffff;
       written += 1;
     }
@@ -332,7 +333,7 @@ function blitFbFromWords(ctx, src, req) {
 }
 
 /** Direct `ctx.fb.words` blend from a legacy RGBA (`src.px`) source. */
-function blitFbFromPx(ctx, src, req) {
+function blitFbFromPx(/** @type {any} */ ctx, /** @type {any} */ src, /** @type {any} */ req) {
   const fb = ctx.fb;
   const sp = src.px;
   const [cx0, cy0, cx1, cy1] = fbDestBounds(ctx, fb);
@@ -349,9 +350,9 @@ function blitFbFromPx(ctx, src, req) {
       const sr = sp[si]; const sg = sp[si + 1]; const sb = sp[si + 2];
       if ((((sr >> 3) << 11) | ((sg >> 2) << 5) | (sb >> 3)) === 0) continue;
       const dwd = fb.words[y * dstW + x];
-      const tR = rop3BlendTableValue(req.mode, sr >> 3, (dwd >> 11) & 0x1f);
-      const tG = rop3BlendTableValue(req.mode, (sg >> 2) >> 1, ((dwd >> 5) & 0x3f) >> 1);
-      const tB = rop3BlendTableValue(req.mode, sb >> 3, dwd & 0x1f);
+      const /** @type {any} */ tR = rop3BlendTableValue(req.mode, sr >> 3, (dwd >> 11) & 0x1f);
+      const /** @type {any} */ tG = rop3BlendTableValue(req.mode, (sg >> 2) >> 1, ((dwd >> 5) & 0x3f) >> 1);
+      const /** @type {any} */ tB = rop3BlendTableValue(req.mode, sb >> 3, dwd & 0x1f);
       fb.words[y * dstW + x] = ((tR << 11) | ((tG << 6) & 0x7e0) | (tB & 0x1f)) & 0xffff;
       written += 1;
     }
@@ -361,7 +362,7 @@ function blitFbFromPx(ctx, src, req) {
 }
 
 /** Canvas2D `getImageData` blend from an `Image565` source. */
-function blitCanvasFromWords(ctx, src, req) {
+function blitCanvasFromWords(/** @type {any} */ ctx, /** @type {any} */ src, /** @type {any} */ req) {
   const [x0, y0, x1, y1] = clippedDestRect(0, 0, ctx.canvas.width, ctx.canvas.height, req);
   if (x1 <= x0 || y1 <= y0) return { status: 'clipped-out', pixels: 0 };
   if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') {
@@ -378,9 +379,9 @@ function blitCanvasFromWords(ctx, src, req) {
       const swd = src.words[siWord];
       const di = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
       const dr = dp[di]; const dg = dp[di + 1]; const db = dp[di + 2];
-      const tR = rop3BlendTableValue(req.mode, (swd >> 11) & 0x1f, dr >> 3);
-      const tG = rop3BlendTableValue(req.mode, ((swd >> 5) & 0x3f) >> 1, (dg >> 2) >> 1);
-      const tB = rop3BlendTableValue(req.mode, swd & 0x1f, db >> 3);
+      const /** @type {any} */ tR = rop3BlendTableValue(req.mode, (swd >> 11) & 0x1f, dr >> 3);
+      const /** @type {any} */ tG = rop3BlendTableValue(req.mode, ((swd >> 5) & 0x3f) >> 1, (dg >> 2) >> 1);
+      const /** @type {any} */ tB = rop3BlendTableValue(req.mode, swd & 0x1f, db >> 3);
       const word = ((tR << 11) | ((tG << 6) & 0x7e0) | (tB & 0x1f)) & 0xffff;
       dp[di] = up5((word >> 11) & 0x1f);
       dp[di + 1] = up6((word >> 5) & 0x3f);
@@ -394,7 +395,7 @@ function blitCanvasFromWords(ctx, src, req) {
 }
 
 /** Canvas2D `getImageData` blend from a legacy RGBA (`src.px`) source. */
-function blitCanvasFromPx(ctx, src, req) {
+function blitCanvasFromPx(/** @type {any} */ ctx, /** @type {any} */ src, /** @type {any} */ req) {
   const sp = src.px;
   const [x0, y0, x1, y1] = clippedDestRect(0, 0, ctx.canvas.width, ctx.canvas.height, req);
   if (x1 <= x0 || y1 <= y0) return { status: 'clipped-out', pixels: 0 };
@@ -414,9 +415,9 @@ function blitCanvasFromPx(ctx, src, req) {
       if ((((sr >> 3) << 11) | ((sg >> 2) << 5) | (sb >> 3)) === 0) continue; // native zero-skip
       const di = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
       const dr = dp[di]; const dg = dp[di + 1]; const db = dp[di + 2];
-      const tR = rop3BlendTableValue(req.mode, sr >> 3, dr >> 3);
-      const tG = rop3BlendTableValue(req.mode, (sg >> 2) >> 1, (dg >> 2) >> 1);
-      const tB = rop3BlendTableValue(req.mode, sb >> 3, db >> 3);
+      const /** @type {any} */ tR = rop3BlendTableValue(req.mode, sr >> 3, dr >> 3);
+      const /** @type {any} */ tG = rop3BlendTableValue(req.mode, (sg >> 2) >> 1, (dg >> 2) >> 1);
+      const /** @type {any} */ tB = rop3BlendTableValue(req.mode, sb >> 3, db >> 3);
       const word = ((tR << 11) | ((tG << 6) & 0x7e0) | (tB & 0x1f)) & 0xffff;
       dp[di] = up5((word >> 11) & 0x1f);
       dp[di + 1] = up6((word >> 5) & 0x3f);
@@ -429,7 +430,7 @@ function blitCanvasFromPx(ctx, src, req) {
   return { status: 'exact', pixels: written };
 }
 
-/** GM_DrawImageBlendingClip565 @0x607b0, 565 leaf: crop (sx,sy,w,h) of the
+/* GM_DrawImageBlendingClip565 @0x607b0, 565 leaf: crop (sx,sy,w,h) of the
  *  source map to (dx,dy), blend slot `mode` through DM_SetBlendingTable565
  *  with alpha 0xff (the timer descriptors' +0x28 word). The source index is
  *  the native contiguous map index `sy*width + sx`; a NEGATIVE sx is NOT
@@ -439,7 +440,7 @@ function blitCanvasFromPx(ctx, src, req) {
  *  0 or the packed 565 word is 0, like the other pack-3 leaves. Direct
  *  `ctx.fb.words` destinations blend without canvas readback; Canvas2D
  *  destinations keep the `getImageData`/`putImageData` leaf. */
-function blitClip565(ctx, img, req) {
+function blitClip565(/** @type {any} */ ctx, /** @type {any} */ img, /** @type {any} */ req) {
   const src = timerSourcePixels(img);
   if (ctx?.fb?.words instanceof Uint16Array) {
     return src.words instanceof Uint16Array ? blitFbFromWords(ctx, src, req) : blitFbFromPx(ctx, src, req);
@@ -448,7 +449,7 @@ function blitClip565(ctx, img, req) {
 }
 
 /** `{w,h}` of a bank child (`width`/`height` or `w`/`h` doubles). */
-const dimsOf = (img) => ({
+const dimsOf = (/** @type {any} */ img) => ({
   w: img?.width ?? img?.w ?? 0,
   h: img?.height ?? img?.h ?? 0,
 });
@@ -461,7 +462,7 @@ const dimsOf = (img) => ({
  *  is skipped — never remapped, never invented. Foreign-sized strip art is
  *  refused by name too (the cells are cropped AT T from it; wrong width =
  *  wrong digits). Returns { visible, painted, images, missing }. */
-export function paintRoP3TimerHud(ctx, plan, assets = {}) {
+export function paintRoP3TimerHud(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets = {}) {
   if (!plan) throw new TypeError('rop3 clock strip: paint needs a plan');
   if (!plan.visible) return Object.freeze({ visible: false, painted: 0, images: Object.freeze([]), missing: Object.freeze([]) });
   if (!ctx || (!hasFbBlit(ctx) && typeof ctx.drawImage !== 'function')) {
@@ -476,8 +477,8 @@ export function paintRoP3TimerHud(ctx, plan, assets = {}) {
   const strip = list[hud.stripChild] ?? null;
   const plateDim = dimsOf(plate);
   const stripDim = dimsOf(strip);
-  const missing = [];
-  const images = [];
+  const /** @type {any} */ missing = [];
+  const /** @type {any} */ images = [];
   let painted = 0;
   // GameFrame_drawTimer stores blend=3 in BOTH plate descriptors @0x51498/
   // @0x5151c and blend=4 in every digit/colon GM_DrawEffectClip descriptor
@@ -485,7 +486,7 @@ export function paintRoP3TimerHud(ctx, plan, assets = {}) {
   // pack-3 blending leaves (GM_DrawImageBlendingRotateClip @0x5b27c), i.e.
   // table mode 3 = multiply for the plate halves and mode 4 = screen for the
   // glyphs, both at alpha 255 — not an ordinary source-over blit.
-  const blendFor = { plate: 3, glyph: 4 };
+  const /** @type {any} */ blendFor = { plate: 3, glyph: 4 };
   if (!plate) {
     missing.push(`${hud.record}[${hud.plateChild}]`);
   } else {

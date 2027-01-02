@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) local offline server answers (user decision D1,
+// @ts-check
+/* GAME-PACK 3 (RoP3) local offline server answers (user decision D1,
  *  2026-10-13; documented in docs/DEVELOPMENT.md as a user-approved
  *  deviation — the original has no offline answer).
  *
@@ -42,7 +43,7 @@ export const ROP3_OFFLINE_NATIVE = Object.freeze({
   mtxResultCB: 0x7f9d4,
 });
 
-/** serverType -> local answer kind (Network_Connect @0x7fe1c types). */
+/* serverType -> local answer kind (Network_Connect @0x7fe1c types). */
 export const ROP3_OFFLINE_POLICY = Object.freeze({
   0: Object.freeze({ kind: 'local-records', label: 'Ranking board (local records only)' }),
   1: Object.freeze({ kind: 'success', label: 'Cash purchase (immediate success)' }),
@@ -52,10 +53,20 @@ export const ROP3_OFFLINE_POLICY = Object.freeze({
 
 export const ROP3_RANKING_STORAGE_KEY = 'rop3:offline:rankings:v1';
 
+/**
+ * @param {any} rec
+ * @param {any} source
+ * @returns {any}
+ */
 function rankRecordShape(rec, source) {
   if (!rec || typeof rec !== 'object') {
     throw new TypeError(`rop3 ranking record from ${source} must be an object`);
   }
+    /**
+   * @param {any} v
+   * @param {any} name
+   * @returns {any}
+   */
   const num = (v, name) => {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0) {
@@ -76,6 +87,10 @@ function rankRecordShape(rec, source) {
 /** Played-only ranking store: records enter ONLY through `record()`
  *  (the host calls it for a board entry the player actually produced);
  *  reads are scoped by rankType board (0 pt / 1 rt / 2 survey). */
+/**
+ * @param {any} storage
+ * @returns {any}
+ */
 export function createRoP3RankingStore(storage) {
   if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') {
     throw new TypeError('rop3 ranking store requires storage with getItem/setItem');
@@ -84,6 +99,9 @@ export function createRoP3RankingStore(storage) {
   // neither hide that score behind old storage nor replace a different board.
   const pending = new Map();
   const lastRead = new Map();
+    /**
+   * @returns {any}
+   */
   const readAll = () => {
     try {
       const raw = storage.getItem(ROP3_RANKING_STORAGE_KEY);
@@ -96,6 +114,9 @@ export function createRoP3RankingStore(storage) {
   };
   return {
     /** Records for one board, in the order they were played (may be []). */
+        /**
+     * @param {any} rankType
+     */
     read(rankType) {
       const key = String(rankType | 0);
       if (pending.has(key)) return [{ ...pending.get(key) }];
@@ -105,9 +126,13 @@ export function createRoP3RankingStore(storage) {
         if (!Array.isArray(rows)) throw new RangeError(`rop3 ranking board "${key}" must be an array`);
         lastRead.set(key, rows.map((r) => rankRecordShape(r, 'storage')));
       }
-      return (lastRead.get(key) ?? []).map((r) => ({ ...r }));
+      return (lastRead.get(key) ?? []).map((/** @type {any} */ r) => ({ ...r }));
     },
     /** Append one actually-played record; returns the board afterwards. */
+        /**
+     * @param {any} rankType
+     * @param {any} rec
+     */
     record(rankType, rec) {
       const shaped = rankRecordShape(rec, 'record()');
       const key = String(rankType | 0);
@@ -125,10 +150,19 @@ export function createRoP3RankingStore(storage) {
   };
 }
 
+/**
+ * @param {any} year
+ * @param {any} month
+ * @returns {any}
+ */
 function surveyAnswerPacket(year, month) {
   // Common type-5 success packet: byte0 clear of 0x80, then the two
   // UM_JavaByteToInt32 fields (surveyA=year, surveyB=month) the native
   // GET_SERVER_DATE success path reads (setOpenSurvey @0x82308).
+    /**
+   * @param {any} v
+   * @returns {any}
+   */
   const be32 = (v) => [(v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff]; // UM_JavaByteToInt32 @0x8f598
   return new Uint8Array([0, ...be32(year | 0), ...be32(month | 0)]);
 }
@@ -136,16 +170,16 @@ function surveyAnswerPacket(year, month) {
 /**
  * Create the deferred local-answer service.
  *
- * @param {{ storage?: object, defer?: function }} deps storage backs the
+ * @param {any} deps storage backs the
  *   ranking store (defaults to the global localStorage when present,
  *   else an in-memory map); `defer` schedules the answer callback
  *   (defaults to a zero-delay timer, like Pack 4).
  */
 export function createRoP3OfflineService({ storage, defer, now } = {}) {
   const store = storage === null ? null : createRoP3RankingStore(
-    safeBrowserStorage(storage) ?? memoryStorage(),
+    safeBrowserStorage(/** @type {any} */ (storage)) ?? memoryStorage(),
   );
-  const schedule = typeof defer === 'function' ? defer : (fn) => setTimeout(fn, 0);
+  const schedule = typeof defer === 'function' ? defer : (/** @type {any} */ fn) => setTimeout(fn, 0);
   const nowDate = typeof now === 'function' ? now : () => new Date();
 
   return {
@@ -161,9 +195,14 @@ export function createRoP3OfflineService({ storage, defer, now } = {}) {
      * 4 -> { kind:'success', packet:Uint8Array([2]) },
      * 5 -> { kind:'local-survey', packet:Uint8Array(9) }.
      */
+        /**
+     * @param {any} serverType
+     * @param {any} payload
+     * @param {any} deliver
+     */
     request(serverType, payload, deliver) {
       const type = serverType | 0;
-      const policy = ROP3_OFFLINE_POLICY[type];
+      const policy = /** @type {any} */ (ROP3_OFFLINE_POLICY)[type];
       if (!policy) {
         throw new RangeError(
           `rop3 offline service has no local answer for serverType "${type}" (known: ${Object.keys(ROP3_OFFLINE_POLICY).join(', ')})`,
@@ -201,11 +240,14 @@ export function createRoP3OfflineService({ storage, defer, now } = {}) {
   };
 }
 
+/**
+ * @returns {any}
+ */
 function memoryStorage() {
   const map = new Map();
   return {
-    getItem: (k) => (map.has(k) ? map.get(k) : null),
-    setItem: (k, v) => { map.set(k, String(v)); },
-    removeItem: (k) => { map.delete(k); },
+    getItem: (/** @type {any} */ k) => (map.has(k) ? map.get(k) : null),
+    setItem: (/** @type {any} */ k, /** @type {any} */ v) => { map.set(k, String(v)); },
+    removeItem: (/** @type {any} */ k) => { map.delete(k); },
   };
 }

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-3 draw helpers over a duck-typed context: either an RGB565
  * framebuffer shim (`ctx.fb.blitImage`, the fast path) or a plain
@@ -13,12 +14,12 @@ import { dmFillRectRGB, paintWidePartOp, ROP3_LEAF565 } from './prim565.js';
 import { changeHsb565 } from '../../../platform/primitives/rgb565.js';
 
 /** True when `ctx` carries an fb565 framebuffer with a blit method. */
-export function hasFbBlit(ctx) {
+export function hasFbBlit(/** @type {any} */ ctx) {
   return Boolean(ctx?.fb && typeof ctx.fb.blitImage === 'function');
 }
 
 /** True when `ctx` can apply a flip transform during a fallback draw. */
-function canTransform(ctx) {
+function canTransform(/** @type {any} */ ctx) {
   return typeof ctx.translate === 'function'
     && typeof ctx.scale === 'function'
     && typeof ctx.save === 'function'
@@ -26,7 +27,7 @@ function canTransform(ctx) {
 }
 
 /** One `drawImage` call: 9-arg sub-rect, 5-arg scaled, or 3-arg whole. */
-function drawImageVariant(ctx, image, dx, dy, view) {
+function drawImageVariant(/** @type {any} */ ctx, /** @type {any} */ image, /** @type {any} */ dx, /** @type {any} */ dy, /** @type {any} */ view) {
   if (view.sw !== null && view.sh !== null) {
     ctx.drawImage(image, view.sx, view.sy, view.sw, view.sh, dx, dy, view.dw ?? view.sw, view.dh ?? view.sh);
   } else if (view.dw !== null && view.dh !== null) {
@@ -37,7 +38,7 @@ function drawImageVariant(ctx, image, dx, dy, view) {
 }
 
 /** Fallback draw, applying a translate/scale flip when the ctx allows it. */
-function drawFallbackImage(ctx, image, x, y, view) {
+function drawFallbackImage(/** @type {any} */ ctx, /** @type {any} */ image, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ view) {
   if (!view.flipH && !view.flipV) {
     drawImageVariant(ctx, image, Math.round(x), Math.round(y), view);
     return;
@@ -61,7 +62,7 @@ function drawFallbackImage(ctx, image, x, y, view) {
 }
 
 /** Fallback draw with the byte alpha folded into `globalAlpha`. */
-function drawFallbackWithAlpha(ctx, image, x, y, view) {
+function drawFallbackWithAlpha(/** @type {any} */ ctx, /** @type {any} */ image, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ view) {
   const { alpha255 } = view;
   const hasAlpha = alpha255 !== undefined && alpha255 !== null;
   const clamped = hasAlpha ? Math.max(0, Math.min(255, alpha255)) : 255;
@@ -85,7 +86,7 @@ function drawFallbackWithAlpha(ctx, image, x, y, view) {
  * traffic); other contexts fall back to `drawImage` with optional
  * flip and alpha handling. Returns whether anything was drawn.
  */
-export function blitRop3Image(ctx, image, x, y, opts = {}) {
+export function blitRop3Image(/** @type {any} */ ctx, /** @type {any} */ image, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ opts = {}) {
   const {
     sx = 0, sy = 0, sw = null, sh = null, dw = null, dh = null,
     flipH = false, flipV = false, alpha255 = 255,
@@ -115,7 +116,7 @@ export function blitRop3Image(ctx, image, x, y, opts = {}) {
  * (`'wide'` / `'mirror'` / `'blit'`), or `null` when the part or
  * surface is missing.
  */
-export function blitRop3SpritePart(ctx, part, surface, opts = {}) {
+export function blitRop3SpritePart(/** @type {any} */ ctx, /** @type {any} */ part, /** @type {any} */ surface, /** @type {any} */ opts = {}) {
   if (!part || !surface) return null;
   const { paintWidePartOp: paintOpt = null, tag = '' } = opts ?? {};
   if (part.op === 'drawEffect') {
@@ -142,7 +143,7 @@ export function blitRop3SpritePart(ctx, part, surface, opts = {}) {
  * the context is backed by `Uint16Array` fb words, else a plain
  * `fillRect` with a CSS colour. Returns whether anything was filled.
  */
-export function fillRop3Rect(ctx, x, y, w, h, color) {
+export function fillRop3Rect(/** @type {any} */ ctx, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ color) {
   if (ctx?.fb?.words instanceof Uint16Array) {
     dmFillRectRGB(ctx, x, y, w, h, color);
     return true;
@@ -160,7 +161,7 @@ export function fillRop3Rect(ctx, x, y, w, h, color) {
 /* ------------------------------------------------------- pure Image565 */
 
 /** Platform `Image565` shape check (kind + typed word/alpha arrays). */
-function isImage565(value) {
+function isImage565(/** @type {any} */ value) {
   if (value === null || typeof value !== 'object') return false;
   if (value.kind !== 'image565' && value.kind !== 'rop1-image565') return false;
   if (!Number.isInteger(value.width) || !Number.isInteger(value.height)) return false;
@@ -180,7 +181,7 @@ const hsbTransformCache = new WeakMap();
  * source image and shift. Returns `image` unchanged when the shift
  * is `(0, 0, 0)` or `image` is not an `Image565`.
  */
-export function hsbTransformImage565(image, h, s, b) {
+export function hsbTransformImage565(/** @type {any} */ image, /** @type {any} */ h, /** @type {any} */ s, /** @type {any} */ b) {
   if (h === 0 && s === 0 && b === 0) return image;
   if (!isImage565(image)) return image;
   const key = `${h},${s},${b}`;
@@ -200,7 +201,7 @@ export function hsbTransformImage565(image, h, s, b) {
     alpha[i] = image.alpha[i];
     words[i] = changeHsb565(image.words[i], h, s, b, 0);
   }
-  const transformed = {
+  const /** @type {any} */ transformed = {
     kind: 'image565', width: image.width, height: image.height, words, alpha, format: image.format,
   };
   byKey.set(key, transformed);
@@ -213,7 +214,7 @@ export function hsbTransformImage565(image, h, s, b) {
  * appends its H-mirror (`outW = 2 * W`). Returns `image` unchanged
  * for a non-`Image565` input or an unknown mode.
  */
-export function mirrorDoubleImage565(image, mode) {
+export function mirrorDoubleImage565(/** @type {any} */ image, /** @type {any} */ mode) {
   if (!isImage565(image)) return image;
   if (mode !== 'mirror' && mode !== 'double') return image;
   const W = image.width;
@@ -241,7 +242,7 @@ export function mirrorDoubleImage565(image, mode) {
  * word `0` / alpha `0`. Returns `image` unchanged for a
  * non-`Image565` input.
  */
-export function cropImage565(image, cx, cy, sw, sh) {
+export function cropImage565(/** @type {any} */ image, /** @type {any} */ cx, /** @type {any} */ cy, /** @type {any} */ sw, /** @type {any} */ sh) {
   if (!isImage565(image)) return image;
   const outW = Math.max(0, sw | 0);
   const outH = Math.max(0, sh | 0);

@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 3 (RoP3) — the EventMgr screen-tone / mosaic lane, byte for byte
  *  (the `_eventManager` cells +0x5af..+0x5c8 of .analysis/rop3/native/
  *  guest3.arm32). Pure: the state is the native cells themselves.
@@ -18,10 +19,16 @@
 import { applyRoP3Patch } from './patches/policy.js';
 
 const BASE = 0x5a0;
+/**
+ * @param {any} v
+ */
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
+/**
+ * @param {any} v
+ */
 const s16 = (v) => ((v & 0xffff) << 16) >> 16;
 
-/** __aeabi_idiv: truncating, zero divisor -> 0. */
+/** __aeabi_idiv: truncating, zero divisor -> 0.  @param {any} a @param {any} b*/
 function idiv(a, b) {
   a |= 0; b |= 0;
   if (b === 0) return 0;
@@ -39,20 +46,47 @@ export function createEvtFx() {
   const bytes = new Uint8Array(0x30);
   return {
     bytes,
+    /**
+     * @param {any} o
+     */
     r8: (o) => bytes[o - BASE],
+    /**
+     * @param {any} o
+     * @param {any} v
+     */
     w8: (o, v) => { bytes[o - BASE] = v & 0xff; },
+    /**
+     * @param {any} o
+     */
     r32: (o) => (bytes[o - BASE] | (bytes[o - BASE + 1] << 8) | (bytes[o - BASE + 2] << 16) | (bytes[o - BASE + 3] << 24)) >>> 0,
+    /**
+     * @param {any} o
+     * @param {any} v
+     */
     w32: (o, v) => { for (let i = 0; i < 4; i += 1) bytes[o - BASE + i] = (v >>> (8 * i)) & 0xff; },
   };
 }
 
-/** EventMgr_initValue @0x4a940 (every map load): +0x5bd/+0x5af := 0. */
+/* EventMgr_initValue @0x4a940 (every map load): +0x5bd/+0x5af := 0. */
+/**
+ * @param {any} fx
+ */
 export function evtFxInitValue(fx) {
   fx.w8(EVTFX.S_ON, 0);
   fx.w8(EVTFX.P_ON, 0);
 }
 
-/** The shared set arm of EventMgr_setPTone @0x40ed4 / setSTone @0x41008. */
+/* The shared set arm of EventMgr_setPTone @0x40ed4 / setSTone @0x41008. */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} on
+ * @param {any} color
+ * @param {any} a
+ * @param {any} b
+ * @param {any} stack
+ * @param {any} f
+ */
 function setTone(fx, skip, on, color, a, b, stack, f) {
   const policy = fx?.policy ?? null;
   if (skip) {
@@ -85,11 +119,38 @@ function setTone(fx, skip, on, color, a, b, stack, f) {
 const P = { on: EVTFX.P_ON, mode: EVTFX.P_MODE, alpha: EVTFX.P_ALPHA, color: EVTFX.P_COLOR, target: EVTFX.P_TARGET, step: EVTFX.P_STEP };
 const S = { on: EVTFX.S_ON, mode: EVTFX.S_MODE, alpha: EVTFX.S_ALPHA, color: EVTFX.S_COLOR, target: EVTFX.S_TARGET, step: EVTFX.S_STEP };
 
-/** EventMgr_setPTone @0x40ed4(on, color, a, b, mode). */
+/* EventMgr_setPTone @0x40ed4(on, color, a, b, mode). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} on
+ * @param {any} color
+ * @param {any} a
+ * @param {any} b
+ * @param {any} mode
+ */
 export function evtSetPTone(fx, skip, on, color, a, b, mode) { setTone(fx, skip, on, color, a, b, mode, { ...P, state: 1 }); }
-/** EventMgr_setSTone @0x41008(on, color, a, b, mode). */
+/* EventMgr_setSTone @0x41008(on, color, a, b, mode). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} on
+ * @param {any} color
+ * @param {any} a
+ * @param {any} b
+ * @param {any} mode
+ */
 export function evtSetSTone(fx, skip, on, color, a, b, mode) { setTone(fx, skip, on, color, a, b, mode, { ...S, state: 4 }); }
 
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} from
+ * @param {any} to
+ * @param {any} steps
+ * @param {any} f
+ * @param {any} state
+ */
 function changeTone(fx, skip, from, to, steps, f, state) {
   if (skip) {
     fx.w8(f.alpha, to);
@@ -104,13 +165,33 @@ function changeTone(fx, skip, from, to, steps, f, state) {
   fx.w8(f.alpha, from);
   fx.w8(f.step, idiv(to - from, steps));
 }
-/** EventMgr_changePTone @0x40f94(from, to, steps). */
+/* EventMgr_changePTone @0x40f94(from, to, steps). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} from
+ * @param {any} to
+ * @param {any} steps
+ */
 export function evtChangePTone(fx, skip, from, to, steps) { changeTone(fx, skip, from, to, steps, P, 3); }
-/** EventMgr_changeSTone @0x410cc(from, to, steps). */
+/* EventMgr_changeSTone @0x410cc(from, to, steps). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} from
+ * @param {any} to
+ * @param {any} steps
+ */
 export function evtChangeSTone(fx, skip, from, to, steps) { changeTone(fx, skip, from, to, steps, S, 5); }
 
-/** EventMgr_setMosaic @0x418a0(a, b): 1 = mosaic in (block 2 growing by
+/* EventMgr_setMosaic @0x418a0(a, b): 1 = mosaic in (block 2 growing by
  *  98/b), any other non-zero = out (block 100 shrinking), 0 = off. */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} a
+ * @param {any} b
+ */
 export function evtSetMosaic(fx, skip, a, b) {
   if (skip) {
     if (a === 1) fx.w8(EVTFX.M_LEVEL, 0x64);
@@ -128,7 +209,11 @@ export function evtSetMosaic(fx, skip, a, b) {
   fx.w8(EVTFX.LATCH, 1);
 }
 
-/** The mosaic arm of EventMgr_procEvt @0x411bc. */
+/* The mosaic arm of EventMgr_procEvt @0x411bc. */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ */
 function procMosaic(fx, skip) {
   let terminal = false;
   if (skip) { fx.w8(EVTFX.M_FRAMES, 0); terminal = true; } else {
@@ -148,13 +233,22 @@ function procMosaic(fx, skip) {
   if (s8(lvl) > 0x64) fx.w8(EVTFX.M_LEVEL, 0x64);
 }
 
-/** The tail every arm shares (@0x4145c / @0x411ac): only state 2 reaches the
+/* The tail every arm shares (@0x4145c / @0x411ac): only state 2 reaches the
  *  mosaic arm. */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ */
 function tail(fx, skip) {
   if (s8(fx.r8(EVTFX.STATE)) === 2) procMosaic(fx, skip);
 }
 
-/** The set ramps (states 1 / 4 @0x412a4 / @0x413c0). */
+/* The set ramps (states 1 / 4 @0x412a4 / @0x413c0). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} f
+ */
 function rampSet(fx, skip, f) {
   let terminal = false;
   if (skip) { fx.w8(EVTFX.COUNT, 0); terminal = true; } else {
@@ -181,10 +275,16 @@ function rampSet(fx, skip, f) {
   tail(fx, skip);
 }
 
-/** The change ramps (states 3 / 5 @0x41350 / @0x41228): the counter walks
+/* The change ramps (states 3 / 5 @0x41350 / @0x41228): the counter walks
  *  down; the terminal frame restarts from the target; then alpha += step and
  *  the overshoot clamps to the target. The sTone arm's positive-direction
  *  gate reads the PTONE step +0x5bb (@0x41274 — a native quirk, kept). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} f
+ * @param {any} policy
+ */
 function rampChange(fx, skip, f, policy = null) {
   let ip;
   let terminal = false;
@@ -214,8 +314,13 @@ function rampChange(fx, skip, f, policy = null) {
   tail(fx, skip);
 }
 
-/** EventMgr_procEvt @0x41140: one frame of the live ramp (tickMovie's +0x5b8
+/* EventMgr_procEvt @0x41140: one frame of the live ramp (tickMovie's +0x5b8
  *  class @0x4a018 and movieSkip @0x49bf4 call it). */
+/**
+ * @param {any} fx
+ * @param {any} skip
+ * @param {any} policy
+ */
 export function evtProcEvt(fx, skip, policy = null) {
   const st = fx.r8(EVTFX.STATE);
   if (st === 0) return;
@@ -229,10 +334,16 @@ export function evtProcEvt(fx, skip, policy = null) {
   }
 }
 
-/** One tone layer of EventMgr_Render (sTone @0x4c098 after Map_drawMap,
+/* One tone layer of EventMgr_Render (sTone @0x4c098 after Map_drawMap,
  *  pTone @0x4c1b8 over the text/UI): mode 0 -> DM_FillRectAlphaRGB(alpha %),
  *  target > 100 -> DM_FillRectBlendingRGB(mode), else
  *  DM_FillRectBlendingAlphaRGB(mode, DM_change255Alpha(s8 alpha)). */
+/**
+ * @param {any} fx
+ * @param {any} f
+ * @param {any} lcdW
+ * @param {any} lcdH
+ */
 function toneOps(fx, f, lcdW, lcdH) {
   if (fx.r8(f.on) === 0) return [];
   const mode = fx.r8(f.mode);
@@ -242,9 +353,24 @@ function toneOps(fx, f, lcdW, lcdH) {
   if (s8(fx.r8(f.target)) > 0x64) return [{ op: 'fillBlend', x: 0, y: 0, w: W, h: H, mode, color }];
   return [{ op: 'fillBlendAlpha', x: 0, y: 0, w: W, h: H, mode, alphaPct: s8(fx.r8(f.alpha)), color }];
 }
+/**
+ * @param {any} fx
+ * @param {any} lcdW
+ * @param {any} lcdH
+ */
 export function evtSToneOps(fx, lcdW, lcdH) { return toneOps(fx, S, lcdW, lcdH); }
+/**
+ * @param {any} fx
+ * @param {any} lcdW
+ * @param {any} lcdH
+ */
 export function evtPToneOps(fx, lcdW, lcdH) { return toneOps(fx, P, lcdW, lcdH); }
-/** EventMgr_Render @0x4c20c: DM_ProdLcdMosaic over the LCD while s8 +0x5c6 > 0. */
+/* EventMgr_Render @0x4c20c: DM_ProdLcdMosaic over the LCD while s8 +0x5c6 > 0. */
+/**
+ * @param {any} fx
+ * @param {any} lcdW
+ * @param {any} lcdH
+ */
 export function evtMosaicOps(fx, lcdW, lcdH) {
   const b = s8(fx.r8(EVTFX.M_LEVEL));
   return b > 0 ? [{ op: 'mosaic', x: 0, y: 0, w: s16(lcdW), h: s16(lcdH), block: b }] : [];

@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) choice select — the NATIVE popup words, the row draw
+// @ts-check
+/* GAME-PACK 3 (RoP3) choice select — the NATIVE popup words, the row draw
  *  (EventMgr_drawSelect @0x491e0 -> EventMgr_drawSelectBar @0x42b54) and the
  *  touch rects (EventMgr_checkTouchSelect @0x41dc4), pure and browser-safe.
  *  Replayed against the guest itself by tests/rop3-parity-select.test.js
@@ -37,12 +38,12 @@ import { applyRoP3Patch } from '../core/patches/policy.js';
 import { blitRop3Image } from './rop3-draw.js';
 
 /** Resolve a policy passed directly or as { policy } wrapper. */
-function selectPolicyFrom(arg) {
+function selectPolicyFrom(/** @type {any} */ arg) {
   if (arg && typeof arg === 'object' && !(typeof arg.isEnabled === 'function') && ('policy' in arg)) return arg.policy ?? null;
   return arg ?? null;
 }
 
-export const ROP3_SELECT_BAR = Object.freeze({
+export const /** @type {any} */ ROP3_SELECT_BAR = Object.freeze({
   width: 0xc1, hanHeight: 11, rowBase: 0xb, rowGap: 8,
   touchWrapSub: 0x1d, drawWrapSub: 0x27, measureWidth: 0xa4,
   colors: Object.freeze({
@@ -57,20 +58,20 @@ export const ROP3_SELECT_BAR = Object.freeze({
   }),
 });
 
-const s16 = (v) => ((v | 0) << 16) >> 16;
+const s16 = (/** @type {any} */ v) => ((v | 0) << 16) >> 16;
 
-/** Rows of an op (2 for 88/90, 3 for 87/89 — @0x430cc-0x430fc). */
-export function rop3SelectRows(op) {
+/* Rows of an op (2 for 88/90, 3 for 87/89 — @0x430cc-0x430fc). */
+export function rop3SelectRows(/** @type {any} */ op) {
   if (op === 87 || op === 89) return 3;
   if (op === 88 || op === 90) return 2;
   throw new RangeError(`rop3 select: op ${String(op)} is not a select (87..90)`);
 }
 
-const lineCount = (label, width) => rop3NativeLineCount(rop3Cells(label), width);
-const rowHeight = (lines) => lines * ROP3_SELECT_BAR.hanHeight + ROP3_SELECT_BAR.rowBase + 5 * (lines - 1);
+const lineCount = (/** @type {any} */ label, /** @type {any} */ width) => rop3NativeLineCount(rop3Cells(label), width);
+const rowHeight = (/** @type {any} */ lines) => lines * ROP3_SELECT_BAR.hanHeight + ROP3_SELECT_BAR.rowBase + 5 * (lines - 1);
 
 /** The _evtNtPopup words EventMgr_setSelect leaves (live lcd, showY = Map_getShowY). */
-export function rop3SelectPopup({ op, labels, lcdW, lcdH, showY = null, policy = null }, policyArg = null) {
+export function rop3SelectPopup(/** @type {any} */ { op, labels, lcdW, lcdH, showY = null, policy = null }, /** @type {any} */ policyArg = null) {
   const rows = rop3SelectRows(op);
   if (!Array.isArray(labels) || labels.length !== rows) throw new RangeError(`rop3 select: op ${op} needs ${rows} labels`);
   const B = ROP3_SELECT_BAR;
@@ -82,7 +83,7 @@ export function rop3SelectPopup({ op, labels, lcdW, lcdH, showY = null, policy =
     if (!Number.isInteger(showY)) throw new RangeError('rop3 select: ops 89/90 centre on the live Map_getShowY');
     const fixed = applyRoP3Patch(effPolicy, 'ROP3-B31', 'selectbar:uniformWrapWidth', { op });
     const wrapW = fixed ? B.width - B.drawWrapSub : B.measureWidth - B.touchWrapSub;
-    const TL = labels.reduce((n, l) => n + lineCount(l, wrapW), 0);
+    const TL = labels.reduce((/** @type {any} */ n, /** @type {any} */ l) => n + lineCount(l, wrapW), 0);
     const contentH = s16(12 * rows - 15 + 8 * (rows - 1) + 5 * TL + B.hanHeight * TL);
     const base = s16(lcdH - 0x4b - contentH - showY) >> 1;
     y = s16(showY + (op === 89 ? 0x10 : 0) + base);
@@ -91,14 +92,14 @@ export function rop3SelectPopup({ op, labels, lcdW, lcdH, showY = null, policy =
 }
 
 /** checkTouchSelect rects (inclusive edges). */
-export function rop3SelectTouchRects(popup, labels, policy = null) {
+export function rop3SelectTouchRects(/** @type {any} */ popup, /** @type {any} */ labels, /** @type {any} */ policy = null) {
   const B = ROP3_SELECT_BAR;
   const effPolicy = selectPolicyFrom(policy);
   const fixed = applyRoP3Patch(effPolicy, 'ROP3-B31', 'selectbar:uniformWrapWidth', { popupWidth: popup.width });
   const wrapW = popup.width - (fixed ? B.drawWrapSub : B.touchWrapSub);
-  const out = [];
+  const /** @type {any} */ out = [];
   let y = popup.y;
-  labels.forEach((label, i) => {
+  labels.forEach((/** @type {any} */ label, /** @type {any} */ i) => {
     const h = rowHeight(lineCount(label, wrapW));
     out.push({ i, x: popup.x, y, w: popup.width, h });
     y = s16(y + h + B.rowGap);
@@ -107,7 +108,7 @@ export function rop3SelectTouchRects(popup, labels, policy = null) {
 }
 
 /** EventMgr_checkTouchSelect: { cursor, ok } after one tap at (px, py). */
-export function rop3SelectTouch(popup, labels, cursor, px, py, policy = null) {
+export function rop3SelectTouch(/** @type {any} */ popup, /** @type {any} */ labels, /** @type {any} */ cursor, /** @type {any} */ px, /** @type {any} */ py, /** @type {any} */ policy = null) {
   for (const r of rop3SelectTouchRects(popup, labels, policy)) {
     if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
       return r.i === cursor ? { cursor, ok: true } : { cursor: r.i, ok: false };
@@ -120,7 +121,7 @@ export function rop3SelectTouch(popup, labels, cursor, px, py, policy = null) {
  *  ['blendA', x, y, w, h, mode, alpha, rgb] / ['fillA', x, y, w, h, alpha, rgb]
  *  / ['cmEff', slot, x, y, dir, flags] / ['stimer', x, y], plus the text
  *  draws { x, y, width, label, rgb } (HF_DrawText2, anchor 0). */
-export function rop3SelectDrawPlan(popup, labels, { cursor, phase = 0, timerSeconds = -1, timer = null, CX, policy = null }) {
+export function rop3SelectDrawPlan(/** @type {any} */ popup, /** @type {any} */ labels, /** @type {any} */ { cursor, phase = 0, timerSeconds = -1, timer = null, CX, policy = null }) {
   const B = ROP3_SELECT_BAR;
   const C = B.colors;
   // Draw already uses w - 0x27 (154px); patched setSelect/touch match it.
@@ -133,10 +134,19 @@ export function rop3SelectDrawPlan(popup, labels, { cursor, phase = 0, timerSeco
   const a1 = inFade ? B.fade.a1[phase - 1] : 0;
   const a2 = inFade ? B.fade.a2[phase - 1] : 100;
   const a3 = inFade ? B.fade.a3[phase - 1] : 100;
-  const calls = [];
-  const texts = [];
-  const rows = [];
-  const fillA = (x, y, w, h, alpha, rgb) => calls.push(['fillA', x, y, w, h, alpha & 0xff, rgb]);
+  const /** @type {any} */ calls = [];
+  const /** @type {any} */ texts = [];
+  const /** @type {any} */ rows = [];
+  const fillA = (/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ alpha, /** @type {any} */ rgb) => calls.push(['fillA', x, y, w, h, alpha & 0xff, rgb]);
+  /**
+   * @param {any} x
+   * @param {any} y
+   * @param {any} w
+   * @param {any} h
+   * @param {any} t
+   * @param {any} rgb
+   * @param {any} pct
+   */
   const borderRect = (x, y, w, h, t, rgb, pct) => {
     fillA(x, y, w, t, pct, rgb);
     fillA(x, y + t, t, h - t, pct, rgb);
@@ -145,7 +155,7 @@ export function rop3SelectDrawPlan(popup, labels, { cursor, phase = 0, timerSeco
   };
   let y = popup.y;
   const { x, width: w } = popup;
-  labels.forEach((label, i) => {
+  labels.forEach((/** @type {any} */ label, /** @type {any} */ i) => {
     const h = rowHeight(lineCount(label, w - B.drawWrapSub));
     const sel = i === cursor;
     rows.push({ i, x, y, w, h, selected: sel });
@@ -174,9 +184,9 @@ export function rop3SelectDrawPlan(popup, labels, { cursor, phase = 0, timerSeco
   return { calls, texts, rows, endY: y, stimer };
 }
 
-/** EventMgr_drawSTimer @0x48d64 (Unicorn-replayed by
+/* EventMgr_drawSTimer @0x48d64 (Unicorn-replayed by
  *  tests/rop3-parity-select.test.js, tools/rop-audit/rop3-stimer-cpu.py). */
-export const ROP3_STIMER = Object.freeze({
+export const /** @type {any} */ ROP3_STIMER = Object.freeze({
   image: 'i/IMG_STIMER', // GM_LoadImage @0x42a64 into +0x458 (80x11: ten 8-px digits)
   frame: Object.freeze({ w: 0x76, h: 0xf, rgb: 0x45423c, line: 0x9c9488, pct: 100 }), // MenuFrame_drawRoundLineRect @0x48f44
   shade: Object.freeze({ dx: 2, dy: 0xf, w: 0x72, h: 2, level: 3, rgb: 0x847c74 }), // DM_FillRectBlendingRGB @0x48f80
@@ -188,10 +198,10 @@ export const ROP3_STIMER = Object.freeze({
  *  operand 1 == 1; ops 87/88 run the clock unshown), `loaded` = the image's
  *  +0x460 data word, `totalSec` = _evtNtPopup +0x1a, `closePhase` = +0x1c
  *  (EventMgr_setSelectOkKey only while it is 0). */
-export function rop3STimerDraw({ x, y, limitMs, elapsedMs, totalSec, show = 1, loaded = true, closePhase = 0, digitW = 8, digitH = 11 }) {
+export function rop3STimerDraw(/** @type {any} */ { x, y, limitMs, elapsedMs, totalSec, show = 1, loaded = true, closePhase = 0, digitW = 8, digitH = 11 }) {
   const T = ROP3_STIMER;
   const seconds = rop3STimerSeconds(limitMs, elapsedMs);
-  const calls = [];
+  const /** @type {any} */ calls = [];
   if (show && loaded) {
     calls.push(['round', x, y, T.frame.w, T.frame.h, T.frame.rgb, T.frame.line, T.frame.pct]);
     calls.push(['blend', x + T.shade.dx, y + T.shade.dy, T.shade.w, T.shade.h, T.shade.level, T.shade.rgb]);
@@ -210,7 +220,7 @@ export function rop3STimerDraw({ x, y, limitMs, elapsedMs, totalSec, show = 1, l
 }
 
 /** MenuFrame_drawCMEff check sprite of a 'cmEff' call (audit.cmEff). */
-function paintRoP3SelectCmEff(ctx, assets, c, plan, audit) {
+function paintRoP3SelectCmEff(/** @type {any} */ ctx, /** @type {any} */ assets, /** @type {any} */ c, /** @type {any} */ plan, /** @type {any} */ audit) {
   if (typeof assets.cmEff === 'function') {
     const cm = assets.cmEff(ctx, { slot: c[1], x: c[2], y: c[3], dir: c[4], flags: c[5], advance: plan.advance ?? true });
     audit.cmEff = 'drawn';
@@ -221,7 +231,7 @@ function paintRoP3SelectCmEff(ctx, assets, c, plan, audit) {
 }
 
 /** HF glyph texts of a plan; returns how many labels were drawn. */
-function paintRoP3SelectTexts(ctx, plan, assets, prims) {
+function paintRoP3SelectTexts(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets, /** @type {any} */ prims) {
   const { drawGlyph, cells, walk, css } = prims;
   const font = assets.font?.font ?? assets.font ?? null;
   if (!font || typeof font.glyphForChar !== 'function') return 0;
@@ -236,7 +246,7 @@ function paintRoP3SelectTexts(ctx, plan, assets, prims) {
   return texts;
 }
 
-/** Execute a drawSelect plan on a 2D context through the pack-3 565
+/* Execute a drawSelect plan on a 2D context through the pack-3 565
  *  primitives (DM_FillRectBlendingAlphaRGB @0x39570, DM_FillRectAlphaRGB
  *  @0x39260) and the HF glyphs. `assets.font` = the RoP3 bitmap font
  *  (createBitmapFont over font-glyphs.json); `assets.cmEff(ctx, op)` draws
@@ -244,21 +254,25 @@ function paintRoP3SelectTexts(ctx, plan, assets, prims) {
  *  STimer (EventMgr_drawSTimer @0x48d64) runs through prims.roundLineRect /
  *  dmFillRectBlendingRGB3 / dmFillRectRGB and `assets.stimerImage`
  *  (i/IMG_STIMER, GM_DrawEffectClip anchor 9). */
-export function paintRoP3SelectBar(ctx, plan, assets = {}, prims) {
+export function paintRoP3SelectBar(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets = {}, /** @type {any} */ prims) {
   const { dmFillRectBlendingAlphaRGB3, dmFillRectAlphaRGB } = prims;
-  const audit = { fills: 0, blends: 0, texts: 0, cmEff: null, stimer: null };
+  const /** @type {any} */ audit = { fills: 0, blends: 0, texts: 0, cmEff: null, stimer: null };
   for (const c of plan.calls) {
-    if (c[0] === 'blendA') { dmFillRectBlendingAlphaRGB3(ctx, c[1], c[2], c[3], c[4], c[5], c[6], c[7]); audit.blends += 1; }
-    else if (c[0] === 'fillA') { dmFillRectAlphaRGB(ctx, c[1], c[2], c[3], c[4], c[5], c[6]); audit.fills += 1; }
-    else if (c[0] === 'cmEff') paintRoP3SelectCmEff(ctx, assets, c, plan, audit);
-    else if (c[0] === 'stimer') audit.stimer = 'refused: no live timer state (EventMgr_drawSTimer @0x48d64 needs limit/elapsed)';
-    else if (c[0] === 'round') { if (prims.roundLineRect) prims.roundLineRect(ctx, c[1], c[2], c[3], c[4], c[5], c[6], c[7]); audit.stimer = 'drawn'; }
-    else if (c[0] === 'blend') { if (prims.dmFillRectBlendingRGB3) prims.dmFillRectBlendingRGB3(ctx, c[1], c[2], c[3], c[4], c[5], c[6]); }
-    else if (c[0] === 'fill') { if (prims.dmFillRectRGB) prims.dmFillRectRGB(ctx, c[1], c[2], c[3], c[4], c[5]); }
-    else if (c[0] === 'clip') {
-      const img = assets.stimerImage ?? null;
-      if (img) blitRop3Image(ctx, img, c[1], c[2], { sx: c[5], sy: c[6], sw: c[3], sh: c[4], dw: c[3], dh: c[4] }); // anchor 9 = top-left
-      else audit.stimer = 'refused: i/IMG_STIMER not supplied by the host';
+    switch (c[0]) {
+      case 'blendA': dmFillRectBlendingAlphaRGB3(ctx, c[1], c[2], c[3], c[4], c[5], c[6], c[7]); audit.blends += 1; break;
+      case 'fillA': dmFillRectAlphaRGB(ctx, c[1], c[2], c[3], c[4], c[5], c[6]); audit.fills += 1; break;
+      case 'cmEff': paintRoP3SelectCmEff(ctx, assets, c, plan, audit); break;
+      case 'stimer': audit.stimer = 'refused: no live timer state (EventMgr_drawSTimer @0x48d64 needs limit/elapsed)'; break;
+      case 'round': if (prims.roundLineRect) prims.roundLineRect(ctx, c[1], c[2], c[3], c[4], c[5], c[6], c[7]); audit.stimer = 'drawn'; break;
+      case 'blend': if (prims.dmFillRectBlendingRGB3) prims.dmFillRectBlendingRGB3(ctx, c[1], c[2], c[3], c[4], c[5], c[6]); break;
+      case 'fill': if (prims.dmFillRectRGB) prims.dmFillRectRGB(ctx, c[1], c[2], c[3], c[4], c[5]); break;
+      case 'clip': {
+        const img = assets.stimerImage ?? null;
+        if (img) blitRop3Image(ctx, img, c[1], c[2], { sx: c[5], sy: c[6], sw: c[3], sh: c[4], dw: c[3], dh: c[4] }); // anchor 9 = top-left
+        else audit.stimer = 'refused: i/IMG_STIMER not supplied by the host';
+        break;
+      }
+      default: break;
     }
   }
   audit.texts += paintRoP3SelectTexts(ctx, plan, assets, prims);

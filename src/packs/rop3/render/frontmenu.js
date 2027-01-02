@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) FRONT-MENU NETWORK-ADJACENT SURFACES — InqueryMenu
+// @ts-check
+/* GAME-PACK 3 (RoP3) FRONT-MENU NETWORK-ADJACENT SURFACES — InqueryMenu
  *  (notice), CommMenu (community hub), CashMain (item purchase), RankMain
  *  (ranking select), SurveyMain (survey consent) and SurveyQ (the questionnaire).
  *
@@ -31,15 +32,15 @@ import { setMenu, keyUpDownRow, setSel } from '../ui/menu.js';
 import { createPaperMachine } from './menu.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 
-const s8 = (v) => ((v << 24 >> 24) | 0);
-const clampCell = (cell, max) => (s8(cell) < 0 || s8(cell) > s8(max) ? 0 : cell);
+const s8 = (/** @type {any} */ v) => ((v << 24 >> 24) | 0);
+const clampCell = (/** @type {any} */ cell, /** @type {any} */ max) => (s8(cell) < 0 || s8(cell) > s8(max) ? 0 : cell);
 /** ROP3_SCREEN carries W/H only; centres derive like the main menu does. */
-function xy(lcd) {
+function xy(/** @type {any} */ lcd) {
   const W = lcd.W; const H = lcd.H;
   return { W, H, CX: W >> 1, CY: H >> 1 };
 }
 
-/** Shared HF row palette (StartMenu_Render @0x8ebb8 = CommMenu @0x70824). */
+/* Shared HF row palette (StartMenu_Render @0x8ebb8 = CommMenu @0x70824). */
 export const ROP3_FRONT_ROW = Object.freeze({
   dim: 0x5f5b54, // HF_SetColor unselected @0x8ec60 / @0x708cc (literal @0x709f4)
   sel: 0xffffff, // mvn r0,#0xff000000 @0x8ecb8 / @0x70930
@@ -51,14 +52,14 @@ export const ROP3_FRONT_ROW = Object.freeze({
   titleDx: -0x6e, titleDy: -0x50, // MainMenu_drawTitle/drawSurveyTitle (anchor 9)
 });
 
-/** changeCMCursorEff @0x77258: sets the slot action and resets the cell. */
-function cmSet(cm, action) { cm.action = s8(action); cm.cell = 0; }
+/* changeCMCursorEff @0x77258: sets the slot action and resets the cell. */
+function cmSet(/** @type {any} */ cm, /** @type {any} */ action) { cm.action = s8(action); cm.cell = 0; }
 
 /** Fresh out-of-game background frame state (GameMenu_drawBg, no paper). */
 function bgInit() { return { bgCell: 0, frame: 0 }; }
 
 /* ============================ InqueryMenu ============================ */
-/** InqueryMenu_OnMsgOpen @0x6f804: paper full=0xf/reopen=0x11, CMEff(0,1), NO
+/* InqueryMenu_OnMsgOpen @0x6f804: paper full=0xf/reopen=0x11, CMEff(0,1), NO
  *  setMenu (static notice, no cursor), stu page 0x1a. */
 export const ROP3_INQUERY = Object.freeze({
   page: 0x1a,
@@ -74,40 +75,40 @@ export function createInqueryMenu() {
   return { paper: createPaperMachine({ inGame: () => false }), cm: { action: 0, cell: 0 }, ...bgInit() };
 }
 
-export function openInqueryMenu(st, full) {
+export function openInqueryMenu(/** @type {any} */ st, /** @type {any} */ full) {
   st.paper.changePaperState(full ? ROP3_INQUERY.paperOpen : ROP3_INQUERY.paperReady);
   cmSet(st.cm, 1); // MenuFrame_changeCMCursorEff(0, 1) @0x6f80c
   return st;
 }
 
-/** InqueryMenu_KeyPressed @0x71550: ONLY -16 (MainMenu(0)); all else ignored. */
-export function inqueryMenuKeyPressed(st, key) {
+/* InqueryMenu_KeyPressed @0x71550: ONLY -16 (MainMenu(0)); all else ignored. */
+export function inqueryMenuKeyPressed(/** @type {any} */ st, /** @type {any} */ key) {
   if (s8(key) === -16) return { verdict: 'open', target: 'mainmenu', full: 0 };
   return { verdict: 'unhandled' };
 }
 
-/** InqueryMenu_checkTouchPoint @0x6f474: act 15000 -> key -16; the page-26
+/* InqueryMenu_checkTouchPoint @0x6f474: act 15000 -> key -16; the page-26
  *  act-15001 zone (72,269)-(169,305) is IGNORED (fallthrough return). */
-export function inqueryMenuCheckTouchByAct(st, act) {
+export function inqueryMenuCheckTouchByAct(/** @type {any} */ st, /** @type {any} */ act) {
   if (act === 15000) return { outcome: 'cancel', key: -16 };
   return { outcome: 'none' };
 }
 
-export function rop3InqueryInputOpen(paperMot) { return paperMot === ROP3_INQUERY.paperReady; }
+export function rop3InqueryInputOpen(/** @type {any} */ paperMot) { return paperMot === ROP3_INQUERY.paperReady; }
 
-/** InqueryMenu_Render @0x709fc: bg + MainMenu_drawTitle + centered notice body
+/* InqueryMenu_Render @0x709fc: bg + MainMenu_drawTitle + centered notice body
  *  behind the 0x11 gate. `data` = { mainSel, notice } (notice = staged
  *  t/T_MAINM 0). Touch scan (stuExistActCode, then isTouchState) is host-owned. */
-export function describeRoP3Inquery(st, data, maxFrame, lcd = ROP3_SCREEN) {
+export function describeRoP3Inquery(/** @type {any} */ st, /** @type {any} */ data, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_SCREEN) {
   const { W, H, CX, CY } = xy(lcd);
   const N = ROP3_INQUERY;
   const R = ROP3_FRONT_ROW;
-  const draws = [];
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clampCell(st.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
-  const paper = st.paper.drawPaper(1, (mot) => maxFrame('GMP', mot));
+  const paper = st.paper.drawPaper(1, (/** @type {any} */ mot) => maxFrame('GMP', mot));
   for (const op of paper.ops) {
     if (op.kind === 'sprite') draws.push({ ...op, sprite: 'GMP' });
     else draws.push({ kind: 'clear', x: op.x, y: op.y, w: op.w, h: op.h, color: op.rgb });
@@ -121,7 +122,7 @@ export function describeRoP3Inquery(st, data, maxFrame, lcd = ROP3_SCREEN) {
 }
 
 /* ============================= CommMenu ============================= */
-/** CommMenu_OnMsgOpen @0x70198: full -> setMenu(2,1,2); paper full=0xf /
+/* CommMenu_OnMsgOpen @0x70198: full -> setMenu(2,1,2); paper full=0xf /
  *  reopen=0x11 (the full arm's `mov r0,#0xf` @0x70234 is LIVE: `b` @0x70238
  *  lands on the `bl changePaperState` @0x701bc itself, skipping the
  *  `mov r0,#0x11` @0x701b8); SM_ReleaseBgSnd @0x701c0 runs on BOTH arms
@@ -141,17 +142,17 @@ export function createCommMenu() {
   return { menu: null, paper: createPaperMachine({ inGame: () => false }), cm: { action: 0, cell: 0 }, ...bgInit() };
 }
 
-export function openCommMenu(st, full) {
+export function openCommMenu(/** @type {any} */ st, /** @type {any} */ full) {
   if (full || !st.menu) st.menu = setMenu({ count: ROP3_COMM.rows, cols: 1, perPage: ROP3_COMM.rows });
   st.paper.changePaperState(full ? ROP3_COMM.paperOpen : ROP3_COMM.paperReady);
   cmSet(st.cm, 1);
   return st;
 }
 
-/** CommMenu_select @0x70044: 0->RankMain(1), 1->CashMain(1),
+/* CommMenu_select @0x70044: 0->RankMain(1), 1->CashMain(1),
  *  2->connType(4)+state(1,0), 3->connType(5)+state(1,0); rows 2/3 are
  *  UNREACHABLE (count 2) but kept as net verbs for SB-19. */
-export function commMenuSelect(st, row = st.menu.curSel) {
+export function commMenuSelect(/** @type {any} */ st, /** @type {any} */ row = st.menu.curSel) {
   if (row === 0) return { verdict: 'open', target: 'rankmain', full: 1 };
   if (row === 1) return { verdict: 'open', target: 'cash', full: 1 };
   if (row === 2) return { verdict: 'net', conn: 4, state: [1, 0], connect: null };
@@ -159,10 +160,10 @@ export function commMenuSelect(st, row = st.menu.curSel) {
   return { verdict: 'unhandled' };
 }
 
-/** CommMenu_KeyPressed @0x714b0. Cancel = BGM restore (SM_GetPlayBgIdx ->
+/* CommMenu_KeyPressed @0x714b0. Cancel = BGM restore (SM_GetPlayBgIdx ->
  *  SM_LoadBgSoundClip -> SM_PlayBg(1)) + MainMenu(0); the audio half is a
  *  host adapter concern (SB-19). */
-export function commMenuKeyPressed(st, key) {
+export function commMenuKeyPressed(/** @type {any} */ st, /** @type {any} */ key) {
   if (isOkKey(key)) return commMenuSelect(st);
   if (isCancelKey(key)) return { verdict: 'open', target: 'mainmenu', full: 0 };
   if (key === -1 || key === -2 || key === 0x32 || key === 0x38) {
@@ -173,11 +174,11 @@ export function commMenuKeyPressed(st, key) {
   return { verdict: 'unhandled' };
 }
 
-/** CommMenu_checkTouchPoint @0x7049c: act 15000 -> key -16 FIRST; else the
+/* CommMenu_checkTouchPoint @0x7049c: act 15000 -> key -16 FIRST; else the
  *  two computed row rects with the cursor model (+changeCMCursorEff(0,0) on
  *  move, no SM_PlayEff). Page 44 carries ONLY 15000 zones (top strip, right
  *  block, bottom strip) — none overlaps the rows, so row taps never cancel. */
-export function commMenuCheckTouch(st, x, y, act = -1) {
+export function commMenuCheckTouch(/** @type {any} */ st, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ act = -1) {
   if (act === 15000) return { outcome: 'cancel', key: -16 };
   const { CX, CY } = xy(ROP3_SCREEN);
   const T = ROP3_COMM.touch;
@@ -191,20 +192,20 @@ export function commMenuCheckTouch(st, x, y, act = -1) {
   return r;
 }
 
-export function rop3CommInputOpen(paperMot) { return paperMot === ROP3_COMM.paperReady; }
+export function rop3CommInputOpen(/** @type {any} */ paperMot) { return paperMot === ROP3_COMM.paperReady; }
 
-/** CommMenu_Render @0x70824: bg + drawTitle + 2 centred rows behind the 0x11
+/* CommMenu_Render @0x70824: bg + drawTitle + 2 centred rows behind the 0x11
  *  gate (no subtitle). `data` = { mainSel, labels[2] } (t/T_SKL 0/1). */
-export function describeRoP3Comm(st, data, maxFrame, lcd = ROP3_SCREEN) {
+export function describeRoP3Comm(/** @type {any} */ st, /** @type {any} */ data, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_SCREEN) {
   const { W, H, CX, CY } = xy(lcd);
   const N = ROP3_COMM;
   const R = ROP3_FRONT_ROW;
-  const draws = [];
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clampCell(st.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
-  const paper = st.paper.drawPaper(1, (mot) => maxFrame('GMP', mot));
+  const paper = st.paper.drawPaper(1, (/** @type {any} */ mot) => maxFrame('GMP', mot));
   for (const op of paper.ops) {
     if (op.kind === 'sprite') draws.push({ ...op, sprite: 'GMP' });
     else draws.push({ kind: 'clear', x: op.x, y: op.y, w: op.w, h: op.h, color: op.rgb });
@@ -230,7 +231,7 @@ export function describeRoP3Comm(st, data, maxFrame, lcd = ROP3_SCREEN) {
 }
 
 /* ============================= CashMain ============================= */
-/** CashMain_OnMsgOpen @0x6fbe4: full -> setMenu(5,1,5) + MenuFrame_setPage(5)
+/* CashMain_OnMsgOpen @0x6fbe4: full -> setMenu(5,1,5) + MenuFrame_setPage(5)
  *  (setPage writes perPage@6=5/maxPage@7=1 @0x775f0, NOT the current page);
  *  CMEff (0,0x11),(1,0xf); paper 0x11; stu page 0x20; bank 10 (t/T_CASH).
  *  Purchase completion (OK on an unpurchased row) is D1-OPEN: the module
@@ -259,35 +260,35 @@ export function createCashMain() {
   };
 }
 
-export function openCashMain(st, full) {
+export function openCashMain(/** @type {any} */ st, /** @type {any} */ full) {
   if (full || !st.menu) st.menu = setMenu({ count: ROP3_CASH.rows, cols: 1, perPage: ROP3_CASH.rows });
   st.paper.changePaperState(ROP3_CASH.paperReady);
   cmSet(st.cm[0], 0x11); cmSet(st.cm[1], 0xf); // @0x6fc34/@0x6fc40
   return st;
 }
 
-/** getCashSwitch = bits2Get(_switchCash @0xb3328, id) (GameData_getSwitch
+/* getCashSwitch = bits2Get(_switchCash @0xb3328, id) (GameData_getSwitch
  *  @0x4c5e8 is 2-bit MSB-first). `switches` is host GameData (default all 0). */
-function cashSwitchAt(switches, id) { return (switches[id] | 0) & 3; }
+function cashSwitchAt(/** @type {any} */ switches, /** @type {any} */ id) { return (switches[id] | 0) & 3; }
 
-/** CashMain status text: switch 0 -> "<price>원" (sprintf("%d%s", price,
+/* CashMain status text: switch 0 -> "<price>원" (sprintf("%d%s", price,
  *  T_CASH 21) @0x6ed04, fmt @0x9fb60); switch != 0 -> T_CASH (sw+9) verbatim
  *  (getText(10, sw+9) @0x6ee94 through fmt "%s" @0x9f348: sw1 -> 10 구매완료,
  *  sw2 -> 11 구매불가, sw3 -> 12). `texts` = { won, purchased[3] } (staged
  *  T_CASH 21 / 10..12; the host supplies them). */
-export function rop3CashStatusText(row, switches, texts = {}) {
+export function rop3CashStatusText(/** @type {any} */ row, /** @type {any} */ switches, /** @type {any} */ texts = {}) {
   const sw = cashSwitchAt(switches, row);
   if (sw === 0) return `${ROP3_CASH.prices[row]}${texts.won ?? '원'}`;
   return texts.purchased?.[sw - 1] ?? '';
 }
 
-/** CashMain_KeyPressed @0x7025c. OK on an unpurchased row frees the surfaces
+/* CashMain_KeyPressed @0x7025c. OK on an unpurchased row frees the surfaces
  *  and returns the purchase net verb (connType 2 + state(1,9)); cancel reads
  *  the MAIN-menu cursor (GOT 0x2c4 @0x7029c — NOT the cash menu 0x208), so it
  *  returns to StartMenu(0) when the main cursor is 0 else CommMenu(0), then
  *  CollMain_freeRes @0x8dd2c + CashMain_freeRes (host verbs). `mainSel` is
  *  the live main-menu cursor (0 via StartMenu row 3, 4 via CommMenu row 1). */
-export function cashMainKeyPressed(st, key, switches = [0, 0, 0, 0, 0], mainSel = 0) {
+export function cashMainKeyPressed(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ switches = [0, 0, 0, 0, 0], /** @type {any} */ mainSel = 0) {
   if (isOkKey(key)) {
     if (cashSwitchAt(switches, st.menu.curSel) !== 0) return { verdict: 'unhandled' }; // @0x70274 tst
     return { verdict: 'net', conn: 2, state: [1, 9], connect: null };
@@ -305,11 +306,11 @@ export function cashMainKeyPressed(st, key, switches = [0, 0, 0, 0, 0], mainSel 
   return { verdict: 'unhandled' };
 }
 
-/** CashMain_checkTouchPoint @0x6f4f8: act 15000 -> key -16 (cancel).
+/* CashMain_checkTouchPoint @0x6f4f8: act 15000 -> key -16 (cancel).
  *  Row acts 15001..15005 map to rows 0..4 (row = act - 15001).
  *  Touching a different row updates curSel and resets CMEFF slots to 16/14 (@0x6f558-@0x6f570);
  *  touching the currently-selected row dispatches key -5 (OK) to activate (@0x6f57c). */
-export function cashMainCheckTouchByAct(st, act) {
+export function cashMainCheckTouchByAct(/** @type {any} */ st, /** @type {any} */ act) {
   if (act === 15000) return { outcome: 'cancel', key: -16 };
   if (act >= 15001 && act <= 15005) {
     const row = act - 15001;
@@ -321,22 +322,22 @@ export function cashMainCheckTouchByAct(st, act) {
   return { outcome: 'none' };
 }
 
-export function rop3CashInputOpen(paperMot) { return paperMot === ROP3_CASH.paperReady; }
+export function rop3CashInputOpen(/** @type {any} */ paperMot) { return paperMot === ROP3_CASH.paperReady; }
 
-/** CashMain_Render @0x6ff1c + drawCashMain @0x6ebd4 behind the 0x11 gate.
+/* CashMain_Render @0x6ff1c + drawCashMain @0x6ebd4 behind the 0x11 gate.
  *  `data` = { mainSel, title, labels[5], descs[5], switches[5], won,
  *  purchased[3] } (title = staged t/T_SKL 1, labels = t/T_CASH 0..4, descs =
  *  t/T_CASH 5..9, purchased = t/T_CASH 10..12 for switch 1..3). */
-export function describeRoP3Cash(st, data, maxFrame, lcd = ROP3_SCREEN) {
+export function describeRoP3Cash(/** @type {any} */ st, /** @type {any} */ data, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_SCREEN) {
   const { W, H, CX, CY } = xy(lcd);
   const N = ROP3_CASH;
   const R = ROP3_FRONT_ROW;
-  const draws = [];
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clampCell(st.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
-  const paper = st.paper.drawPaper(1, (mot) => maxFrame('GMP', mot));
+  const paper = st.paper.drawPaper(1, (/** @type {any} */ mot) => maxFrame('GMP', mot));
   for (const op of paper.ops) {
     if (op.kind === 'sprite') draws.push({ ...op, sprite: 'GMP' });
     else draws.push({ kind: 'clear', x: op.x, y: op.y, w: op.w, h: op.h, color: op.rgb });
@@ -382,7 +383,7 @@ export function describeRoP3Cash(st, data, maxFrame, lcd = ROP3_SCREEN) {
 }
 
 /* ============================= RankMain ============================= */
-/** RankMain_OnMsgOpen @0x6ff94: full -> loadKGameData + loadCashData +
+/* RankMain_OnMsgOpen @0x6ff94: full -> loadKGameData + loadCashData +
  *  setMenu(2,1,2); CMEff(0,1); NO paper call; stu page 0x2c. */
 export const ROP3_RANK = Object.freeze({
   page: 0x2c,
@@ -395,34 +396,34 @@ export const ROP3_RANK = Object.freeze({
   desc: Object.freeze({ dx: -0x6a, dy: 0x52, w: 0xd4, h: 0x2a, mode: 3, tx: 5, ty: 8, tw: 0xca }), // fill(14,282,212,42) + text(19,290,w202)
 });
 
-export function createRankMain(paper = null) {
+export function createRankMain(/** @type {any} */ paper = null) {
   // _iGmPaperSprMot is ONE global RankMain never writes: the host (SB-19)
   // injects the shared machine; the default (-1) is a fresh machine.
   return { menu: null, paper: paper ?? createPaperMachine({ inGame: () => false }), cm: { action: 0, cell: 0 }, ...bgInit() };
 }
 
-/** MainMenu_drawTitle @0x6fe70 draws only when mot is -1/0x11/0x12
+/* MainMenu_drawTitle @0x6fe70 draws only when mot is -1/0x11/0x12
  *  (cmn #1 / cmpne #0x11 / cmp #0x12 @0x6fe8c-0x6fe9c). */
-export function rop3PaperTitleOn(paperMot) {
+export function rop3PaperTitleOn(/** @type {any} */ paperMot) {
   return paperMot === -1 || paperMot === 0x11 || paperMot === 0x12;
 }
 
-export function openRankMain(st, full) {
+export function openRankMain(/** @type {any} */ st, /** @type {any} */ full) {
   if (full || !st.menu) st.menu = setMenu({ count: ROP3_RANK.rows, cols: 1, perPage: ROP3_RANK.rows });
   cmSet(st.cm, 1); // @0x6ffc0 (no changePaperState anywhere in RankMain)
   return st;
 }
 
-/** RankMain_select @0x6f898: 0->connType(0)+state(1,0) (종합랭킹),
+/* RankMain_select @0x6f898: 0->connType(0)+state(1,0) (종합랭킹),
  *  1->connType(1)+state(1,0) (타임어택랭킹). */
-export function rankMainSelect(st, row = st.menu.curSel) {
+export function rankMainSelect(/** @type {any} */ st, /** @type {any} */ row = st.menu.curSel) {
   if (row === 0) return { verdict: 'net', conn: 0, state: [1, 0], connect: null };
   if (row === 1) return { verdict: 'net', conn: 1, state: [1, 0], connect: null };
   return { verdict: 'unhandled' };
 }
 
-/** RankMain_KeyPressed @0x70328. */
-export function rankMainKeyPressed(st, key) {
+/* RankMain_KeyPressed @0x70328. */
+export function rankMainKeyPressed(/** @type {any} */ st, /** @type {any} */ key) {
   if (isOkKey(key)) return rankMainSelect(st);
   if (isCancelKey(key)) return { verdict: 'open', target: 'comm', full: 0 }; // CommMenu(0) @0x70370
   if (key === -1 || key === -2 || key === 0x32 || key === 0x38) {
@@ -433,10 +434,10 @@ export function rankMainKeyPressed(st, key) {
   return { verdict: 'unhandled' };
 }
 
-/** RankMain_checkTouchPoint @0x70394: act 15000 -> key -16 first; else rows
+/* RankMain_checkTouchPoint @0x70394: act 15000 -> key -16 first; else rows
  *  (84,189/218,72,23), cursor model + changeCMCursorEff(0,0). Page 44 carries
  *  ONLY 15000 zones, none over the rows, so row taps never cancel. */
-export function rankMainCheckTouch(st, x, y, act = -1) {
+export function rankMainCheckTouch(/** @type {any} */ st, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ act = -1) {
   if (act === 15000) return { outcome: 'cancel', key: -16 };
   const { CX, CY } = xy(ROP3_SCREEN);
   const T = ROP3_RANK.touch;
@@ -450,23 +451,23 @@ export function rankMainCheckTouch(st, x, y, act = -1) {
   return r;
 }
 
-/** RankMain has NO paper gate (Render @0x705a4 draws unconditionally) and no
+/* RankMain has NO paper gate (Render @0x705a4 draws unconditionally) and no
  *  paper setup: input is always open; the paper keeps the previous mot. */
 export function rop3RankInputOpen() { return true; }
 
-/** RankMain_Render @0x705a4 (ungated except the drawTitle plate, which keeps
+/* RankMain_Render @0x705a4 (ungated except the drawTitle plate, which keeps
  *  the native -1/0x11/0x12 gate). `data` = { mainSel, title, labels[2],
  *  descs[2] } (title = t/T_SKL 0, labels = t/T_MAINM 25/26, descs = 27/28). */
-export function describeRoP3Rank(st, data, maxFrame, lcd = ROP3_SCREEN) {
+export function describeRoP3Rank(/** @type {any} */ st, /** @type {any} */ data, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_SCREEN) {
   const { W, H, CX, CY } = xy(lcd);
   const N = ROP3_RANK;
   const R = ROP3_FRONT_ROW;
-  const draws = [];
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clampCell(st.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
-  const paper = st.paper.drawPaper(1, (mot) => maxFrame('GMP', mot));
+  const paper = st.paper.drawPaper(1, (/** @type {any} */ mot) => maxFrame('GMP', mot));
   for (const op of paper.ops) {
     if (op.kind === 'sprite') draws.push({ ...op, sprite: 'GMP' });
     else draws.push({ kind: 'clear', x: op.x, y: op.y, w: op.w, h: op.h, color: op.rgb });
@@ -496,7 +497,7 @@ export function describeRoP3Rank(st, data, maxFrame, lcd = ROP3_SCREEN) {
 }
 
 /* ============================ SurveyMain ============================ */
-/** SurveyMain_OnMsgOpen @0x700bc: flag _isYesNoLSel=1 (both arms @0x700e0 /
+/* SurveyMain_OnMsgOpen @0x700bc: flag _isYesNoLSel=1 (both arms @0x700e0 /
  *  @0x7015c); SM_ReleaseBgSnd on both arms (@0x700e4 / @0x70160; host audio);
  *  full -> loadKGameData + loadCashData; CMEff(0,1); paper full=0xf /
  *  reopen=0x11 (the full arm's `mov r0,#0xf` @0x70170 is LIVE: `b` @0x70174
@@ -513,9 +514,9 @@ export const ROP3_SURVEY = Object.freeze({
 
 /** EUC-KR byte length (MainMenu text encoding): ASCII 1, else 2. Exact for
  *  the Yes/No labels ("예"->2, "아니오"->6). */
-export function rop3EucKrLength(text) {
+export function rop3EucKrLength(/** @type {any} */ text) {
   let n = 0;
-  for (const ch of String(text)) n += ch.codePointAt(0) < 0x80 ? 1 : 2;
+  for (const ch of String(text)) n += (/** @type {any} */ (ch)).codePointAt(0) < 0x80 ? 1 : 2;
   return n;
 }
 
@@ -523,17 +524,17 @@ export function createSurveyMain() {
   return { flag: 1, paper: createPaperMachine({ inGame: () => false }), cm: { action: 0, cell: 0 }, ...bgInit() };
 }
 
-export function openSurveyMain(st, full) {
+export function openSurveyMain(/** @type {any} */ st, /** @type {any} */ full) {
   st.flag = 1; // strb 1,[_isYesNoLSel] @0x700e0/@0x7015c
   st.paper.changePaperState(full ? ROP3_SURVEY.paperOpen : ROP3_SURVEY.paperReady);
   cmSet(st.cm, 1);
   return st;
 }
 
-/** MainMenu_KeyYesNoLR @0x6f4a0: {-4, -3, 0x34, 0x36} flip the flag
+/* MainMenu_KeyYesNoLR @0x6f4a0: {-4, -3, 0x34, 0x36} flip the flag
  *  (+CMEff(0,0)) and consume (r3=key+4; key -4 -> r3=0 <= 1 unsigned -> LS
  *  -> toggle @0x6f4bc); else 0. */
-export function surveyKeyYesNoLR(st, key) {
+export function surveyKeyYesNoLR(/** @type {any} */ st, /** @type {any} */ key) {
   if (key === -4 || key === -3 || key === 0x34 || key === 0x36) {
     st.flag = st.flag === 0 ? 1 : 0; // eor r3,r3,#1 @0x6f4dc
     cmSet(st.cm, 0);
@@ -542,9 +543,9 @@ export function surveyKeyYesNoLR(st, key) {
   return 0;
 }
 
-/** SurveyMain_KeyPressed @0x7138c. Cancel and OK-with-아니오 restore the BGM
+/* SurveyMain_KeyPressed @0x7138c. Cancel and OK-with-아니오 restore the BGM
  *  (host adapter) + MainMenu(0); OK-with-예 starts the survey connect. */
-export function surveyMainKeyPressed(st, key) {
+export function surveyMainKeyPressed(/** @type {any} */ st, /** @type {any} */ key) {
   if (surveyKeyYesNoLR(st, key) !== 0) return { verdict: 'move', row: st.flag };
   if (isCancelKey(key)) return { verdict: 'open', target: 'mainmenu', full: 0 }; // @0x713cc
   if (isOkKey(key)) { // @0x713a8
@@ -554,12 +555,12 @@ export function surveyMainKeyPressed(st, key) {
   return { verdict: 'unhandled' };
 }
 
-/** SurveyMain_checkTouchPoint @0x6f59c: 15000 -> key -16; the Yes/No
+/* SurveyMain_checkTouchPoint @0x6f59c: 15000 -> key -16; the Yes/No
  *  buttons CONFIRM when the tapped side is already selected, else toggle:
  *  15001 (left, 예) -> flag!=0 ? key -5 @0x6f60c : toggle @0x6f62c;
  *  15002 (right, 아니오) -> flag!=0 ? toggle @0x6f62c : key -5 @0x6f60c;
  *  else touch-point init only. */
-export function surveyMainCheckTouchByAct(st, act) {
+export function surveyMainCheckTouchByAct(/** @type {any} */ st, /** @type {any} */ act) {
   if (act === 15000) return { outcome: 'cancel', key: -16 };
   if (act === 15001 || act === 15002) {
     const selectedSide = (act === 15001) === (st.flag !== 0);
@@ -570,9 +571,9 @@ export function surveyMainCheckTouchByAct(st, act) {
   return { outcome: 'none' };
 }
 
-export function rop3SurveyInputOpen(paperMot) { return paperMot === ROP3_SURVEY.paperReady; }
+export function rop3SurveyInputOpen(/** @type {any} */ paperMot) { return paperMot === ROP3_SURVEY.paperReady; }
 
-/** SurveyMain_Render @0x6fd14 behind the 0x11 gate: bg + survey title plate +
+/* SurveyMain_Render @0x6fd14 behind the 0x11 gate: bg + survey title plate +
  *  MainMenu_drawYesNoPop. Body = T_MAINM 40 verbatim (getText(5,40) @0x6fd50
  *  through fmt "%s" @0x9f348 — the consent question). Selected choice: white
  *  + outline (drawYesNo @0x6e79c passes getTextSize AS the outline color:
@@ -580,16 +581,16 @@ export function rop3SurveyInputOpen(paperMot) { return paperMot === ROP3_SURVEY.
  *  0x5f5b54. `data` = { body, yes, no } (body = staged t/T_MAINM 40, yes/no
  *  = staged t/T_SYS 0/1). Touch scan: stuExistActCode ONLY (no isTouchState
  *  fallback @0x6fd9c). */
-export function describeRoP3Survey(st, data, maxFrame, lcd = ROP3_SCREEN) {
+export function describeRoP3Survey(/** @type {any} */ st, /** @type {any} */ data, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_SCREEN) {
   const { W, H, CX, CY } = xy(lcd);
   const N = ROP3_SURVEY;
   const R = ROP3_FRONT_ROW;
-  const draws = [];
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clampCell(st.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
-  const paper = st.paper.drawPaper(1, (mot) => maxFrame('GMP', mot));
+  const paper = st.paper.drawPaper(1, (/** @type {any} */ mot) => maxFrame('GMP', mot));
   for (const op of paper.ops) {
     if (op.kind === 'sprite') draws.push({ ...op, sprite: 'GMP' });
     else draws.push({ kind: 'clear', x: op.x, y: op.y, w: op.w, h: op.h, color: op.rgb });
@@ -615,7 +616,7 @@ export function describeRoP3Survey(st, data, maxFrame, lcd = ROP3_SCREEN) {
 }
 
 /* ============================= SurveyQ ============================= */
-/** SurveyQ_OnMsgOpen @0x809d4: full -> loadRes (bank 9 + sprites) + num=0 +
+/* SurveyQ_OnMsgOpen @0x809d4: full -> loadRes (bank 9 + sprites) + num=0 +
  *  2x setSelMenu(3,1,3) (one MenuFrame per question); setState(0) =
  *  (state 0, frm 0, _cSprSvOk cell 0); NO paper/CMEff/BGM calls; stu page
  *  0x27 + stuAttachPage(0x28). Entered ONLY from NetMenu_KeyPressed @0x83058
@@ -669,7 +670,7 @@ export function createSurveyQ() {
   };
 }
 
-export function openSurveyQ(st, full) {
+export function openSurveyQ(/** @type {any} */ st, /** @type {any} */ full) {
   if (full || !st.menus[0] || !st.menus[1]) {
     st.menus = [setMenu({ count: 3, cols: 1, perPage: 3 }), setMenu({ count: 3, cols: 1, perPage: 3 })];
   }
@@ -677,17 +678,17 @@ export function openSurveyQ(st, full) {
   return st;
 }
 
-/** SurveyQ_setState @0x800b8: state=s, _iSurveyFrm=0, _cSprSvOk cell=0. */
-export function surveyQSetState(st, s) {
+/* SurveyQ_setState @0x800b8: state=s, _iSurveyFrm=0, _cSprSvOk cell=0. */
+export function surveyQSetState(/** @type {any} */ st, /** @type {any} */ s) {
   st.state = s8(s); st.frm = 0; st.okCell = 0;
   return st;
 }
 
-/** Question id: (surveySel + num) * 4 (Render r6 @0x829b8: T_SURVEY layout
+/* Question id: (surveySel + num) * 4 (Render r6 @0x829b8: T_SURVEY layout
  *  q*4 / q*4+1..3); surveySel = _surveyMenu.curSel (NetMenu-owned, host data,
  *  default 0). Answers = qid+1..3. Under ROP3-B29 (S07-R4-01) each survey
  *  period has 2 questions, so the stride is surveySel * 2. */
-export function surveyQIds(st, policy = null) {
+export function surveyQIds(/** @type {any} */ st, /** @type {any} */ policy = null) {
   const patched = applyRoP3Patch(policy ?? st?.policy ?? null, 'ROP3-B29', 'frontmenu:surveyQStride2', { surveySel: s8(st.surveySel), num: s8(st.num) });
   const qid = patched
     ? (s8(st.surveySel) * 2 + s8(st.num)) * 4
@@ -695,11 +696,11 @@ export function surveyQIds(st, policy = null) {
   return { qid, aids: [qid + 1, qid + 2, qid + 3] };
 }
 
-/** SurveyQ_KeyPressed @0x828e4. Cancel frees + state(0,5) in ANY state (then
+/* SurveyQ_KeyPressed @0x828e4. Cancel frees + state(0,5) in ANY state (then
  *  falls through to a harmless keyUpDownRow(menu[num], -16) = 0); state!=0
  *  ignores the rest; state 0: OK -> setState(1), else keyUpDownRow(menu[num]).
  *  Returns { verdict, ... } with the SAME shapes as the other surfaces. */
-export function surveyQKeyPressed(st, key) {
+export function surveyQKeyPressed(/** @type {any} */ st, /** @type {any} */ key) {
   if (isCancelKey(key)) return { verdict: 'net', conn: null, state: [0, 5], connect: null, free: true }; // @0x828e8
   if (s8(st.state) !== 0) return { verdict: 'unhandled' }; // @0x82904
   if (isOkKey(key)) { const row = st.menus[s8(st.num)].curSel; surveyQSetState(st, 1); return { verdict: 'answer', row }; }
@@ -707,11 +708,11 @@ export function surveyQKeyPressed(st, key) {
   return { verdict: key === -1 || key === -2 || key === 0x32 || key === 0x38 ? 'move' : 'unhandled', row: st.menus[s8(st.num)].curSel };
 }
 
-/** SurveyQ_checkTouchPoint @0x80158: act 15003 (attached page 40
+/* SurveyQ_checkTouchPoint @0x80158: act 15003 (attached page 40
  *  (180,372)-(240,400)) -> key -16; acts 15000..15002 -> rows 0..2
  *  (row=(act+0x68)&0xff @0x8019c) with the cursor model on menu[num] but NO
  *  changeCMCursorEff on move; else touch-point init only. */
-export function surveyQCheckTouchByAct(st, act) {
+export function surveyQCheckTouchByAct(/** @type {any} */ st, /** @type {any} */ act) {
   if (act === 15003) return { outcome: 'cancel', key: -16 };
   if (act === 15000 || act === 15001 || act === 15002) {
     const menu = st.menus[s8(st.num)];
@@ -723,11 +724,11 @@ export function surveyQCheckTouchByAct(st, act) {
   return { outcome: 'none' };
 }
 
-/** SurveyQ has NO paper (Render calls GameMenu_drawBg @0x55adc directly, not
+/* SurveyQ has NO paper (Render calls GameMenu_drawBg @0x55adc directly, not
  *  drawDefaultBg) and no title: input is always open. */
 export function rop3SurveyQInputOpen() { return true; }
 
-/** One SurveyQ_Render @0x82978 frame: bg + (unless this frame finishes) quest
+/* One SurveyQ_Render @0x82978 frame: bg + (unless this frame finishes) quest
  *  badge + rule + quest text + 3 answers + bottom plate + selected-row
  *  cursor. State machine: state 1 exits when okCell(0 — never advanced) >
  *  maxFrame(leftover action); the shipped game completes surveys, so the
@@ -743,10 +744,10 @@ export function rop3SurveyQInputOpen() { return true; }
  *  Emits the decoded _cGbmSvPop (GOT+0x44c -> 'i/MGR_MINI_POP') quest-box
  *  border tiles + #736d64 body fill (@0x80428..@0x807e8) whenever the quest
  *  box renders (kept off the early-return finish frames @0x82bdc/@0x82cc0). */
-export function describeRoP3SurveyQ(st, data, maxFrame, lcd = ROP3_SCREEN, opts = {}) {
+export function describeRoP3SurveyQ(/** @type {any} */ st, /** @type {any} */ data, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_SCREEN, /** @type {any} */ opts = {}) {
   const { W, H, CX, CY } = xy(lcd);
   const N = ROP3_SURVEYQ;
-  const draws = [];
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clampCell(st.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
@@ -755,8 +756,8 @@ export function describeRoP3SurveyQ(st, data, maxFrame, lcd = ROP3_SCREEN, opts 
     ...st, bgCell: (bgDrawn + ((st.frame & 1) === 0 ? 1 : 0)) & 0xff,
     menus: [{ ...st.menus[0] }, { ...st.menus[1] }],
   };
-  let event = null;
-  let args = N.full;
+  /** @type {any} */ let event = null;
+  /** @type {any} */ let args = N.full;
   let cursor = true;
   if (s8(st.state) === 1) {
     surveyQSetState(next, 2); // 1-frame state (see doc comment)
@@ -798,7 +799,7 @@ export function describeRoP3SurveyQ(st, data, maxFrame, lcd = ROP3_SCREEN, opts 
     const y = N.answer.y0 + N.answer.stride * i;
     const x = N.answer.x;
     const selected = menu.curSel === i;
-    const pal = selected ? N.answer.sel : N.answer.uns;
+    /** @type {any} */ const pal = selected ? N.answer.sel : N.answer.uns;
     if (selected) {
       // DM_DrawRectAlphaRGB @0x394c8 = four DM_FillRectAlphaRGB edges (hollow rect).
       draws.push({ kind: 'fillAlpha', x, y, w: N.answer.w, h: 1, pct: args.pct, color: pal.blend });

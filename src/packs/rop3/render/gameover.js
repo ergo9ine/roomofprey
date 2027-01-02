@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) GAMEOVER presentation — the 5-state machine on three
+// @ts-check
+/* GAME-PACK 3 (RoP3) GAMEOVER presentation — the 5-state machine on three
  *  `_eventManager` bytes + the sprite cell, owning the ENTIRE render and
  *  swallowing all input while active. SKELETON forked from
  *  src/render/rop2/gameover.js ('state byte + per-state counter + limit + run
@@ -32,7 +33,7 @@ export const ROP3_GAMEOVER_LCD = Object.freeze({
   W: ROP3_SCREEN.W, H: ROP3_SCREEN.H, CX: ROP3_SCREEN.W >> 1, CY: ROP3_SCREEN.H >> 1,
 });
 
-/** Art bindings (EventMgr_loadGameOver @0x43914; NUMERIC dims from the manifest,
+/* Art bindings (EventMgr_loadGameOver @0x43914; NUMERIC dims from the manifest,
  *  never viewed). i/IMG_GO_GRA is 18x137 -> tiled W/18+1 = 14x; i/MGR_GOV's
  *  3 children are 63x142, 2x10, 119x25. */
 export const ROP3_GAMEOVER_ART = Object.freeze({
@@ -61,13 +62,13 @@ export const ROP3_GAMEOVER_SPRITE = Object.freeze({
 // bakes 240/400; the constants 18 and 0x94 are the ART width (@0x44178) and
 // the native SUB. move-back-means: @0x44188 reads `ldrsh r4,[r7,#0x4c]` — the
 // LIVE lcdW word, not a 240 literal.
-export const rop3GameOverGraY = (CY) => CY - 0x94; // @0x441ac
-export const rop3GameOverTopBarHeight = (CY) => CY - 0x94; // @0x4426c
-export const rop3GameOverTileCount = (lcdW, stripWidth) => Math.trunc(lcdW / stripWidth); // @0x44194 (__divsi3); drawGra loops i = 0..count (count+1 tiles @0x44198 add #1)
+export const rop3GameOverGraY = (/** @type {any} */ CY) => CY - 0x94; // @0x441ac
+export const rop3GameOverTopBarHeight = (/** @type {any} */ CY) => CY - 0x94; // @0x4426c
+export const rop3GameOverTileCount = (/** @type {any} */ lcdW, /** @type {any} */ stripWidth) => Math.trunc(lcdW / stripWidth); // @0x44194 (__divsi3); drawGra loops i = 0..count (count+1 tiles @0x44198 add #1)
 
-/** Timing table (EventMgr_drawGameOver @0x442a8). stateLimits are the per-state
+/* Timing table (EventMgr_drawGameOver @0x442a8). stateLimits are the per-state
  *  r6 bytes; a drawn state runs limit+1 frames EXCEPT state 1 (self-managed). */
-const rop3GameOverTileCountSafe = (lcdW, stripWidth = ROP3_GAMEOVER_ART.strip.width) => {
+const rop3GameOverTileCountSafe = (/** @type {any} */ lcdW, /** @type {any} */ stripWidth = ROP3_GAMEOVER_ART.strip.width) => {
   if (!Number.isInteger(lcdW) || lcdW <= 0) throw new RangeError(`rop3 gameover: live lcdW ${String(lcdW)} required (never baked)`);
   return Math.trunc(lcdW / stripWidth);
 };
@@ -77,8 +78,8 @@ export const ROP3_GAMEOVER_TIMING = Object.freeze({
   state1Frames: 74, // 8 + 33 + 33 (three actions, tail does NOT ++ for state 1)
   state2Frames: 4, // alpha 0,40,80,100 (limit 3 -> 4 draws)
   preModalFrames: 81, // 3 + 74 + 4 -> QuickSave_OnMsgOpen(1)
-  state0Alpha: (counter) => 100 - 20 * counter, // 00044374 mvn #0x13 / mul / add #0x64
-  state2Alpha: (counter) => Math.min(40 * counter, 100), // 000443d0 mul #0x28 / cmp #0x64 / movge
+  state0Alpha: (/** @type {any} */ counter) => 100 - 20 * counter, // 00044374 mvn #0x13 / mul / add #0x64
+  state2Alpha: (/** @type {any} */ counter) => Math.min(40 * counter, 100), // 000443d0 mul #0x28 / cmp #0x64 / movge
   // [p3-G2] band-gameover-bake-reference-lcd: live-derivation helpers (the
   // native reads ldrh [lcdG,#0x4a]/ldrsh [lcdG,#0x4c] and the record's live
   // width every frame — @0x44178/@0x44188-0x441ac/@0x44250-0x4426c). The old
@@ -99,7 +100,7 @@ export const ROP3_GAMEOVER_STATE = Object.freeze({
   FADE_IN: 0, SPRITES: 1, FADE_OUT: 2, SAVE_WAIT: 3, FREE: 4, INACTIVE: 0xFF,
 });
 
-function require(cond, msg) { if (!cond) throw new Error(`rop3 gameover: ${msg}`); }
+function require(/** @type {any} */ cond, /** @type {any} */ msg) { if (!cond) throw new Error(`rop3 gameover: ${msg}`); }
 
 /** The op18 mod-100 reduction (`_unk-anchor-gameover.md` §3.2 / §6), byte-exact:
  *  `ldrsb` reads the operand as a SIGNED byte -> signed divide-by-100 (C trunc
@@ -107,7 +108,7 @@ function require(cond, msg) { if (!cond) throw new Error(`rop3 gameover: ${msg}`
  *  is NO positive normalisation: a negative remainder keeps its two's-complement
  *  byte (raw 137 -> signed -119 -> -119%100 = -19 -> &0xff = 237). The SAME
  *  reduced value is what goes to GameData_setSwitchEndOn (which gates id<=0x1d). */
-export function modEndingId(rawByte) {
+export function modEndingId(/** @type {any} */ rawByte) {
   require(Number.isInteger(rawByte), `bad ending raw ${rawByte}`);
   const signed = ((rawByte & 0xff) << 24) >> 24; // ldrsb (0004b32c)
   const rem = signed % 100; // signed divide-by-100 + rsb (0004b338-0004b348); JS % truncates toward zero like C
@@ -117,7 +118,7 @@ export function modEndingId(rawByte) {
 /** loadGameOver(0x43914) + changeStateGameOver(0)(0x41950). `endingRaw` is the
  *  op18 raw byte; the machine stores id%100 and hands the SAME reduced value to
  *  setSwitchEndOn (which gates id <= 0x1d). */
-export function createRoP3GameOverState(endingRaw, options = {}) {
+export function createRoP3GameOverState(/** @type {any} */ endingRaw, /** @type {any} */ options = {}) {
   const endingId = modEndingId(endingRaw);
   return {
     endingId, // em+0x505 (written @0x4b354, never read natively)
@@ -132,7 +133,7 @@ export function createRoP3GameOverState(endingRaw, options = {}) {
     frame: 0,
     modalOpened: false, // QuickSave_OnMsgOpen(1) fired on entry to state 3
     keyAccepted: false, // save modal wrote state 4
-    /** null = no modal manager attached (pure-machine use, no pending save);
+    /* null = no modal manager attached (pure-machine use, no pending save);
      *  false = the adapter opened the collection modal and it has NOT reached
      *  step 1 (done); true = step 1 reached, QuickSave_KeyPressed @0x53020 may
      *  write em+0x503 = 4. D3: a key during false is consumed, never accepted. */
@@ -141,24 +142,24 @@ export function createRoP3GameOverState(endingRaw, options = {}) {
   };
 }
 
-/** changeStateGameOver @0x41950: state=s, counter=0, sprite cell=0. */
-function changeState(state, s) {
+/* changeStateGameOver @0x41950: state=s, counter=0, sprite cell=0. */
+function changeState(/** @type {any} */ state, /** @type {any} */ s) {
   state.state = s;
   state.counter = 0;
   state.spriteCell = 0;
   state.spriteAction = 0;
 }
 
-/** drawGra(0x4414c) ops — the live tile ladder + the #474747 top bar.
+/* drawGra(0x4414c) ops — the live tile ladder + the #474747 top bar.
  *  [p3-G2] `lcd` carries the LIVE display words {CX,CY,W,H} (the native reads
  *  ldrh [lcdG,#0x4a] / ldrsh [lcdG,#0x4c] every frame) and `stripWidth` the
  *  live record width (`ldrh [record,#2] @0x44178`, 18 in the staged bank).
  *  Defaults keep the 240x400 model; nothing is baked into the loop. */
-function drawGraOps(lcd = ROP3_GAMEOVER_LCD, stripWidth = ROP3_GAMEOVER_ART.strip.width) {
+function drawGraOps(/** @type {any} */ lcd = ROP3_GAMEOVER_LCD, /** @type {any} */ stripWidth = ROP3_GAMEOVER_ART.strip.width) {
   const T = ROP3_GAMEOVER_TIMING;
   const graY = T.graY(lcd.CY); // CY - 0x94 (@0x441a4/@0x441ac)
   const tileCount = T.graTileCount(lcd.W, stripWidth); // @0x44188-0x44194 (live lcdW / live 18)
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   for (let i = 0; i <= tileCount; i += 1) { // i*18 for i in 0..13 -> 14 tiles (@0x44198 add #1)
     const [x, y] = gmAnchorTopLeft(i * stripWidth, graY, stripWidth, ROP3_GAMEOVER_ART.strip.height, T.graAnchor);
     ops.push({ kind: 'gm-strip', x: i * stripWidth, y: graY, topLeft: [x, y], flip: T.graFlip, angle: 0, scale: T.graScale, gray: 0, alpha255: T.graAlpha, mode: T.graMode, anchor: T.graAnchor });
@@ -167,17 +168,21 @@ function drawGraOps(lcd = ROP3_GAMEOVER_LCD, stripWidth = ROP3_GAMEOVER_ART.stri
   return ops;
 }
 
-/** Ordered ops for the frame the snapshot is about to render (drawGameOver
+/* Ordered ops for the frame the snapshot is about to render (drawGameOver
  *  @0x442a8 order). Reads `maxFrames` from the parsed sprite when supplied so
  *  the budget is proven against the real record, not a hardcode. [p3-G2]
  *  `lcd` = the LIVE display words {CX,CY,W,H} (band-gameover-bake-reference-
  *  lcd) and `stripWidth` the live i/IMG_GO_GRA record width (@0x44178); the
- *  defaults keep the 240x400 model pixel-identical. */
+ *  defaults keep the 240x400 model pixel-identical.
+ */
+/**
+ * @param {any} state
+ */
 export function roP3GameOverRenderFrame(state, { maxFrames = ROP3_GAMEOVER_SPRITE.maxFrames, lcd = ROP3_GAMEOVER_LCD, stripWidth = ROP3_GAMEOVER_ART.strip.width } = {}) {
   require(!state.freed, 'freed gameover state renders nothing (teardown already ran)');
   const T = ROP3_GAMEOVER_TIMING;
-  const draws = [{ kind: 'fill', x: 0, y: 0, w: lcd.W, h: lcd.H, color: '#000000' }];
-  let phase;
+  /** @type {any[]} */ const draws = [{ kind: 'fill', x: 0, y: 0, w: lcd.W, h: lcd.H, color: '#000000' }];
+  /** @type {any} */ let phase;
   if (state.state === ROP3_GAMEOVER_STATE.FADE_IN) {
     phase = 'fade-in';
     draws.push(...drawGraOps(lcd, stripWidth));
@@ -211,10 +216,10 @@ export function roP3GameOverRenderFrame(state, { maxFrames = ROP3_GAMEOVER_SPRIT
 
 /** One rendered frame (step machine). `maxFrames` = the parsed sprite's
  *  [getMaxFrame(0,0), (1,0), (2,0)] so the budget tracks the real record. */
-export function advanceRoP3GameOver(prev, { maxFrames = ROP3_GAMEOVER_SPRITE.maxFrames, policy = null } = {}) {
+export function advanceRoP3GameOver(/** @type {any} */ prev, /** @type {any} */ { maxFrames = ROP3_GAMEOVER_SPRITE.maxFrames, policy = null } = {}) {
   if (prev.freed) return { state: prev, events: [] };
   const state = { ...prev };
-  const events = [];
+  /** @type {any[]} */ const events = [];
   const T = ROP3_GAMEOVER_TIMING;
   state.frame += 1;
 
@@ -260,13 +265,17 @@ export function advanceRoP3GameOver(prev, { maxFrames = ROP3_GAMEOVER_SPRITE.max
   return { state, events };
 }
 
-/** Save-modal / player dismissal: QuickSave_KeyPressed @0x53020 writes
+/* Save-modal / player dismissal: QuickSave_KeyPressed @0x53020 writes
  *  em+0x503 = 4 ONLY while the collection modal is at step 1 (done) —
  *  `_iSaveStep` 3/2 swallow every key, and `freeGameOver @0x43548` runs only
  *  after state 4. `saveDone === false` means the adapter has the modal open and
  *  incomplete, so the key is consumed (accepted=false); `saveDone === true`
  *  accepts; `saveDone === null` is the pure machine with no manager attached.
- *  Returns { state, accepted }. */
+ *  Returns { state, accepted }.
+ */
+/**
+ * @param {any} prev
+ */
 export function roP3GameOverDismiss(prev) {
   if (prev.freed) return { state: prev, accepted: false };
   if (prev.state === ROP3_GAMEOVER_STATE.SAVE_WAIT && prev.saveDone !== false) {
@@ -278,17 +287,21 @@ export function roP3GameOverDismiss(prev) {
 /** Pump the machine from load until it hands the save modal, returning the
  *  per-frame DRAWN plans + the alpha ramps + the exact frame QuickSave_OnMsgOpen
  *  fires. The 81 is DERIVED (3+74+4), not asserted from prose. The loop stops
- *  BEFORE rendering the state-3 black frame, so `totalFrames` is the drawn budget. */
+ *  BEFORE rendering the state-3 black frame, so `totalFrames` is the drawn budget.
+ */
+/**
+ * @param {any} opts
+ */
 export function roP3GameOverRunToModal({ maxFrames = ROP3_GAMEOVER_SPRITE.maxFrames, endingRaw = 0 } = {}) {
   let state = createRoP3GameOverState(endingRaw);
-  const frames = [];
-  const state0Alphas = [];
-  const state2Alphas = [];
+  /** @type {any[]} */ const frames = [];
+  /** @type {any[]} */ const state0Alphas = [];
+  /** @type {any[]} */ const state2Alphas = [];
   for (let guard = 0; guard < 5000; guard += 1) {
     if (state.state === ROP3_GAMEOVER_STATE.SAVE_WAIT) break; // reached after the drawn budget
     const plan = roP3GameOverRenderFrame(state, { maxFrames });
     frames.push(plan);
-    const overlay = plan.draws.find((d) => d.kind === 'overlay');
+    /** @type {any} */ const overlay = plan.draws.find((/** @type {any} */ d) => d.kind === 'overlay');
     if (state.state === ROP3_GAMEOVER_STATE.FADE_IN && overlay) state0Alphas.push(overlay.alphaPct);
     if (state.state === ROP3_GAMEOVER_STATE.FADE_OUT && overlay) state2Alphas.push(overlay.alphaPct);
     const r = advanceRoP3GameOver(state, { maxFrames });
@@ -299,9 +312,9 @@ export function roP3GameOverRunToModal({ maxFrames = ROP3_GAMEOVER_SPRITE.maxFra
     frames, state, modalOpened: !!state.modalOpened, modalState: state.state,
     state0Alphas, state2Alphas, totalFrames: frames.length,
     perState: {
-      state0: frames.filter((f) => f.state === 0).length,
-      state1: frames.filter((f) => f.state === 1).length,
-      state2: frames.filter((f) => f.state === 2).length,
+      state0: frames.filter((/** @type {any} */ f) => f.state === 0).length,
+      state1: frames.filter((/** @type {any} */ f) => f.state === 1).length,
+      state2: frames.filter((/** @type {any} */ f) => f.state === 2).length,
     },
   };
 }
@@ -309,37 +322,37 @@ export function roP3GameOverRunToModal({ maxFrames = ROP3_GAMEOVER_SPRITE.maxFra
 /** Fail closed: assert the parsed sprite's maxFrames match the budget. A record
  *  that stops short of 3 actions THROWS (the machine would never finish state
  *  1); never renders a silently-stalled gameover. */
-export function validateRoP3GameOverSprite(record) {
+export function validateRoP3GameOverSprite(/** @type {any} */ record) {
   if (!record || !record.header) throw new Error('rop3 gameover: s/SPR_GOV record required (fail closed)');
   if (record.header.actionCount !== 3) throw new Error(`rop3 gameover: SPR_GOV actionCount ${record.header.actionCount} != 3`);
-  const mf = [0, 1, 2].map((a) => (record.getMaxFrame ? record.getMaxFrame(a, 0) : ROP3_GAMEOVER_SPRITE.maxFrames[a]));
+  const mf = [0, 1, 2].map((/** @type {any} */ a) => (record.getMaxFrame ? record.getMaxFrame(a, 0) : ROP3_GAMEOVER_SPRITE.maxFrames[a]));
   const want = ROP3_GAMEOVER_SPRITE.maxFrames;
   for (let a = 0; a < 3; a += 1) if (mf[a] !== want[a]) throw new Error(`rop3 gameover: SPR_GOV maxFrame(${a},0)=${mf[a]} != ${want[a]}`);
-  const total = want.reduce((n, m) => n + m + 1, 0);
+  const total = want.reduce((/** @type {any} */ n, /** @type {any} */ m) => n + m + 1, 0);
   if (total !== ROP3_GAMEOVER_TIMING.state1Frames) throw new Error(`rop3 gameover: state1 cells ${total} != ${ROP3_GAMEOVER_TIMING.state1Frames}`);
   return { maxFrames: mf, state1Frames: total, preModalFrames: ROP3_GAMEOVER_TIMING.preModalFrames };
 }
 
-/** Fail closed BEFORE any canvas write: EventMgr_loadGameOver @0x43914 loads
+/* Fail closed BEFORE any canvas write: EventMgr_loadGameOver @0x43914 loads
  *  `i/IMG_GO_GRA` (GM_LoadImage) and `s/SPR_GOV` + `i/MGR_GOV` through
  *  SP_loadSpResS @0x4395c. A missing record THROWS so a blank gameover can
  *  never paint; state 0 has no sprite op, so its i/IMG_GO_GRA check still
  *  governs it (tests/rop3-shell-front.test.js). */
-function requireRoP3GameOverAssets(plan, assets) {
+function requireRoP3GameOverAssets(/** @type {any} */ plan, /** @type {any} */ assets) {
   for (const d of plan.draws) {
     if (d.kind === 'gm-strip' && !assets.banks?.['i/IMG_GO_GRA']) throw new Error('rop3 gameover paint: i/IMG_GO_GRA missing (fail closed)');
     if (d.kind === 'sprite') {
       if (!assets.sprites?.GOV) throw new Error('rop3 gameover paint: s/SPR_GOV missing (fail closed)');
       const kids = assets.spriteImages?.GOV;
-      if (!Array.isArray(kids) || kids.length === 0 || kids.some((k) => !k)) throw new Error('rop3 gameover paint: i/MGR_GOV missing (fail closed)');
+      if (!Array.isArray(kids) || kids.length === 0 || kids.some((/** @type {any} */ k) => !k)) throw new Error('rop3 gameover paint: i/MGR_GOV missing (fail closed)');
     }
   }
 }
 
 /** Canvas painter (validation precedes every canvas write). */
-export function paintRoP3GameOverPlan(ctx, plan, assets = {}) {
+export function paintRoP3GameOverPlan(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets = {}) {
   require(plan && plan.kind === 'rop3-native-gameover' && Array.isArray(plan.draws), 'not a rop3 gameover plan');
-  const audit = { kind: plan.kind, phase: plan.phase, endingId: plan.endingId, frame: plan.frame, ops: [] };
+  /** @type {any} */ const audit = { kind: plan.kind, phase: plan.phase, endingId: plan.endingId, frame: plan.frame, ops: [] };
   requireRoP3GameOverAssets(plan, assets);
   ctx.save();
   for (const d of plan.draws) {
@@ -374,7 +387,7 @@ export function paintRoP3GameOverPlan(ctx, plan, assets = {}) {
       // paintWidePartOp) and throws on an out-of-range action or a missing child.
       const r = paintRoP3TitlePlan(ctx, { kind: 'rop3-title', draws: [{ kind: 'sprite', sprite: 'GOV', action: d.action, dir: d.dir ?? 0, cell: d.cell, x: d.x, y: d.y, flags: d.flags }] },
         { sprites: { GOV: assets.sprites.GOV }, spriteImages: { GOV: assets.spriteImages.GOV } });
-      audit.ops.push({ kind: 'sprite', action: d.action, cell: d.cell, parts: r.audit[0]?.parts ?? 0 });
+      audit.ops.push({ kind: 'sprite', action: d.action, cell: d.cell, parts: (/** @type {any} */ (r.audit[0]))?.parts ?? 0 });
     } else throw new Error(`rop3 gameover paint: unknown op ${d.kind}`);
   }
   ctx.restore();
@@ -383,9 +396,9 @@ export function paintRoP3GameOverPlan(ctx, plan, assets = {}) {
 
 /** Ending-unlock side effects the shell must reflect (spec step 17): id <= 0x1d
  *  gates the bit; section 0 -> missionSwitch 4, 1 -> 5, 2 -> 0xE + clearCnt. */
-export function endingUnlockCascade(reducedId, getEndSection) {
+export function endingUnlockCascade(/** @type {any} */ reducedId, /** @type {any} */ getEndSection) {
   const valid = reducedId <= 0x1d;
-  const out = { id: reducedId, valid, missionSwitch: null, clearCnt: false };
+  /** @type {any} */ const out = { id: reducedId, valid, missionSwitch: null, clearCnt: false };
   if (!valid) return out;
   const section = getEndSection ? getEndSection(reducedId) : 0;
   if (section === 0) out.missionSwitch = 4;

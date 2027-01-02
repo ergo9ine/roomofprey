@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) out-of-game collection, title-leaf and
  * front-surface host lane.
  *
@@ -143,16 +144,16 @@ function rop3CollBits2(bytes, id) { return ((bytes?.[id >> 2] ?? 0) >> ((3 - (id
 function rop3CollCounts(c) {
   const game = c.rop3.session.game;
   const profile = c.rop3.session.profile ?? {};
-  const count = (n, hit) => {
+  const count = /** @param {any} n @param {any} hit @returns {any} */ (n, hit) => {
     let total = 0;
     for (let i = 0; i < n; i += 1) if (hit(i)) total += 1;
     return total;
   };
   return {
-    charCnt: count(100, (i) => (c.rop3SafeSwitch(() => getSwitchProfileRop3(game, i)) ?? 0) !== 0),
-    keyCnt: count(210, (i) => (c.rop3SafeSwitch(() => getSwitchKeywordRop3(game, i)) ?? 0) !== 0),
-    endCnt: count(30, (i) => (((profile.endings?.[i >> 3] ?? 0) >> (i & 7)) & 1) !== 0),
-    missionCnt: count(20, (i) => (c.rop3SafeSwitch(() => getSwitchMissionRop3(game, i)) ?? 0) !== 0),
+    charCnt: count(100, /** @param {any} i @returns {any} */ (i) => (c.rop3SafeSwitch(() => getSwitchProfileRop3(game, i)) ?? 0) !== 0),
+    keyCnt: count(210, /** @param {any} i @returns {any} */ (i) => (c.rop3SafeSwitch(() => getSwitchKeywordRop3(game, i)) ?? 0) !== 0),
+    endCnt: count(30, /** @param {any} i @returns {any} */ (i) => (((profile.endings?.[i >> 3] ?? 0) >> (i & 7)) & 1) !== 0),
+    missionCnt: count(20, /** @param {any} i @returns {any} */ (i) => (c.rop3SafeSwitch(() => getSwitchMissionRop3(game, i)) ?? 0) !== 0),
   };
 }
 
@@ -166,8 +167,8 @@ function rop3CollCompCtx(c, cs) {
   const game = c.rop3.session.game;
   return {
     ...rop3CollCounts(c),
-    collItem: (k) => (cs.cashRec.collItem[k] ?? 0) & 1,
-    mission: (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(game, i)) ?? 0,
+    collItem: /** @param {any} k @returns {any} */ (k) => (cs.cashRec.collItem[k] ?? 0) & 1,
+    mission: /** @param {any} i @returns {any} */ (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(game, i)) ?? 0,
   };
 }
 
@@ -280,7 +281,7 @@ function rop3OpenCollection(c, fresh = true) {
   else nbCollOpen(cs.coll, false, null);
   host.collection.mount();
   const d = datasetOf(c);
-  const rows = [0xd, 0xe, 0xf, 0x10].map((id) => c.rop3ShellText('t/T_MAINM', id));
+  const rows = [0xd, 0xe, 0xf, 0x10].map(/** @param {any} id @returns {any} */ (id) => c.rop3ShellText('t/T_MAINM', id));
   d.rop3CollectionRows = JSON.stringify(rows);
   d.rop3MenuKey = 'collection:open';
   rop3CollPublish(c);
@@ -334,14 +335,14 @@ function rop3OpenTitleLeaf(c, kind) {
   const paper = createPaperMachine({ inGame: () => false, skipAnim: () => c.rop3OptionCells()[8] === 1 });
   let mainSel = 0;
   try { mainSel = host.title.status()?.menuSel ?? 0; } catch { /* expected: unit doubles without title status */ mainSel = 0; }
-  const leaf = { kind, paper, mainSel };
+  /** @type {any} */ const leaf = { kind, paper, mainSel };
   shellOf(c).titleLeaf = leaf;
   c.state.shell.titleLeafPendingTap = null;
   if (kind === 'help') {
     paper.changePaperState(0x0f); // HelpMenu_OnMsgOpen @0x52d6c/@0x52d70 (_bInGame 0)
     leaf.help = c.rop3HelpSetText({ page: 0, scroll: 0, lines: 0 }, 0); // setMenu(_helpMenu, 8, 1, 8) @0x52da4 + HelpMenu_setText(0) @0x52dac
   } else {
-    const st = createRoP3OptState({ sel: c.rop3OptionCells(), inGame: false });
+    const st = /** @type {any} */ (createRoP3OptState({ sel: c.rop3OptionCells(), inGame: false }));
     st.policy = c.patchPolicy ?? null;
     st.sel = c.rop3OptionCells(); // the live _iOptionSel cells (shared with the in-game leaf)
     leaf.st = st;
@@ -353,7 +354,7 @@ function rop3OpenTitleLeaf(c, kind) {
 }
 
 /**
- * MainMenu_OnMsgOpen(0) @0x71308: setSelMot(curSel*2) @0x7131c + stuSetPage(3) — the cursor
+ * MainMenu_OnMsgOpen(0) 0x71308: setSelMot(curSel*2) 0x7131c + stuSetPage(3) — the cursor
  * survives, no initVal, no audio.
  * @param {any} c
  * @param {string} via
@@ -543,7 +544,7 @@ function rop3TitleOptExec(c, calls, via) {
 }
 
 /**
- * HelpMenu key arm of the open title leaf (HelpMenu_setText @0x527fc preserves the pending act).
+ * HelpMenu key arm of the open title leaf (HelpMenu_setText 0x527fc preserves the pending act).
  * @param {any} c
  * @param {any} leaf
  * @param {number} code
@@ -563,9 +564,9 @@ function titleHelpKey(c, leaf, code) {
 }
 
 /**
- * One native key code on the open title leaf (HelpMenu_KeyPressed @0x59444 / the OptMenu handlers).
+ * One native key code on the open title leaf (HelpMenu_KeyPressed 0x59444 / the OptMenu handlers).
  * @param {any} c
- * @param {number} code
+ * @param {any} code
  * @param {string} via
  * @returns {string}
  */
@@ -600,7 +601,7 @@ function rop3TitleLeafKeyNative(c, code, via) {
  * @returns {string}
  */
 function rop3TitleLeafKey(c, mapped) {
-  const code = ROP3_OPT_NATIVE_KEY[mapped]; // up -1, down -2, left -3, right -4, OK -5, CLR -16
+  const code = (/** @type {any} */ (ROP3_OPT_NATIVE_KEY))[mapped]; // up -1, down -2, left -3, right -4, OK -5, CLR -16
   if (!Number.isInteger(code)) return 'none';
   return rop3TitleLeafKeyNative(c, code, `key:${mapped}`);
 }
@@ -657,7 +658,7 @@ function rop3TitleLeafTap(c, lx, ly, storedAct = undefined) {
 // (0x90154) / element changes and menu close, with the press act resolved
 // at press time.
 /**
- * Queue a title-leaf tap for the Render tail (stuOnEvent @0x8fc5c shape).
+ * Queue a title-leaf tap for the Render tail (stuOnEvent 0x8fc5c shape).
  * @param {any} c
  * @param {number} lx
  * @param {number} ly
@@ -738,7 +739,7 @@ function titleLeafPlan(c, leaf, step) {
       step,
     };
   }
-  return { kind: 'opt', st: leaf.st, text: (id) => c.rop3ShellText('t/T_SYS', id) ?? '' };
+  return { kind: 'opt', st: leaf.st, text: /** @param {any} id @returns {any} */ (id) => c.rop3ShellText('t/T_SYS', id) ?? '' };
 }
 
 /**
@@ -787,7 +788,7 @@ function paintTitleLeaf(c, leaf, plan, paintPage) {
       consumeTitleLeafPendingTap(c, leaf, paintPage);
     } catch (error) {
       /* expected: a failed title-leaf paint reports through the dataset */
-      datasetOf(c).rop3TitleLeafError = String(error?.message ?? error);
+      datasetOf(c).rop3TitleLeafError = String((/** @type {any} */ (error))?.message ?? error);
     } finally {
       slot.titleLeafBusy = false;
       slot.titleLeafPending = null;
@@ -798,7 +799,7 @@ function paintTitleLeaf(c, leaf, plan, paintPage) {
 /**
  * The title Help / Options owner slice: one native frame per 50 ms tick.
  * @param {any} c
- * @returns {Promise<any> | undefined}
+ * @returns {Promise<any>}
  */
 async function rop3TitleLeafSlice(c) {
   const slot = c.state.shell;
@@ -852,24 +853,26 @@ function paintPreGameTimeLine(c, leaf, plan, paintGen) {
   return c.rop3.paintCollectionFrame({
     paper: leaf.paper,
     advanceDefaultBg: true,
-    describe: ({ maxFrame, lcd, gui16 }) => {
+    describe: /** @param {any} __opts @returns {any} */ (__opts) => {
+  const { maxFrame, lcd, gui16 } = __opts;
       const paperMot = leaf.paper ? leaf.paper.paperMot : 0xd;
       return plan.describe({ paperMot, maxFrame, lcd, gui16 });
     },
     text: c.rop3NotebookTextOf, cat: c.state.art.catalogs, mainSel: 2,
   })
-    .then((r) => { consumeShellPendingTap(c, leaf, paintGen, r); })
-    .catch((error) => { datasetOf(c).rop3LeafError = String(error?.message ?? error); })
+    .then(/** @param {any} r @returns {any} */ (r) => { consumeShellPendingTap(c, leaf, paintGen, r); })
+    .catch(/** @param {any} error @returns {any} */ (error) => { datasetOf(c).rop3LeafError = String((/** @type {any} */ (error))?.message ?? error); })
     .finally(() => { slot.preGameTimeLineBusy = false; });
 }
 
 /**
  * The out-of-game TimeLine owner slice.
  * @param {any} c
- * @param {{ holdStepped?: boolean }} [opts]
+ * @param {any} __opts
  * @returns {Promise<any> | undefined}
  */
-function rop3PreGameTimeLineSlice(c, { holdStepped = false } = {}) {
+function rop3PreGameTimeLineSlice(c, __opts) {
+  const { holdStepped = false } = __opts ?? {};
   const slot = c.state.shell;
   const leaf = shellOf(c).leaf;
   if (!leaf || leaf.kind !== 'timeline' || slot.preGameTimeLineBusy) return undefined;
@@ -887,7 +890,7 @@ function rop3PreGameTimeLineSlice(c, { holdStepped = false } = {}) {
   }
   const paintGen = liveLeaf.touchGen ?? 0;
   const plan = c.rop3NbLeafPlan(liveLeaf);
-  const trackPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+  const trackPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : /** @param {any} p @returns {any} */ (p) => p;
   return trackPaint(paintPreGameTimeLine(c, liveLeaf, plan, paintGen));
 }
 
@@ -956,7 +959,7 @@ function appendSysLeafDraws(c, leaf, calls, drawCtx) {
   const s = describeRoP3SysLeaf({
     paperMot: drawCtx.paperMot,
     curSel: leaf.cursor ?? 0,
-    labels: [0, 1, 2, 3].map((i) => c.rop3ShellText('t/T_GM', i) ?? ''),
+    labels: [0, 1, 2, 3].map(/** @param {any} i @returns {any} */ (i) => c.rop3ShellText('t/T_GM', i) ?? ''),
     cm: leaf.cm,
     saving: popup ? { text: popup.text ?? '' } : null,
     maxFrame: drawCtx.maxFrame, lcd: drawCtx.lcd,
@@ -995,11 +998,11 @@ function paintPreGameSys(c, leaf) {
   const slot = c.state.shell;
   return c.rop3.paintCollectionFrame({
     paper: leaf.paper,
-    describe: ({ maxFrame, lcd }) => preGameSysCalls(c, leaf, { maxFrame, lcd }),
+    describe: /** @param {any} __opts @returns {any} */ (__opts) => { const { maxFrame, lcd } = __opts; return preGameSysCalls(c, leaf, { maxFrame, lcd }); },
     text: c.rop3NotebookTextOf, cat: c.state.art.catalogs, mainSel: 2,
   })
-    .then((r) => { datasetOf(c).rop3LeafPaint = `${leaf.kind}:${r.paperMot}`; })
-    .catch((error) => { datasetOf(c).rop3LeafError = String(error?.message ?? error); })
+    .then(/** @param {any} r @returns {any} */ (r) => { datasetOf(c).rop3LeafPaint = `${leaf.kind}:${r.paperMot}`; })
+    .catch(/** @param {any} error @returns {any} */ (error) => { datasetOf(c).rop3LeafError = String((/** @type {any} */ (error))?.message ?? error); })
     .finally(() => { slot.preGameSysBusy = false; });
 }
 
@@ -1014,7 +1017,7 @@ function rop3PreGameSysSlice(c) {
   if (!leaf || leaf.kind !== 'sys' || slot.preGameSysBusy) return undefined;
   slot.preGameSysBusy = true;
   leaf.cm ??= { action: 1, cell: 0 };
-  const trackPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+  const trackPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : /** @param {any} p @returns {any} */ (p) => p;
   return trackPaint(paintPreGameSys(c, leaf));
 }
 
@@ -1030,11 +1033,11 @@ function rop3PreGameTimeLineKey(c, mapped) {
   // S12-06: the out-of-game owner is still TimeLine_KeyPressed/KeyProc: every
   // admitted key is latched at 0x541c8 and 1/3/CLR only act when the Proc
   // consumes them at 0x5a0bc/0x5a168 (a release before Proc cancels them).
-  return `leaf:${c.rop3NbKey(ROP3_NB_NATIVE_KEY[mapped] ?? -9999, `key:${mapped}`)}`;
+  return `leaf:${c.rop3NbKey((/** @type {any} */ (ROP3_NB_NATIVE_KEY))[mapped] ?? -9999, `key:${mapped}`)}`;
 }
 
 /**
- * Scripted collection save key arm (QuickSave_KeyPressed @0x53020).
+ * Scripted collection save key arm (QuickSave_KeyPressed 0x53020).
  * @param {any} c
  * @param {string} mapped
  * @returns {string | null}
@@ -1275,9 +1278,9 @@ function rop3HandleModalManualSaveKey(c, mapped) {
 }
 
 /**
- * A retained manual tap is the -5 from SysMenu_checkTouchPoint @0x55e14,
- * consumed after SysMenu_ProcessSave @0x5703c. SysMenu_KeyPressed loads
- * the current row: Save closes the notice, Help (@0x567b8) opens and
+ * A retained manual tap is the -5 from SysMenu_checkTouchPoint 0x55e14,
+ * consumed after SysMenu_ProcessSave 0x5703c. SysMenu_KeyPressed loads
+ * the current row: Save closes the notice, Help (0x567b8) opens and
  * leaves _iSaveStep at 1.
  * @param {any} c
  * @returns {void}
@@ -1314,10 +1317,11 @@ function manualRetainVerdict(c) {
  * [SB-19] Open an out-of-game front surface.
  * @param {any} c
  * @param {string} target
- * @param {{ full?: number }} [opts]
+ * @param {any} __opts
  * @returns {any}
  */
-function rop3OpenFront(c, target, { full = 1 } = {}) {
+function rop3OpenFront(c, target, __opts) {
+  const { full = 1 } = __opts ?? {};
   if (c.state.session.gameStarted) return 'front:in-game'; // every front surface is out of game
   shellOf(c).front = { from: null, returnLeaf: null };
   const r = hostOf(c).front.open(target, full);
@@ -1326,12 +1330,13 @@ function rop3OpenFront(c, target, { full = 1 } = {}) {
 }
 
 /**
- * OptMainMenu_select row 4 @0x55788-@0x55798 -> NetMenu state.
+ * OptMainMenu_select row 4 0x55788-0x55798 -> NetMenu state.
  * @param {any} c
- * @param {{ conn: number, init: any, state: any }} args
+ * @param {any} __opts
  * @returns {string}
  */
-function rop3OpenFrontNet(c, { conn, init, state }) {
+function rop3OpenFrontNet(c, __opts) {
+  const { conn, init, state } = __opts;
   shellOf(c).front = { from: 'optmain', returnLeaf: shellOf(c).titleLeaf };
   shellOf(c).titleLeaf = null;
   datasetOf(c).rop3TitleLeaf = 'closed';
@@ -1391,7 +1396,7 @@ function paintFront(c, plan, mainSel) {
       if (!r?.dropped) datasetOf(c).rop3FrontPaint = `${plan.surface}:${r?.paperMot}`;
     } catch (error) {
       /* expected: a failed front-surface paint reports through the dataset */
-      datasetOf(c).rop3FrontError = String(error?.message ?? error);
+      datasetOf(c).rop3FrontError = String((/** @type {any} */ (error))?.message ?? error);
     } finally {
       slot.frontPending = null;
     }
@@ -1401,7 +1406,7 @@ function paintFront(c, plan, mainSel) {
 /**
  * The front-surface owner slice.
  * @param {any} c
- * @returns {Promise<any> | undefined}
+ * @returns {Promise<any>}
  */
 async function rop3FrontSlice(c) {
   const slot = c.state.shell;
@@ -1445,12 +1450,12 @@ function rop3CollectionTitleFor(c, view, cursor, ids = null) {
  * @returns {number | undefined}
  */
 function rop3CollTouchPage(cs) {
-  return { main: 9, CharMenu: cs.charTouchPage ?? 0x10, charinfo: 0x12, chardsc: 0x13, KeywordMenu: 0xa,
-    keyworddsc: cs.kdscTouchPage ?? 0xb, MissionMenu: 0xf, ending: 0xd, enddsc: 0xe }[cs.view];
+  return (/** @type {any} */ ({ main: 9, CharMenu: cs.charTouchPage ?? 0x10, charinfo: 0x12, chardsc: 0x13, KeywordMenu: 0xa,
+    keyworddsc: cs.kdscTouchPage ?? 0xb, MissionMenu: 0xf, ending: 0xd, enddsc: 0xe }))[cs.view];
 }
 
 /**
- * CharMenu_OnMsgOpen @0x34110-@0x34144 (fresh open or cursor re-entry).
+ * CharMenu_OnMsgOpen 0x34110-0x34144 (fresh open or cursor re-entry).
  * @param {any} c
  * @param {any} cs
  * @param {any} viewCtx
@@ -1458,7 +1463,7 @@ function rop3CollTouchPage(cs) {
  */
 function setCollViewChar(c, cs, viewCtx) {
   if (viewCtx.fresh) {
-    const { ids } = nbCountEnableChar(1, { inGame: false, getListUpChar: (ch) => rop3CollListUp(c, ch) });
+    const { ids } = nbCountEnableChar(1, { inGame: false, getListUpChar: /** @param {any} ch @returns {any} */ (ch) => rop3CollListUp(c, ch) });
     cs.char = nbCharOpen({ ids, inGame: false });
   } else nbChangeCmEff(cs.char.cm, 0, 5);
   // CharMenu_OnMsgOpen @0x34110-@0x34144: the collection page is
@@ -1573,7 +1578,7 @@ function openCollView(c, cs, view, viewCtx) {
       setCollViewKeywordDsc(c, cs);
       return;
     case 'MissionMenu':
-      cs.mission = nbMissionOpen({ getSwitch: (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(viewCtx.game, i)) ?? 0, inGame: false });
+      cs.mission = nbMissionOpen({ getSwitch: /** @param {any} i @returns {any} */ (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(viewCtx.game, i)) ?? 0, inGame: false });
       return;
     case 'ending':
     case 'enddsc':
@@ -1617,7 +1622,7 @@ function rop3CollKwDsc(c, cs, prevPt) {
   const kc = c.rop3NbKwCtx();
   const d = nbKeywordDscSelect({
     kw: cs.kw, idx: cs.kw.mm.cur, inGame: false, getSwitchKeyword: kc.getSwitchKeyword, lineCount: c.rop3NbLineCount,
-    imgOf: (id) => {
+    imgOf: /** @param {any} id @returns {any} */ (id) => {
       try { return getKeywordImgIdx(c.state.art.catalogs, id); } catch { /* expected: unloaded catalog has no illustration */ return -1; }
     },
     scrollMode: c.rop3OptionCells()[7] === 1 ? 1 : 0, lcd: ROP3_COLL_LCD, prevPt,
@@ -1649,7 +1654,7 @@ function rop3CollEndOn(c, i) {
  */
 function rop3CollEndDsc(c, _cs, idx, prevPt) {
   return nbEndDscSelect({
-    idx, getSwitchEnd: (i) => rop3CollEndOn(c, i), lineCount: c.rop3NbLineCount,
+    idx, getSwitchEnd: /** @param {any} i @returns {any} */ (i) => rop3CollEndOn(c, i), lineCount: c.rop3NbLineCount,
     scrollMode: c.rop3OptionCells()[7] === 1 ? 1 : 0, lcd: ROP3_COLL_LCD, prevPt,
   });
 }
@@ -1671,7 +1676,7 @@ function collHoldKeywordAction(c, cs, hold) {
 }
 
 /**
- * KeywordMenu_KeyProc @0x6cdfc latch action.
+ * KeywordMenu_KeyProc 0x6cdfc latch action.
  * @param {any} c
  * @param {any} latch
  * @returns {void}
@@ -1750,7 +1755,7 @@ function collKeyMain(c, cs, key, keyCtx) {
   const d = datasetOf(c);
   const out = nbCollKey(cs.coll, key, { paperMoving: keyCtx.paperMoving });
   if (out === 'select') {
-    const view = ROP3_COLL_VIEWS[cs.coll.mm.cur];
+    const view = (/** @type {any} */ (ROP3_COLL_VIEWS))[cs.coll.mm.cur];
     d.rop3CollectionAct = `key:-5:${15001 + cs.coll.mm.cur}`;
     rop3CollSetView(c, view, true);
   } else if (out === 'close') {
@@ -1946,7 +1951,7 @@ function collKeyEnding(c, cs, key, keyCtx) {
 function collKeyEndDsc(c, cs, key, keyCtx) {
   const out = nbEndDscKey(cs.end, key, {
     paperMoving: keyCtx.paperMoving,
-    reselect: (i) => { cs.end.pt = rop3CollEndDsc(c, cs, i, cs.end.pt); },
+    reselect: /** @param {any} i @returns {any} */ (i) => { cs.end.pt = rop3CollEndDsc(c, cs, i, cs.end.pt); },
   });
   if (out === 'back') rop3CollSetView(c, 'ending', false);
   return { out };
@@ -1969,7 +1974,7 @@ function rop3CollKey(c, key, via) {
   }
   const paperMoving = isMovingPaperMot(c.rop3.startPaperMot?.() ?? 0x11); // the start menu's paper (GameMenu_isMovingPaperMot)
   const view = cs.view;
-  const result = (COLL_KEY_HANDLERS[view] ?? collKeyNone)(c, cs, key, { paperMoving });
+  const result = ((/** @type {any} */ (COLL_KEY_HANDLERS))[view] ?? collKeyNone)(c, cs, key, { paperMoving });
   if (result.close) return rop3CloseCollection(c, `collection:${via}:close`);
   d.rop3MenuKey = `collection:${view}:${via}:${result.out}`;
   rop3CollPublish(c);
@@ -2112,7 +2117,7 @@ function collKeyNone(_c, _cs, _key, _keyCtx) {
  * @returns {any}
  */
 function collectionTapAction(c, cs, act) {
-  return (COLL_TAP_HANDLERS[cs.view] ?? collTapEndDsc)(c, cs, act);
+  return ((/** @type {any} */ (COLL_TAP_HANDLERS))[cs.view] ?? collTapEndDsc)(c, cs, act);
 }
 
 /**
@@ -2142,9 +2147,9 @@ function collTapKeyResult(c, cs, v, act, out) {
  * T_D_MM page (Render runs it after the paper gate).
  *
  * A browser pointer event lands between frames: stuOnEvent resolves the
- * act from the attached pages at event time (@0x8fc5c stores the zone act
+ * act from the attached pages at event time (0x8fc5c stores the zone act
  * at stu_info+0x10), and every element/page reset invalidates it
- * (MainFrame_initTouchPoint @0x6e1d8 -> stuInitActCode @0x8fe18). Queue
+ * (MainFrame_initTouchPoint 0x6e1d8 -> stuInitActCode 0x8fe18). Queue
  * the point with its originating view + page; a reset before the frame
  * tail drops it.
  * @param {any} c
@@ -2296,50 +2301,50 @@ function collDescribeForView(c, cs, viewCtx) {
       });
     case 'CharMenu':
       return ({ paperMot, maxFrame, lcd }) => describeRoP3CharMenuNative({
-        st: cs.char, inGame: false, paperMot, getSwitchChar: (ch) => rop3CollListUp(c, ch),
+        st: cs.char, inGame: false, paperMot, getSwitchChar: /** @param {any} ch @returns {any} */ (ch) => rop3CollListUp(c, ch),
         notShow: c.rop3NbNotShow, charCnt: coll.cnt.char, maxFrame, lcd,
       });
     case 'charinfo':
       return ({ paperMot, maxFrame, lcd }) => describeRoP3CharInfoNative({
-        st: cs.info, inGame: false, paperMot, charCh, getSwitchChar: (ch) => rop3CollListUp(c, ch),
-        getSwitchProfile: c.rop3NbProfile, notShow: c.rop3NbNotShow, info: (ch) => collCharInfo(c, ch),
-        textWidth: (tok) => nbTextWidth(c, tok), textOf: c.rop3NotebookTextOf, maxFrame, lcd,
+        st: cs.info, inGame: false, paperMot, charCh, getSwitchChar: /** @param {any} ch @returns {any} */ (ch) => rop3CollListUp(c, ch),
+        getSwitchProfile: c.rop3NbProfile, notShow: c.rop3NbNotShow, info: /** @param {any} ch @returns {any} */ (ch) => collCharInfo(c, ch),
+        textWidth: /** @param {any} tok @returns {any} */ (tok) => nbTextWidth(c, tok), textOf: c.rop3NotebookTextOf, maxFrame, lcd,
       });
     case 'chardsc':
       return ({ paperMot, lcd }) => describeRoP3CharDscNative({
-        info: cs.info, dsc: cs.dsc, inGame: false, paperMot, textWidth: (tok) => nbTextWidth(c, tok), lcd,
+        info: cs.info, dsc: cs.dsc, inGame: false, paperMot, textWidth: /** @param {any} tok @returns {any} */ (tok) => nbTextWidth(c, tok), lcd,
       });
     case 'KeywordMenu':
       return ({ paperMot, maxFrame, lcd }) => describeRoP3KeywordNative({
         st: cs.kw, inGame: false, paperMot, lcd, policy: c.patchPolicy ?? null,
         getSwitchKeyword: kc.getSwitchKeyword, keyCnt: coll.cnt.key,
-        roomOf: (id) => collKeywordRoom(c, id),
-        charOf: (id) => collKeywordChar(c, id),
+        roomOf: /** @param {any} id @returns {any} */ (id) => collKeywordRoom(c, id),
+        charOf: /** @param {any} id @returns {any} */ (id) => collKeywordChar(c, id),
         // [P3-C31] KeywordMenu_drawIcon @0x6bba8 / drawBg @0x6c3b8: ldrsb [_iMiniMapIdx]
-        miniMapIdx: rop3MiniMapIdxS8(game), textWidth: (tok) => nbTextWidth(c, tok),
-        textOf: c.rop3NotebookTextOf, textLen: (tok) => nbTextLen(c, tok), maxFrame,
+        miniMapIdx: rop3MiniMapIdxS8(game), textWidth: /** @param {any} tok @returns {any} */ (tok) => nbTextWidth(c, tok),
+        textOf: c.rop3NotebookTextOf, textLen: /** @param {any} tok @returns {any} */ (tok) => nbTextLen(c, tok), maxFrame,
       });
     case 'keyworddsc':
       return ({ paperMot, maxFrame, lcd }) => describeRoP3KeywordDscNative({
         kw: cs.kw, dsc: cs.kdsc, inGame: false, paperMot, imgShown: cs.imgShown,
-        getSwitchKeyword: kc.getSwitchKeyword, textWidth: (tok) => nbTextWidth(c, tok),
-        textLen: (tok) => nbTextLen(c, tok), maxFrame, lcd,
+        getSwitchKeyword: kc.getSwitchKeyword, textWidth: /** @param {any} tok @returns {any} */ (tok) => nbTextWidth(c, tok),
+        textLen: /** @param {any} tok @returns {any} */ (tok) => nbTextLen(c, tok), maxFrame, lcd,
       });
     case 'MissionMenu':
       return ({ paperMot, maxFrame, lcd }) => describeRoP3MissionNative({
         st: cs.mission, inGame: false, paperMot,
-        getSwitch: (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(game, i)) ?? 0, maxFrame, lcd,
+        getSwitch: /** @param {any} i @returns {any} */ (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(game, i)) ?? 0, maxFrame, lcd,
       });
     case 'ending':
       return ({ paperMot, maxFrame, lcd }) => describeRoP3EndingNative({
-        st: cs.end, paperMot, getSwitchEnd: (i) => rop3CollEndOn(c, i), endCnt: coll.cnt.end,
-        section: (i) => c.rop3SafeSwitch(() => getEndSection(c.state.art.catalogs, i)) ?? 0,
-        textOf: c.rop3NotebookTextOf, textWidth: (tok) => nbTextWidth(c, tok), maxFrame, lcd,
+        st: cs.end, paperMot, getSwitchEnd: /** @param {any} i @returns {any} */ (i) => rop3CollEndOn(c, i), endCnt: coll.cnt.end,
+        section: /** @param {any} i @returns {any} */ (i) => c.rop3SafeSwitch(() => getEndSection(c.state.art.catalogs, i)) ?? 0,
+        textOf: c.rop3NotebookTextOf, textWidth: /** @param {any} tok @returns {any} */ (tok) => nbTextWidth(c, tok), maxFrame, lcd,
       });
     default:
       return ({ paperMot, maxFrame, lcd }) => describeRoP3EndDscNative({
-        st: cs.end, paperMot, getSwitchEnd: (i) => rop3CollEndOn(c, i), textOf: c.rop3NotebookTextOf,
-        textWidth: (tok) => nbTextWidth(c, tok), maxFrame, lcd,
+        st: cs.end, paperMot, getSwitchEnd: /** @param {any} i @returns {any} */ (i) => rop3CollEndOn(c, i), textOf: c.rop3NotebookTextOf,
+        textWidth: /** @param {any} tok @returns {any} */ (tok) => nbTextWidth(c, tok), maxFrame, lcd,
       });
   }
 }
@@ -2402,7 +2407,7 @@ function paintCollection(c, cs, plan) {
   const slot = c.state.shell;
   return (async () => {
     try {
-      const trackCollPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+      const trackCollPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : /** @param {any} p @returns {any} */ (p) => p;
       const paintPromise = c.rop3.paintCollectionFrame({
         describe: plan.describe, text: c.rop3NotebookTextOf, cat: c.state.art.catalogs, mainSel: plan.mainSel, charSprite: plan.charSprite,
         closeUp: cs.view === 'keyworddsc' && cs.imgShown ? cs.kdsc.img : null,
@@ -2419,7 +2424,7 @@ function paintCollection(c, cs, plan) {
       }
     } catch (error) {
       /* expected: a failed collection paint reports through the dataset */
-      datasetOf(c).rop3CollectionError = String(error?.message ?? error);
+      datasetOf(c).rop3CollectionError = String((/** @type {any} */ (error))?.message ?? error);
     } finally {
       slot.collPending = null;
       if (typeof c.rop3OwnerPaintDone === 'function') c.rop3OwnerPaintDone();
@@ -2429,10 +2434,10 @@ function paintCollection(c, cs, plan) {
 }
 
 /**
- * CollMain_Proc @0x8da30 (the hub's per-frame proc) — the reward /
+ * CollMain_Proc 0x8da30 (the hub's per-frame proc) — the reward /
  * save popups — then one native frame of the active element.
  * @param {any} c
- * @returns {Promise<any> | undefined}
+ * @returns {Promise<any>}
  */
 async function rop3CollectionSlice(c) {
   const cs = shellOf(c).collection;
@@ -2443,8 +2448,8 @@ async function rop3CollectionSlice(c) {
   const game = c.rop3.session.game;
   if (cs.view === 'main') {
     const effects = nbCollProc(cs.coll, {
-      haveItem: (id) => cs.bag.includes(id),
-      bagCount: cs.bag.filter((x) => x >= 0).length,
+      haveItem: /** @param {any} id @returns {any} */ (id) => cs.bag.includes(id),
+      bagCount: cs.bag.filter(/** @param {any} x @returns {any} */ (x) => x >= 0).length,
       policy: c.patchPolicy ?? null,
     });
     if (effects.length) applyCollEffects(c, cs, game, effects);

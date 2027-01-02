@@ -4,7 +4,10 @@
 //     src/render, src/ui, or the pack-local render/ and ui/ trees); and any
 //     shared src/ module (game/render/ui/minigames/resources/storage/runtime/
 //     platform) importing src/packs/rop[1-6]/ (src/entry.js stays exempt as
-//     the composition root).
+//     the composition root); plus the pack Clean Architecture DAG:
+//     domain/ must not import outer layers, application/ must not import
+//     presentation/ or outer layers, presentation/ must not import
+//     adapters/ or host/ (see PACK_LAYER_RULES).
 //  2. Reachability: every src/**.js module must have a static path from the
 //     real entry-root union (src/entry.js, the Pack 6 decode worker, server/,
 //     scripts/), walking imports, re-exports, literal dynamic import() and
@@ -32,7 +35,9 @@ export const PACK_TARGET_RE = /^src\/packs\/rop[1-6]\//;
  * @typedef {(code: string, options: { ecmaVersion: 'latest', sourceType: 'module', loc: true }) => any} EspreeParse
  * @typedef {{ parse: EspreeParse }} EspreeLike
  * @typedef {{ spec: string, line: number, kind: 'static' | 'export' | 'dynamic' | 'url' }} ModuleRef
- * @typedef {{ from: string, spec: string, line: number, target: string, kind?: 'pack-core-to-render' | 'shared-to-pack' }} ArchInversion
+ * @typedef {{ from: string, spec: string, line: number, target: string, kind?: 'pack-core-to-render' | 'shared-to-pack' | 'domain-layer-inversion' | 'application-layer-inversion' | 'presentation-layer-inversion' }} ArchInversion
+ * @typedef {'domain-layer-inversion' | 'application-layer-inversion' | 'presentation-layer-inversion'} PackLayerInversionKind
+ * @typedef {{ fromRe: RegExp, forbiddenRe: RegExp, kind: PackLayerInversionKind }} PackLayerRule
  * @typedef {{
  *   srcFiles: number,
  *   packCoreFiles: number,
@@ -48,6 +53,25 @@ export const PACK_TARGET_RE = /^src\/packs\/rop[1-6]\//;
  *   reachableSrc: string[],
  * }} ArchAnalysis
  */
+
+/** @type {PackLayerRule[]} */
+export const PACK_LAYER_RULES = [
+  {
+    fromRe: /^src\/packs\/rop[1-6]\/domain\//,
+    forbiddenRe: /(^|\/)(?:application|presentation|adapters|render|ui|host)\//,
+    kind: 'domain-layer-inversion',
+  },
+  {
+    fromRe: /^src\/packs\/rop[1-6]\/application\//,
+    forbiddenRe: /(^|\/)(?:presentation|adapters|render|ui|host)\//,
+    kind: 'application-layer-inversion',
+  },
+  {
+    fromRe: /^src\/packs\/rop[1-6]\/presentation\//,
+    forbiddenRe: /(^|\/)(?:adapters|host)\//,
+    kind: 'presentation-layer-inversion',
+  },
+];
 
 /**
  * @param {any} root
@@ -177,6 +201,18 @@ export function isPackTarget(targetRel) {
 
 /**
  * @param {string} fromRel
+ * @param {string} targetRel
+ * @returns {PackLayerInversionKind | null}
+ */
+export function classifyPackInversion(fromRel, targetRel) {
+  for (const rule of PACK_LAYER_RULES) {
+    if (rule.fromRe.test(fromRel) && rule.forbiddenRe.test(targetRel)) return rule.kind;
+  }
+  return null;
+}
+
+/**
+ * @param {string} fromRel
  * @param {ModuleRef[]} refs
  * @returns {ArchInversion[]}
  */
@@ -185,15 +221,19 @@ export function findLayerInversionsForFile(fromRel, refs) {
   const inversions = [];
   const isPackCore = PACK_CORE_RE.test(fromRel);
   const isShared = isSharedDir(fromRel);
-  if (!isPackCore && !isShared) return inversions;
+  const isPackLayer = PACK_LAYER_RULES.some((rule) => rule.fromRe.test(fromRel));
+  if (!isPackCore && !isShared && !isPackLayer) return inversions;
   for (const ref of refs) {
     if (!ref.spec.startsWith('.')) continue;
     const target = resolveSpecRel(fromRel, ref.spec);
     if (!target) continue;
+    const packLayerKind = classifyPackInversion(fromRel, target);
     if (isPackCore && isLayerTarget(target)) {
       inversions.push({ from: fromRel, spec: ref.spec, line: ref.line, target, kind: 'pack-core-to-render' });
     } else if (isShared && isPackTarget(target)) {
       inversions.push({ from: fromRel, spec: ref.spec, line: ref.line, target, kind: 'shared-to-pack' });
+    } else if (packLayerKind) {
+      inversions.push({ from: fromRel, spec: ref.spec, line: ref.line, target, kind: packLayerKind });
     }
   }
   return inversions;
@@ -304,11 +344,12 @@ export function analyzeArchitecture({ root, espree }) {
 
   const packCoreFiles = srcFiles.filter((abs) => PACK_CORE_RE.test(relOf(abs)));
   const sharedFiles = srcFiles.filter((abs) => SHARED_DIR_RE.test(relOf(abs)));
+  const packLayerFiles = srcFiles.filter((abs) => PACK_LAYER_RULES.some((rule) => rule.fromRe.test(relOf(abs))));
   /** @type {ArchInversion[]} */
   const inversions = [];
   /** @type {Set<string>} */
   const seenInversions = new Set();
-  for (const abs of [...packCoreFiles, ...sharedFiles]) {
+  for (const abs of [...packCoreFiles, ...sharedFiles, ...packLayerFiles]) {
     for (const inversion of findLayerInversionsForFile(relOf(abs), refsOf(abs))) {
       const key = `${inversion.from}\u0000${inversion.spec}\u0000${inversion.line}\u0000${inversion.target}`;
       if (seenInversions.has(key)) continue;

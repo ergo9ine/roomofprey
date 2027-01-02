@@ -1,3 +1,4 @@
+// @ts-check
 /** RoP3 HOST ADAPTER LAYER — uniform entry point (integration owner).
  *
  * Shape of src/ui/rop2/host/index.js: turns the committed RoP3 pure modules
@@ -31,7 +32,7 @@ import { createRoP3AudioAdapter } from '../core/audio-policy.js';
 import { isRoP3PatchEnabled, fireRoP3Patch, applyRoP3Patch } from '../core/patches/policy.js';
 import { createRoP3SavesAdapter } from './saves.js';
 import { DEFAULT_TICK_MS as ROP2_HOST_TICK_MS } from '../../../platform/primitives/frame-clock.js';
-import { makePublisher, callSeam, clientPointer, jsonCap, SURFACE_ADAPTER_LIFECYCLE as ROP2_ADAPTER_LIFECYCLE } from '../../../platform/shell/surface-contract.js';
+import { makePublisher, callSeam as callSeamBase, clientPointer, jsonCap, SURFACE_ADAPTER_LIFECYCLE as ROP2_ADAPTER_LIFECYCLE } from '../../../platform/shell/surface-contract.js';
 import {
   ROP3_KEYS, isOkKey, isCancelKey, cursorTapOutcome,
 } from './frames.js';
@@ -104,8 +105,23 @@ import {
   nbCmEffState, nbChangeCmEff, nbSetMenu, nbKeyUpDownRow, nbKeyLeftRight,
 } from '../render/notebook.js';
 
+/** @type {any} */
+const callSeam = callSeamBase;
+
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const s8 = (v) => (v << 24) >> 24;
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const s16 = (v) => (v << 16) >> 16;
+/**
+ * @param {any} v
+ * @returns {any}
+ */
 const u8 = (v) => v & 0xff;
 
 export { createRoP3AudioAdapter, createRoP3SavesAdapter };
@@ -116,6 +132,10 @@ export const ROP3_ADAPTER_LIFECYCLE = ROP2_ADAPTER_LIFECYCLE;
 export const ROP3_HOST_TICK_MS = ROP2_HOST_TICK_MS;
 
 /** Host key name -> RoP3 native key code (frames.js ROP3_KEYS). */
+/**
+ * @param {any} name
+ * @returns {any}
+ */
 export function roP3KeyCode(name) {
   switch (name) {
     case 'OK': return ROP3_KEYS.OK;
@@ -135,10 +155,25 @@ export function roP3KeyCode(name) {
  *  a missing REQUIRED asset throws (fail closed), never a silently blank
  *  frame. `assets` = { banks:{recordName:image|image[]}, spriteCells:{KEY:image[]},
  *  spriteImages:{KEY:image[]}, sprites:{KEY:record}, font:{font,layout,drawPage} }. */
+/**
+ * @param {any} ctx
+ * @param {any} plan
+ * @param {any} assets
+ * @returns {any}
+ */
 export function paintRoP3Plan(ctx, plan, assets = {}) {
   if (!plan || !Array.isArray(plan.draws)) throw new Error('rop3 paint: not a shell plan');
+  /** @type {any} */
   const audit = { kind: plan.kind, ops: 0 };
   const font = assets.font ?? null;
+    /**
+   * @param {any} text
+   * @param {any} x
+   * @param {any} y
+   * @param {any} color
+   * @param {any} mode
+   * @returns {any}
+   */
   const drawText = (text, x, y, color, mode) => {
     if (!font?.font || typeof font.layout !== 'function') return false;
     const laid = font.layout(String(text), { font: font.font, width: 240, maxLines: 999, defaultColor: color });
@@ -155,6 +190,15 @@ export function paintRoP3Plan(ctx, plan, assets = {}) {
   // [TS-05] MainMenu_drawSubTitle @0x6eb4c is HF_DrawTextAnchorH anchor 0 (@0x6eba0 / @0x6ebb8) ->
   // HF_DrawText3 width 0x3e8 (@0x68b54): the pen starts AT x. Both are the rop3DrawWalk +
   // rop3DrawGlyph pair, pixel-identical to the original (Unicorn; tests/rop3-parity-lifecycle).
+    /**
+   * @param {any} text
+   * @param {any} x
+   * @param {any} y
+   * @param {any} color
+   * @param {any} anchor
+   * @param {any} width
+   * @returns {any}
+   */
   const drawWalk = (text, x, y, color, anchor, width) => {
     const bitmap = font?.font;
     if (!bitmap || typeof bitmap.glyphForChar !== 'function') return 0;
@@ -164,45 +208,83 @@ export function paintRoP3Plan(ctx, plan, assets = {}) {
     return walk.lines;
   };
   const shell = { ctx, audit, font, assets, drawText, drawWalk };
+  const handlers = [
+    paintShellBgOp, paintShellRowOp, paintShellTextOutlineOp,
+    paintShellRectOp, paintShellPopupMsgOp, paintShellImageOp,
+  ];
   for (const d of plan.draws) {
-    if (paintShellBgOp(shell, d)) {
-      audit.ops += 1;
-    } else if (d.kind === 'mm-row' || d.kind === 'sm-row') {
-      ctx.globalAlpha = 1;
-      if (d.selected) { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(d.x, d.y, d.w, d.h); }
-      if (d.label) drawText(d.label, d.x + (d.w >> 1), d.y + 5, '#e8e8e8', 'center');
-      audit.ops += 1;
-    } else if (paintShellTextOutlineOp(shell, d)) {
-      audit.ops += 1;
-    } else if (d.kind === 'rect') {
-      // DM_DrawRectRGB outline (start-menu read-data frame).
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = d.color ?? '#fff';
-      ctx.strokeRect(d.x + 0.5, d.y + 0.5, d.w - 1, d.h - 1);
-      audit.ops += 1;
-    } else if (d.kind === 'marker') {
+    let handled = false;
+    for (const handler of handlers) {
+      if (handler(shell, d)) { audit.ops += 1; handled = true; break; }
+    }
+    if (!handled && d.kind === 'marker') {
       // Native art this replay cannot prove from the bundle (MenuFrame_drawCMEff
       // cursor, _cMMImage title): recorded in the audit, never invented.
       audit.markers = (audit.markers ?? 0) + 1;
-    } else if (d.kind === 'popup-msg') {
-      // The t/T_SYS notice word (MenuFrame_setPopupMsg bank lookup).
-      drawText(d.text, d.x, d.y, d.color ?? '#ffffff', d.mode === 'center' ? 'center' : 'left');
-      audit.ops += 1;
-    } else if (paintShellImageOp(shell, d)) {
-      audit.ops += 1;
-    } else {
+    } else if (!handled) {
       throw new Error(`rop3 paint: unknown shell op "${d.kind}" (fail closed)`);
     }
   }
   return audit;
 }
 
+/** mm-row / sm-row shell ops (selected-row wash + centred label). */
+/**
+ * @param {any} shell
+ * @param {any} d
+ * @returns {any}
+ */
+function paintShellRowOp(shell, d) {
+  if (d.kind !== 'mm-row' && d.kind !== 'sm-row') return false;
+  const { ctx, drawText } = shell;
+  ctx.globalAlpha = 1;
+  if (d.selected) { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(d.x, d.y, d.w, d.h); }
+  if (d.label) drawText(d.label, d.x + (d.w >> 1), d.y + 5, '#e8e8e8', 'center');
+  return true;
+}
+
+/** rect shell op: DM_DrawRectRGB outline (start-menu read-data frame). */
+/**
+ * @param {any} shell
+ * @param {any} d
+ * @returns {any}
+ */
+function paintShellRectOp(shell, d) {
+  if (d.kind !== 'rect') return false;
+  const { ctx } = shell;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = d.color ?? '#fff';
+  ctx.strokeRect(d.x + 0.5, d.y + 0.5, d.w - 1, d.h - 1);
+  return true;
+}
+
+/** popup-msg shell op: the t/T_SYS notice word (MenuFrame_setPopupMsg bank lookup). */
+/**
+ * @param {any} shell
+ * @param {any} d
+ * @returns {any}
+ */
+function paintShellPopupMsgOp(shell, d) {
+  if (d.kind !== 'popup-msg') return false;
+  shell.drawText(d.text, d.x, d.y, d.color ?? '#ffffff', d.mode === 'center' ? 'center' : 'left');
+  return true;
+}
+
+/**
+ * @param {any} value
+ * @returns {any}
+ */
 function firstImage(value) {
   if (!value) return null;
   return Array.isArray(value) ? value.find(Boolean) ?? null : value;
 }
 
 /** Background-fill shell ops (clear/fill/menu-bg, overlay, popup-frame). */
+/**
+ * @param {any} shell
+ * @param {any} d
+ * @returns {any}
+ */
 function paintShellBgOp(shell, d) {
   const { ctx } = shell;
   if (d.kind === 'clear' || d.kind === 'fill' || d.kind === 'menu-bg') {
@@ -234,6 +316,11 @@ function paintShellBgOp(shell, d) {
 }
 
 /** text-outline shell op: HF_DrawTextOutline / anchored walk / centered text. */
+/**
+ * @param {any} shell
+ * @param {any} d
+ * @returns {any}
+ */
 function paintShellTextOutlineOp(shell, d) {
   if (d.kind !== 'text-outline') return false;
   const { ctx, font, drawText, drawWalk } = shell;
@@ -256,6 +343,11 @@ function paintShellTextOutlineOp(shell, d) {
 }
 
 /** gm-image / sprite shell ops, blitted through the fb-aware helper. */
+/**
+ * @param {any} shell
+ * @param {any} d
+ * @returns {any}
+ */
 function paintShellImageOp(shell, d) {
   if (d.kind === 'gm-image') {
     const name = d.bank === 'EA' ? 'i/IMG_EA' : d.bank === 'GRADE' ? 'i/IMG_GRADE_12' : 'i/IMG_TITLE_GRA';
@@ -275,6 +367,12 @@ function paintShellImageOp(shell, d) {
 }
 
 /** Compose a text-bank lookup for shell labels (t/ banks, no placeholder). */
+/**
+ * @param {any} content
+ * @param {any} bankName
+ * @param {any} id
+ * @returns {any}
+ */
 function bankText(content, bankName, id) {
   const bank = content?.textBanks?.[bankName] ?? content?.t?.[bankName];
   const entries = bank?.entries ?? bank;
@@ -283,7 +381,7 @@ function bankText(content, bankName, id) {
 }
 
 /* ------------------------- front of house: title ------------------------ */
-/** Native title + main menu + start menu + Yes/No confirm (Title_goNextState
+/* Native title + main menu + start menu + Yes/No confirm (Title_goNextState
  *  @0x3fedc ALWAYS hands off to LoadFrame_setLoadWhat(5) = MAIN MENU).
  *
  * ctx.session SEAM (all guarded via callSeam):
@@ -297,802 +395,977 @@ function bankText(content, bankName, id) {
  * Dataset keys: rop3TitlePhase, rop3TitleSel, rop3TitleTarget,
  * rop3TitleEvent, rop3TitlePaint, rop3TitleError, rop3TitleRefusal.
  */
-export function createRoP3TitleAdapter(ctx = {}) {
-  const publish = makePublisher(ctx);
-  const state = {
-    mounted: false,
-    phase: 'title',
-    motion: ROP3_TITLE_MOT.IDLE,
-    cell: 0,
-    menu: createMainMenu(),
-    startMenu: createStartMenu(),
-    confirmKind: null,
-    yesno: null,
-    quit: null, // MainMenu QuitMenu (@0x6f764): _isYesNoLSel, 0 = 아니오
-    popup: null, // excluded-row refusal (message popup, bank 0)
-    seamBlocked: false,
-    inFlightPaint: null,
-    touch: null, // MainFrame_setTouchPoint @0x6e0f4: ONE pending point, consumed by the Render tail
-    actCode: -1, // stuOnEvent @0x8fc5c / stuInitActCode @0x8fe18
-  };
-  let titlePoint = null;
-  let titlePointEpoch = 0;
-  function clearTitlePoint() {
-    titlePoint = null;
-    titlePointEpoch += 1;
-    state.touch = null; // MainFrame_initTouchPoint @0x6e1d8
-    state.actCode = -1; // stuInitActCode @0x8fe18
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
+/** @param {any} t @returns {any} */
+function rop3Title_clearTitlePoint(t) {
+    t.titlePoint = null;
+    t.titlePointEpoch += 1;
+    t.state.touch = null; // MainFrame_initTouchPoint @0x6e1d8
+    t.state.actCode = -1; // stuInitActCode @0x8fe18
   }
-  // Native title owner (boot.paintTitle / boot.titleKey): Title_Render
-  // @0x3ff88 paints AND steps one frame per game tick; Title_KeyPressed
-  // @0x3ff44 switches on the motion byte, never the key. When supplied, the
-  // 'title' phase is driven ONLY through it (the legacy one-tap shortcut and
-  // container blit below are the seam-less fallback for unit doubles).
-  const titleNative = ctx.titleNative && typeof ctx.titleNative.paint === 'function'
-    && typeof ctx.titleNative.key === 'function' ? ctx.titleNative : null;
-  // MainMenu_Render @0x70c4c owner (boot.paintMainMenu), one frame per tick.
-  const nativeMenu = () => !!titleNative && typeof titleNative.paintMenu === 'function';
-  // StartMenu_Render @0x8ebb8 owner (boot.paintStartMenu); input only on the
-  // settled paper (StartMenu_KeyPressed @0x8ee40 / Render gate @0x8ebd8).
-  const nativeStart = () => !!titleNative && typeof titleNative.paintStart === 'function';
-  // StartMenu_RenderCommon @0x8e9e0 / RestartQ_Render @0x8e590 /
-  // RestartSaved_Render @0x8e42c / InitComp_Render @0x8e384 owner
-  // (boot.paintStartConfirm): a native confirmation frame per tick.
-  const nativeConfirm = () => !!titleNative && typeof titleNative.paintConfirm === 'function';
-  // QuitMenu_Render @0x6f8fc owner (boot.paintQuitMenu).
-  const nativeQuit = () => !!titleNative && typeof titleNative.paintQuit === 'function';
-  const startLabels = () => ROP3_STARTMENU_ROWS.map((r) => bankText(ctx.content?.() ?? null, 't/T_MAINM', r.textId) ?? '');
-  const startBlocked = () => nativeStart() && typeof titleNative.startReady === 'function' && !titleNative.startReady();
-  function nativeTitleKey(code) {
+
+/** @param {any} t @returns {any} */
+function rop3Title_nativeMenu(t) { return !!t.titleNative && typeof t.titleNative.paintMenu === 'function'; }
+
+/** @param {any} t @returns {any} */
+function rop3Title_nativeStart(t) { return !!t.titleNative && typeof t.titleNative.paintStart === 'function'; }
+
+/** @param {any} t @returns {any} */
+function rop3Title_nativeConfirm(t) { return !!t.titleNative && typeof t.titleNative.paintConfirm === 'function'; }
+
+/** @param {any} t @returns {any} */
+function rop3Title_nativeQuit(t) { return !!t.titleNative && typeof t.titleNative.paintQuit === 'function'; }
+
+/** @param {any} t @returns {any} */
+function rop3Title_startLabels(t) { return ROP3_STARTMENU_ROWS.map((/** @type {any} */ r) => bankText(t.ctx.content?.() ?? null, 't/T_MAINM', r.textId) ?? ''); }
+
+/** @param {any} t @returns {any} */
+function rop3Title_startBlocked(t) { return t.nativeStart() && typeof t.titleNative.startReady === 'function' && !t.titleNative.startReady(); }
+
+/** @param {any} t @param {any} code @returns {any} */
+function rop3Title_nativeTitleKey(t, code) {
     let r = 'title';
-    try { r = titleNative.key(code); } catch (error) { publish('rop3TitleError', String(error?.message ?? error)); }
-    if (r === 'menu') { toMenu({ deferAudio: true }); return 'title-to-menu'; }
-    raise('title-key');
+    try { r = t.titleNative.key(code); } catch (error) { t.publish('rop3TitleError', String(/** @type {any} */ (error)?.message ?? error)); }
+    if (r === 'menu') { t.toMenu({ deferAudio: true }); return 'title-to-menu'; }
+    t.raise('title-key');
     return r === 'loader' ? 'loader' : 'title-key';
   }
 
-  function raise(event) { publish('rop3TitleEvent', event ?? ''); }
+/** @param {any} t @param {any} event @returns {any} */
+function rop3Title_raise(t, event) { t.publish('rop3TitleEvent', event ?? ''); }
 
-  function toMenu(opts = false) {
+/** @param {any} t @param {any} opts @returns {any} */
+function rop3Title_toMenu(t, opts = false) {
     const full = typeof opts === 'boolean' ? opts : opts?.full === true;
     const deferAudio = typeof opts === 'object' && opts?.deferAudio === true;
     // MainMenu_OnMsgOpen(0) from the start menu (@0x8eebc) skips initVal: the
     // main-menu cursor survives; only the title entry (OnMsgOpen(1)) resets.
     // MainMenu_OnMsgOpen @0x71368 -> stuSetPage(3) @0x90154 -> ElementPointXY @0x6e298.
-    clearTitlePoint();
-    const fromStart = state.phase === 'start';
-    state.phase = 'menu';
-    if (!fromStart || full) state.menu = createMainMenu();
-    if (titleNative && typeof titleNative.resetMenu === 'function') titleNative.resetMenu(full || !fromStart);
-    publish('rop3TitlePhase', 'menu');
-    raise('to-menu');
-    callSeam(ctx.session, 'titleOnPhase', 'menu', { deferAudio });
+    t.clearTitlePoint();
+    const fromStart = t.state.phase === 'start';
+    t.state.phase = 'menu';
+    if (!fromStart || full) t.state.menu = createMainMenu();
+    if (t.titleNative && typeof t.titleNative.resetMenu === 'function') t.titleNative.resetMenu(full || !fromStart);
+    t.publish('rop3TitlePhase', 'menu');
+    t.raise('to-menu');
+    callSeam(t.ctx.session, 'titleOnPhase', 'menu', { deferAudio });
   }
-  /** [P3-C49] StartMenu_KeyPressed -16 @0x8ee64-@0x8eebc: restore the LOADED BGM latch from the top
-   *  (@0x8ee9c-@0x8eeb0), then MainMenu_OnMsgOpen(0) (no audio of its own). */
-  function cancelStartToMenu() {
-    callSeam(ctx.session, 'titleOnPhase', 'start-cancel');
-    toMenu();
+
+/** @param {any} t @returns {any} */
+function rop3Title_cancelStartToMenu(t) {
+    callSeam(t.ctx.session, 'titleOnPhase', 'start-cancel');
+    t.toMenu();
   }
-  function toStart() {
+
+/** @param {any} t @returns {any} */
+function rop3Title_toStart(t) {
     // StartMenu_OnMsgOpen @0x8f04c -> stuSetPage(4) @0x90154 -> ElementPointXY @0x6e298.
-    clearTitlePoint();
-    state.phase = 'start';
-    state.startMenu = createStartMenu();
-    state.startMenu.menu.curSel = callSeam(ctx.session, 'titleHasSave') ? 1 : 0;
-    if (nativeStart()) { titleNative.openStart(); publish('rop3StartReady', '0'); }
+    t.clearTitlePoint();
+    t.state.phase = 'start';
+    t.state.startMenu = createStartMenu();
+    t.state.startMenu.menu.curSel = callSeam(t.ctx.session, 'titleHasSave') ? 1 : 0;
+    if (t.nativeStart()) { t.titleNative.openStart(); t.publish('rop3StartReady', '0'); }
     // [rop3-parity-lifecycle] StartMenu_initVal @0x8ef54-@0x8efb0: with a run
     // saved, loadDGameData(0) + loadKGameData land in RAM (the collection and
     // the read-data panel read them) and _iMnMapFloor/_chTime are computed.
-    callSeam(ctx.session, 'titleStartMenuInit');
-    publish('rop3TitlePhase', 'start');
-    callSeam(ctx.session, 'titleOnPhase', 'start');
+    callSeam(t.ctx.session, 'titleStartMenuInit');
+    t.publish('rop3TitlePhase', 'start');
+    callSeam(t.ctx.session, 'titleOnPhase', 'start');
   }
-  /** MainMenu_KeyPressed -16 @0x71128 -> QuitMenu_OnMsgOpen @0x6f764: paper
-   *  0x11 (@0x6f768), CMEff(0,1) (@0x6f77c), _isYesNoLSel := 0 (@0x6f7c0,
-   *  아니오), the QuitMenu element handlers (@0x6f7d0) and stuSetPage(0x1b)
-   *  (@0x6f7d4) = td/T_D_MM page 27. */
-  function openQuitMenu() {
-    clearTitlePoint();
-    state.phase = 'quitmenu';
-    state.quit = createYesNo({ isYesNoLSel: 0 });
-    if (nativeQuit() && typeof titleNative.openQuit === 'function') titleNative.openQuit();
-    publish('rop3TitlePhase', 'quitmenu');
-    raise('quit-menu');
-    callSeam(ctx.session, 'titleOnPhase', 'quitmenu');
+
+/** @param {any} t @returns {any} */
+function rop3Title_openQuitMenu(t) {
+    t.clearTitlePoint();
+    t.state.phase = 'quitmenu';
+    t.state.quit = createYesNo({ isYesNoLSel: 0 });
+    if (t.nativeQuit() && typeof t.titleNative.openQuit === 'function') t.titleNative.openQuit();
+    t.publish('rop3TitlePhase', 'quitmenu');
+    t.raise('quit-menu');
+    callSeam(t.ctx.session, 'titleOnPhase', 'quitmenu');
   }
-  /** QuitMenu_KeyPressed 0x71448 / checkTouchPoint 0x6f640 cancel arms and
-   *  아니오: MainMenu_OnMsgOpen(0) @0x712e0 — no initVal, cursor survives;
-   *  the menu BGM was never stopped by QuitMenu_OnMsgOpen. */
-  function quitMenuToMenu() {
-    clearTitlePoint();
-    state.quit = null;
-    state.phase = 'menu';
-    if (titleNative && typeof titleNative.resetMenu === 'function') titleNative.resetMenu();
-    publish('rop3TitlePhase', 'menu');
-    raise('quit-to-menu');
-    callSeam(ctx.session, 'titleOnPhase', 'menu', { silent: true });
+
+/** @param {any} t @returns {any} */
+function rop3Title_quitMenuToMenu(t) {
+    t.clearTitlePoint();
+    t.state.quit = null;
+    t.state.phase = 'menu';
+    if (t.titleNative && typeof t.titleNative.resetMenu === 'function') t.titleNative.resetMenu();
+    t.publish('rop3TitlePhase', 'menu');
+    t.raise('quit-to-menu');
+    callSeam(t.ctx.session, 'titleOnPhase', 'menu', { silent: true });
   }
-  function quitMenuAnswer(choice) {
+
+/** @param {any} t @param {any} choice @returns {any} */
+function rop3Title_quitMenuAnswer(t, choice) {
     if (choice === 0) { // QuitMenu_KeyPressed @0x71488: MC_knlExit(0x1b)
-      seamActivate('exit');
-      quitMenuToMenu();
+      t.seamActivate('exit');
+      t.quitMenuToMenu();
       return 'quit-yes';
     }
-    quitMenuToMenu(); // @0x714a0 -> MainMenu_OnMsgOpen(0)
+    t.quitMenuToMenu(); // @0x714a0 -> MainMenu_OnMsgOpen(0)
     return 'quit-no';
   }
-  function quitMenuKey(key) {
-    if (key === 'CLR') { quitMenuToMenu(); return 'quit-no'; } // @0x71494..@0x714a0
-    const r = keyYesNo(state.quit, roP3KeyCode(key));
+
+/** @param {any} t @param {any} key @returns {any} */
+function rop3Title_quitMenuKey(t, key) {
+    if (key === 'CLR') { t.quitMenuToMenu(); return 'quit-no'; } // @0x71494..@0x714a0
+    const r = keyYesNo(t.state.quit, roP3KeyCode(key));
     if (!r.consumed) return 'none';
-    state.quit = r.state;
+    t.state.quit = r.state;
     if (!r.answered) {
-      if (nativeQuit() && typeof titleNative.quitMoved === 'function') titleNative.quitMoved();
-      raise('quit-move');
+      if (t.nativeQuit() && typeof t.titleNative.quitMoved === 'function') t.titleNative.quitMoved();
+      t.raise('quit-move');
       return 'quit-move';
     }
-    return quitMenuAnswer(r.choice === 'cancel' ? 1 : r.choice);
+    return t.quitMenuAnswer(r.choice === 'cancel' ? 1 : r.choice);
   }
-  function quitMenuTap(lx, ly, presetAct = undefined) {
-    const page = touchPage('td/T_D_MM')?.pages?.[27] ?? null;
-    if (!page) { publish('rop3TitleError', 'rop3 title: td/T_D_MM page 27 missing (QuitMenu hit test unavailable)'); return 'none'; }
-    const act = presetAct !== undefined ? presetAct : zoneAct(page, lx, ly);
-    if (act === 15000) { quitMenuToMenu(); raise('quit-cancel'); return 'cancel'; } // @0x6f6e8 (-16)
+
+/** @param {any} t @param {any} lx @param {any} ly @param {any} presetAct @returns {any} */
+function rop3Title_quitMenuTap(t, lx, ly, presetAct = undefined) {
+    const page = t.touchPage('td/T_D_MM')?.pages?.[27] ?? null;
+    if (!page) { t.publish('rop3TitleError', 'rop3 title: td/T_D_MM page 27 missing (QuitMenu hit test unavailable)'); return 'none'; }
+    const act = presetAct !== undefined ? presetAct : t.zoneAct(page, lx, ly);
+    if (act === 15000) { t.quitMenuToMenu(); t.raise('quit-cancel'); return 'cancel'; } // @0x6f6e8 (-16)
     const side = act === 15001 ? 0 : act === 15002 ? 1 : -1; // 예 / 아니오 zones
     if (side < 0) return 'none';
-    const r = tapYesNo(state.quit, side); // @0x6f6d0 / @0x6f698: move first
-    state.quit = r.answered ? state.quit : r;
+    const r = tapYesNo(t.state.quit, side); // @0x6f6d0 / @0x6f698: move first
+    t.state.quit = r.answered ? t.state.quit : r;
     if (r.outcome === 'move') {
-      if (nativeQuit() && typeof titleNative.quitMoved === 'function') titleNative.quitMoved();
-      raise(`quit-move:${side}`);
+      if (t.nativeQuit() && typeof t.titleNative.quitMoved === 'function') t.titleNative.quitMoved();
+      t.raise(`quit-move:${side}`);
       return 'move';
     }
-    if (r.answered) return quitMenuAnswer(r.choice);
+    if (r.answered) return t.quitMenuAnswer(r.choice);
     return 'none';
   }
-  function toConfirm(kind) {
+
+/** @param {any} t @param {any} kind @returns {any} */
+function rop3Title_toConfirm(t, kind) {
     // RestartMenu 0x8c5f0, RestartQ 0x8c558, ContinueMenu 0x8c4c0, GameInit 0x8c428
     // all tail to stuSetPage 0x90154 -> MainFrame_ElementPointXY 0x6e298 ->
     // MainFrame_initTouchPoint 0x6e1d8 + stuClear 0x8fe3c.
-    clearTitlePoint();
-    state.phase = 'confirm';
-    state.confirmKind = kind;
+    t.clearTitlePoint();
+    t.state.phase = 'confirm';
+    t.state.confirmKind = kind;
     // [rop3-parity-lifecycle] ContinueMenu_OnMsgOpen @0x8c458 stores
     // _isYesNoLSel = 1; RestartMenu (@0x8c588), RestartQ (@0x8c4f0) and
     // GameInit (@0x8c3c0) store 0 — the cursor opens on 아니오.
-    state.yesno = createYesNo({ isYesNoLSel: kind === 'continue' ? 1 : 0 });
+    t.state.yesno = createYesNo({ isYesNoLSel: kind === 'continue' ? 1 : 0 });
     // Every confirm OnMsgOpen: MenuFrame_changeCMCursorEff(0, 1) @0x77258.
-    if (nativeConfirm() && typeof titleNative.openConfirm === 'function') titleNative.openConfirm(kind);
-    publish('rop3TitlePhase', 'confirm');
-    callSeam(ctx.session, 'titleOnPhase', 'confirm');
+    if (t.nativeConfirm() && typeof t.titleNative.openConfirm === 'function') t.titleNative.openConfirm(kind);
+    t.publish('rop3TitlePhase', 'confirm');
+    callSeam(t.ctx.session, 'titleOnPhase', 'confirm');
   }
-  function backToStart() {
+
+/** @param {any} t @returns {any} */
+function rop3Title_backToStart(t) {
     // StartMenu_OnMsgOpen(0) @0x8efe8..0x8f04c -> stuSetPage(4) @0x90154: no initVal, paper straight to 0x11.
-    clearTitlePoint();
-    if (nativeStart()) { titleNative.openStart(false); publish('rop3StartReady', '0'); }
-    state.phase = 'start';
-    state.confirmKind = null;
-    state.yesno = null;
-    publish('rop3TitlePhase', 'start');
-    callSeam(ctx.session, 'titleOnPhase', 'start');
+    t.clearTitlePoint();
+    if (t.nativeStart()) { t.titleNative.openStart(false); t.publish('rop3StartReady', '0'); }
+    t.state.phase = 'start';
+    t.state.confirmKind = null;
+    t.state.yesno = null;
+    t.publish('rop3TitlePhase', 'start');
+    callSeam(t.ctx.session, 'titleOnPhase', 'start');
   }
 
-  function showRefusal(text) {
-    state.popup = createMessagePopup({ bank: 0, msgId: ROP3_POPUP_MSG.NO_SAVE_SPECIAL, width: 0x50, text });
-    publish('rop3TitleRefusal', text);
+/** @param {any} t @param {any} text @returns {any} */
+function rop3Title_showRefusal(t, text) {
+    t.state.popup = createMessagePopup({ bank: 0, msgId: ROP3_POPUP_MSG.NO_SAVE_SPECIAL, width: 0x50, text });
+    t.publish('rop3TitleRefusal', text);
   }
 
-  /** The ONLY way a title action reaches the host; an absent seam is
-   *  published as a greppable refusal, never swallowed. */
-  function seamActivate(target) {
-    const session = ctx.session;
+/** @param {any} t @param {any} target @returns {any} */
+function rop3Title_seamActivate(t, target) {
+    const session = t.ctx.session;
     if (typeof session?.titleActivate !== 'function') {
-      state.seamBlocked = true;
-      publish('rop3TitleError', `rop3 host title: seam REFUSED "${target}" — session.titleActivate is missing`);
+      t.state.seamBlocked = true;
+      t.publish('rop3TitleError', `rop3 host title: seam REFUSED "${target}" — session.titleActivate is missing`);
       return false;
     }
     try {
       session.titleActivate(target);
     } catch (error) {
-      state.seamBlocked = true;
-      publish('rop3TitleError', `rop3 host title: seam REFUSED "${target}" — ${String(error?.message ?? error)}`);
+      t.state.seamBlocked = true;
+      t.publish('rop3TitleError', `rop3 host title: seam REFUSED "${target}" — ${String(/** @type {any} */ (error)?.message ?? error)}`);
       return false;
     }
-    clearTitlePoint();
-    state.seamBlocked = false;
-    publish('rop3TitleError', '');
+    t.clearTitlePoint();
+    t.state.seamBlocked = false;
+    t.publish('rop3TitleError', '');
     return true;
   }
 
-  function activateStart() {
-    const hasSave = callSeam(ctx.session, 'titleHasSave') === true;
-    const act = startMenuActivate(state.startMenu, { hasSave });
-    publish('rop3TitleTarget', act.op === 'refuse' ? act.target : (act.confirm ?? act.target ?? act.op));
-    if (act.op === 'new-game-direct') return seamActivate('new-game') ? 'activate:new-game' : 'activate:new-game:seam-refused';
-    if (act.op === 'confirm') { toConfirm(act.confirm); return `confirm:${act.confirm}`; }
-    if (act.op === 'open') { seamActivate(act.target); return `activate:${act.target}`; }
-    if (act.op === 'refuse') { showRefusal(act.notice?.text ?? ''); return `refuse:${act.target}`; }
+/** @param {any} t @returns {any} */
+function rop3Title_activateStart(t) {
+    const hasSave = callSeam(t.ctx.session, 'titleHasSave') === true;
+    const act = startMenuActivate(t.state.startMenu, { hasSave });
+    t.publish('rop3TitleTarget', act.op === 'refuse' ? act.target : (act.confirm ?? act.target ?? act.op));
+    if (act.op === 'new-game-direct') return t.seamActivate('new-game') ? 'activate:new-game' : 'activate:new-game:seam-refused';
+    if (act.op === 'confirm') { t.toConfirm(act.confirm); return `confirm:${act.confirm}`; }
+    if (act.op === 'open') { t.seamActivate(act.target); return `activate:${act.target}`; }
+    if (act.op === 'refuse') { t.showRefusal(/** @type {any} */ (act).notice?.text ?? ''); return `refuse:${act.target}`; }
     return 'none';
   }
 
-  function activateMain() {
-    const act = mainMenuActivate(state.menu);
-    publish('rop3TitleTarget', act.target ?? '');
-    if (act.op === 'open' && act.target === 'start') { toStart(); return 'activate-start-menu'; }
-    if (act.op === 'open') { seamActivate(act.target); return `activate:${act.target}`; }
-    if (act.op === 'refuse') { showRefusal(act.notice?.text ?? ''); return `refuse:${act.target}`; }
+/** @param {any} t @returns {any} */
+function rop3Title_activateMain(t) {
+    const act = mainMenuActivate(t.state.menu);
+    t.publish('rop3TitleTarget', act.target ?? '');
+    if (act.op === 'open' && act.target === 'start') { t.toStart(); return 'activate-start-menu'; }
+    if (act.op === 'open') { t.seamActivate(act.target); return `activate:${act.target}`; }
+    if (act.op === 'refuse') { t.showRefusal(/** @type {any} */ (act).notice?.text ?? ''); return `refuse:${act.target}`; }
     return 'none';
   }
 
-  function resolveConfirm(choice) {
-    const kind = state.confirmKind;
+/** @param {any} t @param {any} choice @returns {any} */
+function rop3Title_resolveConfirm(t, choice) {
+    const kind = t.state.confirmKind;
     const out = resolveStartConfirm(kind, choice);
-    state.confirmKind = null;
-    state.yesno = null;
-    raise(`confirm-${kind}-${choice === 0 ? 'yes' : 'no'}`);
-    if (out.verdict === 'back') { backToStart(); return 'confirm-back'; }
+    t.state.confirmKind = null;
+    t.state.yesno = null;
+    t.raise(`confirm-${kind}-${choice === 0 ? 'yes' : 'no'}`);
+    if (out.verdict === 'back') { t.backToStart(); return 'confirm-back'; }
     // [rop3-parity-lifecycle] RestartMenu_KeyPressed @0x8f35c: 예 opens
     // RestartQ_OnMsgOpen(1) @0x8f364 (the 'first map is auto-saved' body
     // 0xb); only RestartQ's 예 runs GameData_loadDataType(2) @0x8f2e0.
-    if (kind === 'restart') { toConfirm('restartQ'); return 'confirm:restartQ'; }
+    if (kind === 'restart') { t.toConfirm('restartQ'); return 'confirm:restartQ'; }
     // [P3-C26] RestartQ 예 @0x8f2dc/@0x8f2e0 runs GameData_loadDataType(2) and only then opens
     // RestartSaved (@0x8f2e8); GameInit 예 @0x8f1d8/@0x8f1dc runs loadDataType(3) before InitComp
     // (@0x8f1e4). The reset and every write land NOW; the card's key / any-tap (@0x8e380/@0x8e348,
     // ElementAnyPointOK) is LoadFrame lw3 only.
     if (kind === 'restartQ' || kind === 'gameinit') {
-      if (!seamActivate(kind === 'restartQ' ? 'confirm:restart:save' : 'confirm:gameinit:save')) {
-        backToStart();
+      if (!t.seamActivate(kind === 'restartQ' ? 'confirm:restart:save' : 'confirm:gameinit:save')) {
+        t.backToStart();
         return 'confirm-seam-refused';
       }
-      clearTitlePoint();
-      state.phase = 'message';
-      state.messageKind = kind === 'restartQ' ? 'restartSaved' : 'initComp';
+      t.clearTitlePoint();
+      t.state.phase = 'message';
+      t.state.messageKind = kind === 'restartQ' ? 'restartSaved' : 'initComp';
       // RestartSaved_OnMsgOpen @0x8e2a8 / InitComp_OnMsgOpen @0x8e21c both call
       // MenuFrame_changeCMCursorEff(0, 1) @0x77258.
-      if (nativeConfirm() && typeof titleNative.openConfirm === 'function') titleNative.openConfirm(state.messageKind);
-      publish('rop3TitlePhase', 'message');
-      callSeam(ctx.session, 'titleOnPhase', 'message');
-      return `message:${state.messageKind}`;
+      if (t.nativeConfirm() && typeof t.titleNative.openConfirm === 'function') t.titleNative.openConfirm(t.state.messageKind);
+      t.publish('rop3TitlePhase', 'message');
+      callSeam(t.ctx.session, 'titleOnPhase', 'message');
+      return `message:${t.state.messageKind}`;
     }
     const target = kind === 'restartQ'
       ? `confirm:restart:${choice === 0 ? 'yes' : 'no'}`
       : `confirm:${kind}:${choice === 0 ? 'yes' : 'no'}`;
     // Continue/restart answers are the run-start triggers; the host owns the
     // saves.loadRun order (createRoP3RunDriver).
-    const ok = seamActivate(target);
+    const ok = t.seamActivate(target);
     if (kind === 'continue' || kind === 'restartQ') {
       const label = kind === 'restartQ' ? 'restart' : kind;
-      backToStart();
+      t.backToStart();
       return ok ? `confirm-${label}-yes` : 'confirm-seam-refused';
     }
-    backToStart();
+    t.backToStart();
     return ok ? `confirm-${kind}` : 'confirm-seam-refused';
   }
 
-  function resolveMessage() {
-    const kind = state.messageKind;
-    state.messageKind = null;
+/** @param {any} t @returns {any} */
+function rop3Title_resolveMessage(t) {
+    const kind = t.state.messageKind;
+    t.state.messageKind = null;
     const target = kind === 'restartSaved' ? 'confirm:restart:yes' : 'confirm:gameinit:yes';
-    const ok = seamActivate(target);
-    backToStart();
+    const ok = t.seamActivate(target);
+    t.backToStart();
     return ok ? (kind === 'restartSaved' ? 'confirm-restart-yes' : 'confirm-gameinit') : 'confirm-seam-refused';
   }
 
-  function touchPage(pageName) {
-    const layouts = typeof ctx.touch === 'function' ? ctx.touch() : ctx.touchLayouts;
+/** @param {any} t @param {any} pageName @returns {any} */
+function rop3Title_touchPage(t, pageName) {
+    const layouts = typeof t.ctx.touch === 'function' ? t.ctx.touch() : t.ctx.touchLayouts;
     return layouts?.[pageName] ?? null;
   }
 
-  // Half-open zone lookup (the start-menu path's rule).
-  const zoneAct = (page, lx, ly) => {
-    const z = page.zones.find((zn) => lx - (page.originX ?? 0) >= zn.x1 && lx - (page.originX ?? 0) < zn.x2
+/** @param {any} t @param {any} page @param {any} lx @param {any} ly @returns {any} */
+function rop3Title_zoneAct(t, page, lx, ly) { 
+    const z = page.zones.find((/** @type {any} */ zn) => lx - (page.originX ?? 0) >= zn.x1 && lx - (page.originX ?? 0) < zn.x2
       && ly - (page.originY ?? 0) >= zn.y1 && ly - (page.originY ?? 0) < zn.y2);
     return z ? z.act : -1;
-  };
+   }
 
-  /** A raw native key on the main menu (the page-3 softkey's 0x23 and the
-   *  keyboard '#'): only the survey open is new here; everything else is
-   *  the handleKey path's business. */
-  function nativeMenuKey(code) {
-    if (state.phase === 'title' && !state.popup) {
-      if (titleNative) return nativeTitleKey(code);
-      toMenu({ deferAudio: true }); return 'title-to-menu';
+/** @param {any} t @param {any} code @returns {any} */
+function rop3Title_nativeMenuKey(t, code) {
+    if (t.state.phase === 'title' && !t.state.popup) {
+      if (t.titleNative) return t.nativeTitleKey(code);
+      t.toMenu({ deferAudio: true }); return 'title-to-menu';
     }
-    if (state.phase !== 'menu' || state.popup) return 'none';
-    const r = mainMenuKeyPressed(state.menu, code);
-    publish('rop3TitleSel', String(state.menu.menu.curSel));
-    if (r.verdict === 'open' && r.target === 'surveymain') { seamActivate('surveymain'); return 'activate:surveymain'; }
+    if (t.state.phase !== 'menu' || t.state.popup) return 'none';
+    const r = mainMenuKeyPressed(t.state.menu, code);
+    t.publish('rop3TitleSel', String(t.state.menu.menu.curSel));
+    if (r.verdict === 'open' && r.target === 'surveymain') { t.seamActivate('surveymain'); return 'activate:surveymain'; }
     return 'none';
   }
 
-  // MainFrame_setTouchPoint 0x6e0f4 keeps the first positive X (0x6e11c).
-  // stuOnEvent overwrites the act on every DOWN. stuSetPage 0x90154 ->
-  // MainFrame_ElementPointXY 0x6e298 -> MainFrame_initTouchPoint 0x6e1d8
-  // clears XY and act on each page/element installation. MainMenu_Render
-  // 0x70c4c, StartMenu_Render 0x8ebb8, StartMenu_RenderCommon 0x8e9e0 and
-  // QuitMenu_Render 0x6f8fc consume that point at the render tail.
-  function retainTitlePoint(lx, ly, act) {
+/** @param {any} t @param {any} lx @param {any} ly @param {any} act @returns {any} */
+function rop3Title_retainTitlePoint(t, lx, ly, act) {
     if (
-      titlePoint
-      && titlePoint.epoch === titlePointEpoch
-      && titlePoint.phase === state.phase
-      && titlePoint.confirmKind === state.confirmKind
-      && titlePoint.x > 0
+      t.titlePoint
+      && t.titlePoint.epoch === t.titlePointEpoch
+      && t.titlePoint.phase === t.state.phase
+      && t.titlePoint.confirmKind === t.state.confirmKind
+      && t.titlePoint.x > 0
     ) {
-      titlePoint.act = act;
+      t.titlePoint.act = act;
       return 'touch-dropped';
     }
-    titlePoint = {
+    t.titlePoint = {
       x: lx,
       y: ly,
       act,
-      phase: state.phase,
-      confirmKind: state.confirmKind,
-      epoch: titlePointEpoch,
+      phase: t.state.phase,
+      confirmKind: t.state.confirmKind,
+      epoch: t.titlePointEpoch,
     };
     return 'touch-pending';
   }
-  function claimTitlePoint(expectedEpoch = titlePointEpoch) {
-    if (!state.mounted || expectedEpoch !== titlePointEpoch) return null;
-    const point = titlePoint;
+
+/** @param {any} t @param {any} expectedEpoch @returns {any} */
+function rop3Title_claimTitlePoint(t, expectedEpoch = t.titlePointEpoch) {
+    if (!t.state.mounted || expectedEpoch !== t.titlePointEpoch) return null;
+    const point = t.titlePoint;
     if (
       !point
-      || point.epoch !== titlePointEpoch
-      || point.phase !== state.phase
-      || point.confirmKind !== state.confirmKind
+      || point.epoch !== t.titlePointEpoch
+      || point.phase !== t.state.phase
+      || point.confirmKind !== t.state.confirmKind
     ) {
-      titlePoint = null;
+      t.titlePoint = null;
       return null;
     }
     // StartMenu_Render 0x8ebd8 / RenderCommon 0x8ea00 return while paperMot != 0x11
     // and do not clear the point. QuitMenu_Render 0x6f944 does the same.
-    if ((state.phase === 'start' || state.phase === 'confirm') && startBlocked()) return null;
-    if (state.phase === 'quitmenu' && typeof titleNative?.quitReady === 'function' && !titleNative.quitReady()) return null;
-    titlePoint = null;
+    if ((t.state.phase === 'start' || t.state.phase === 'confirm') && t.startBlocked()) return null;
+    if (t.state.phase === 'quitmenu' && typeof t.titleNative?.quitReady === 'function' && !t.titleNative.quitReady()) return null;
+    t.titlePoint = null;
     return point;
   }
-  function finishMenuPointer(lx, ly, act) {
-    const r = mainMenuCheckTouch(state.menu, lx, ly, act);
-    publish('rop3TitleSel', String(state.menu.menu.curSel));
-    if (r.outcome === 'survey') return nativeMenuKey(r.key); // MainMenu_checkTouchPoint @0x70b18 -> MainFrame_KeyPressed(0x23) @0x70c28
+
+/** @param {any} t @param {any} lx @param {any} ly @param {any} act @returns {any} */
+function rop3Title_finishMenuPointer(t, lx, ly, act) {
+    const r = mainMenuCheckTouch(t.state.menu, lx, ly, act);
+    t.publish('rop3TitleSel', String(t.state.menu.menu.curSel));
+    if (r.outcome === 'survey') return t.nativeMenuKey(r.key); // MainMenu_checkTouchPoint @0x70b18 -> MainFrame_KeyPressed(0x23) @0x70c28
     if (r.outcome === 'move') {
-      const eff = state.menu.playEff; state.menu.playEff = null; // MainMenu_checkTouchPoint @0x70b70-@0x70b78
-      if (eff) callSeam(ctx.session, 'titleTouchSfx', eff.id);
-      if (nativeMenu() && typeof titleNative.menuMoved === 'function') titleNative.menuMoved(r.row);
-      raise(`move:${r.row}`); return 'move';
+      const eff = t.state.menu.playEff; t.state.menu.playEff = null; // MainMenu_checkTouchPoint @0x70b70-@0x70b78
+      if (eff) callSeam(t.ctx.session, 'titleTouchSfx', eff.id);
+      if (t.nativeMenu() && typeof t.titleNative.menuMoved === 'function') t.titleNative.menuMoved(r.row);
+      t.raise(`move:${r.row}`); return 'move';
     }
-    if (r.outcome === 'activate') return activateMain();
+    if (r.outcome === 'activate') return t.activateMain();
     return 'none';
   }
-  function finishStartPointer(act) {
-    const r = startMenuCheckTouch(state.startMenu, act);
-    publish('rop3TitleSel', String(state.startMenu.menu.curSel));
-    if (r.outcome === 'cancel') { cancelStartToMenu(); raise('start-back'); return 'cancel-to-menu'; }
+
+/** @param {any} t @param {any} act @returns {any} */
+function rop3Title_finishStartPointer(t, act) {
+    const r = startMenuCheckTouch(t.state.startMenu, act);
+    t.publish('rop3TitleSel', String(t.state.startMenu.menu.curSel));
+    if (r.outcome === 'cancel') { t.cancelStartToMenu(); t.raise('start-back'); return 'cancel-to-menu'; }
     if (r.outcome === 'move') {
-      const eff = state.startMenu.playEff; state.startMenu.playEff = null;
-      if (eff) callSeam(ctx.session, 'titleTouchSfx', eff.id);
-      if (nativeStart()) titleNative.startMoved();
-      raise(`start-move:${r.row}`); return 'move';
+      const eff = t.state.startMenu.playEff; t.state.startMenu.playEff = null;
+      if (eff) callSeam(t.ctx.session, 'titleTouchSfx', eff.id);
+      if (t.nativeStart()) t.titleNative.startMoved();
+      t.raise(`start-move:${r.row}`); return 'move';
     }
-    if (r.outcome === 'activate') return activateStart();
+    if (r.outcome === 'activate') return t.activateStart();
     return 'none';
   }
-  function finishConfirmPointer(act) {
+
+/** @param {any} t @param {any} act @returns {any} */
+function rop3Title_finishConfirmPointer(t, act) {
     const hit = confirmActFromPage(act);
     if (!hit) return 'none';
-    if (hit.cancel) { backToStart(); raise('confirm-cancel'); return 'cancel-to-start'; }
-    const r = tapYesNo(state.yesno, hit.side);
-    state.yesno = r.answered ? state.yesno : r;
+    if (hit.cancel) { t.backToStart(); t.raise('confirm-cancel'); return 'cancel-to-start'; }
+    const r = tapYesNo(t.state.yesno, hit.side);
+    t.state.yesno = r.answered ? t.state.yesno : r;
     if (r.outcome === 'move') {
-      if (titleNative && typeof titleNative.startMoved === 'function') titleNative.startMoved();
-      raise(`confirm-move:${hit.side}`); return 'move';
+      if (t.titleNative && typeof t.titleNative.startMoved === 'function') t.titleNative.startMoved();
+      t.raise(`confirm-move:${hit.side}`); return 'move';
     }
-    if (r.answered) return resolveConfirm(r.choice);
+    if (r.answered) return t.resolveConfirm(r.choice);
     return 'none';
   }
-  function consumeTitlePoint(expectedEpoch = titlePointEpoch) {
-    const point = claimTitlePoint(expectedEpoch);
+
+/** @param {any} t @param {any} expectedEpoch @returns {any} */
+function rop3Title_consumeTitlePoint(t, expectedEpoch = t.titlePointEpoch) {
+    const point = t.claimTitlePoint(expectedEpoch);
     if (!point) return null;
-    if (state.phase === 'menu') return finishMenuPointer(point.x, point.y, point.act);
-    if (state.phase === 'start') return finishStartPointer(point.act);
-    if (state.phase === 'confirm') return finishConfirmPointer(point.act);
-    if (state.phase === 'quitmenu') return quitMenuTap(point.x, point.y, point.act);
+    if (t.state.phase === 'menu') return t.finishMenuPointer(point.x, point.y, point.act);
+    if (t.state.phase === 'start') return t.finishStartPointer(point.act);
+    if (t.state.phase === 'confirm') return t.finishConfirmPointer(point.act);
+    if (t.state.phase === 'quitmenu') return t.quitMenuTap(point.x, point.y, point.act);
     return null;
   }
-  function startActAt(lx, ly) {
-    const page4 = touchPage('td/T_D_MM')?.pages?.[4] ?? touchPage('td/T_D_MM')?.page4 ?? null;
+
+/** @param {any} t @param {any} lx @param {any} ly @returns {any} */
+function rop3Title_startActAt(t, lx, ly) {
+    const page4 = t.touchPage('td/T_D_MM')?.pages?.[4] ?? t.touchPage('td/T_D_MM')?.page4 ?? null;
     if (!page4) return { missing: true, act: -1 };
-    const z = page4.zones.find((zn) => lx - page4.originX >= zn.x1 && lx - page4.originX < zn.x2
+    const z = page4.zones.find((/** @type {any} */ zn) => lx - page4.originX >= zn.x1 && lx - page4.originX < zn.x2
       && ly - page4.originY >= zn.y1 && ly - page4.originY < zn.y2);
     return { missing: false, act: z ? z.act : -1 };
   }
 
-  function handlePointer(lx, ly) {
-    if (!state.mounted || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
-    if (state.popup) { return 'refusal-popup'; } // message popup swallows taps
-    if (state.phase === 'title') {
-      if (titleNative) return nativeTitleKey(ROP3_KEYS.OK); // MainFrame_PressAnyPointOK @0x6dc64: key -5
-      toMenu({ deferAudio: true }); return 'title-to-menu';
+/** @param {any} t @param {any} lx @param {any} ly @returns {any} */
+function rop3Title_pointerStartPhase(t, lx, ly) {
+    const hit = t.startActAt(lx, ly);
+    if (hit.missing) {
+      if (t.startBlocked()) return 'paper-moving';
+      t.publish('rop3TitleError', 'rop3 title: td/T_D_MM page 4 missing (start-menu hit test unavailable)');
+      return 'none';
     }
-    if (state.phase === 'quitmenu') {
-      const page = touchPage('td/T_D_MM')?.pages?.[27] ?? null;
-      if (!page) return quitMenuTap(lx, ly);
-      return retainTitlePoint(lx, ly, zoneAct(page, lx, ly));
+    return t.retainTitlePoint(lx, ly, hit.act);
+  }
+
+/** @param {any} t @param {any} lx @param {any} ly @returns {any} */
+function rop3Title_pointerConfirmPhase(t, lx, ly) {
+    // [S15-02] StartMenu_RenderCommon calls StartMenuCommon_checkTouchPoint
+    // @0x8c268 on the page the confirm's OnMsgOpen attached (CONFIRM_PAGE:
+    // restart 5 @0x8c5f0, restartQ 6 @0x8c558, continue/gameinit 8
+    // @0x8c4c0/@0x8c428). act 15000 -> -16 (back to StartMenu), 15001/15002
+    // -> the 예/아니오 cursor rule. Page 0 is the survey prompt's page.
+    const pageIdx = /** @type {any} */ (CONFIRM_PAGE)[t.state.confirmKind] ?? null;
+    if (pageIdx === null) { t.publish('rop3TitleError', `rop3 title: no confirm page for "${String(t.state.confirmKind)}"`); return 'none'; }
+    const td = t.touchPage('td/T_D_MM');
+    const page = td?.pages?.[pageIdx] ?? td?.[`page${pageIdx}`] ?? null;
+    if (!page) { t.publish('rop3TitleError', `rop3 title: td/T_D_MM page ${pageIdx} missing (confirm hit test unavailable)`); return 'none'; }
+    const act = t.zoneAct(page, lx, ly);
+    return t.retainTitlePoint(lx, ly, act);
+  }
+
+/** @param {any} t @param {any} lx @param {any} ly @returns {any} */
+function rop3Title_handlePointer(t, lx, ly) {
+    if (!t.state.mounted || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
+    if (t.state.popup) { return 'refusal-popup'; } // message popup swallows taps
+    if (t.state.phase === 'title') {
+      if (t.titleNative) return t.nativeTitleKey(ROP3_KEYS.OK); // MainFrame_PressAnyPointOK @0x6dc64: key -5
+      t.toMenu({ deferAudio: true }); return 'title-to-menu';
     }
-    if (state.phase === 'menu') {
-      const page3 = touchPage('td/T_D_MM')?.pages?.[3] ?? null;
-      const act = page3 ? zoneAct(page3, lx, ly) : -1;
-      return retainTitlePoint(lx, ly, act);
+    if (t.state.phase === 'quitmenu') {
+      const page = t.touchPage('td/T_D_MM')?.pages?.[27] ?? null;
+      if (!page) return t.quitMenuTap(lx, ly);
+      return t.retainTitlePoint(lx, ly, t.zoneAct(page, lx, ly));
     }
-    if (state.phase === 'start') {
-      const hit = startActAt(lx, ly);
-      if (hit.missing) {
-        if (startBlocked()) return 'paper-moving';
-        publish('rop3TitleError', 'rop3 title: td/T_D_MM page 4 missing (start-menu hit test unavailable)');
-        return 'none';
-      }
-      return retainTitlePoint(lx, ly, hit.act);
+    if (t.state.phase === 'menu') {
+      const page3 = t.touchPage('td/T_D_MM')?.pages?.[3] ?? null;
+      const act = page3 ? t.zoneAct(page3, lx, ly) : -1;
+      return t.retainTitlePoint(lx, ly, act);
     }
-    if (state.phase === 'message') return resolveMessage(); // MainFrame_ElementAnyPointOK
-    if (state.phase === 'confirm') {
-      // [S15-02] StartMenu_RenderCommon calls StartMenuCommon_checkTouchPoint
-      // @0x8c268 on the page the confirm's OnMsgOpen attached (CONFIRM_PAGE:
-      // restart 5 @0x8c5f0, restartQ 6 @0x8c558, continue/gameinit 8
-      // @0x8c4c0/@0x8c428). act 15000 -> -16 (back to StartMenu), 15001/15002
-      // -> the 예/아니오 cursor rule. Page 0 is the survey prompt's page.
-      const pageIdx = CONFIRM_PAGE[state.confirmKind] ?? null;
-      if (pageIdx === null) { publish('rop3TitleError', `rop3 title: no confirm page for "${String(state.confirmKind)}"`); return 'none'; }
-      const td = touchPage('td/T_D_MM');
-      const page = td?.pages?.[pageIdx] ?? td?.[`page${pageIdx}`] ?? null;
-      if (!page) { publish('rop3TitleError', `rop3 title: td/T_D_MM page ${pageIdx} missing (confirm hit test unavailable)`); return 'none'; }
-      const act = zoneAct(page, lx, ly);
-      return retainTitlePoint(lx, ly, act);
-    }
+    if (t.state.phase === 'start') return t.pointerStartPhase(lx, ly);
+    if (t.state.phase === 'message') return t.resolveMessage(); // MainFrame_ElementAnyPointOK
+    if (t.state.phase === 'confirm') return t.pointerConfirmPhase(lx, ly);
     return null;
   }
 
-  function handleKey(key) {
-    if (!state.mounted) return null;
-    if (state.phase === 'title' && titleNative && !state.popup) return nativeTitleKey(roP3KeyCode(key) ?? 0);
-    if (state.phase === 'quitmenu' && !state.popup) return quitMenuKey(key);
-    // [TS-21] StartMenu_KeyPressed @0x8ee40-@0x8ee50: GameMenu_isMovingPaperMot returns BEFORE the -16 test
-    // (@0x8ee64) — CLR is dropped while the start paper moves, like every other key.
-    if (key === 'CLR' && state.phase === 'start' && !state.popup && startBlocked()) return 'paper-moving';
-    // MainMenu_KeyPressed -16 @0x71128 -> QuitMenu_OnMsgOpen @0x6f764.
-    if (key === 'CLR' && state.phase === 'menu' && !state.popup) { openQuitMenu(); return 'quit-menu'; }
-    if (key === 'CLR') return dismiss() ? 'dismiss' : 'none';
-    if (state.popup) {
-      const r = keyPressPopupMsg(state.popup, roP3KeyCode(key) ?? (key === 'OK' ? ROP3_KEYS.OK : 0));
-      if (r.closed) { state.popup = null; publish('rop3TitleRefusal', ''); return 'refusal-close'; }
-      return 'refusal-swallow';
-    }
-    const code = roP3KeyCode(key);
-    if (state.phase === 'title') { if (key === 'OK') { toMenu({ deferAudio: true }); return 'title-to-menu'; } return 'none'; }
-    if (state.phase === 'menu') {
-      if (key === 'OK' || key === 'up' || key === 'down') {
-        const r = mainMenuKeyPressed(state.menu, code);
-        publish('rop3TitleSel', String(state.menu.menu.curSel));
-        if (r.verdict === 'move') {
-          if (nativeMenu() && typeof titleNative.menuMoved === 'function') titleNative.menuMoved(state.menu.menu.curSel);
-          return 'move';
-        }
-        if (r.verdict === 'open' && r.target === 'start') { toStart(); return 'activate-start-menu'; }
-        if (r.verdict === 'open') { seamActivate(r.target); return `activate:${r.target}`; }
-        if (r.verdict === 'refuse') { showRefusal(r.notice?.text ?? ''); return `refuse:${r.target ?? 'survey'}`; }
-      }
-      return 'none';
-    }
-    if (state.phase === 'start') {
-      if (startBlocked()) return 'paper-moving';
-      if (key === 'OK' || key === 'up' || key === 'down') {
-        const before = state.startMenu.menu.curSel;
-        const r = startMenuKeyPressed(state.startMenu, code, { hasSave: callSeam(ctx.session, 'titleHasSave') === true });
-        publish('rop3TitleSel', String(state.startMenu.menu.curSel));
-        if (r.verdict === 'move') { if (nativeStart() && state.startMenu.menu.curSel !== before) titleNative.startMoved(); return 'move'; }
-        if (r.verdict === 'activate') return activateStart();
-        if (r.verdict === 'refuse') { showRefusal(r.notice?.text ?? ''); return `refuse:${r.target}`; }
-        if (r.verdict === 'cancel') { cancelStartToMenu(); return 'cancel-to-menu'; }
-      }
-      return 'none';
-    }
-    if (state.phase === 'message') {
-      // InitComp/RestartSaved_KeyPressed: -16, 0x35 or -5 -> lw3; others inert.
-      if (code === ROP3_KEYS.OK || code === ROP3_KEYS.CANCEL || code === 0x35) return resolveMessage();
-      return 'none';
-    }
-    if (state.phase === 'confirm') {
-      const r = keyYesNo(state.yesno, code);
-      state.yesno = r.state;
-      if (!r.consumed) return 'none';
-      if (r.answered) return resolveConfirm(r.choice === 'cancel' ? 1 : r.choice);
-      // MainMenu_KeyYesNoLR @0x6f4ec: MenuFrame_changeCMCursorEff(0, 0).
-      if (titleNative && typeof titleNative.startMoved === 'function') titleNative.startMoved();
+/** @param {any} t @param {any} key @returns {any} */
+function rop3Title_popupTitleKey(t, key) {
+    const r = keyPressPopupMsg(t.state.popup, roP3KeyCode(key) ?? (key === 'OK' ? ROP3_KEYS.OK : 0));
+    if (r.closed) { t.state.popup = null; t.publish('rop3TitleRefusal', ''); return 'refusal-close'; }
+    return 'refusal-swallow';
+  }
+
+/** @param {any} t @param {any} key @param {any} code @returns {any} */
+function rop3Title_menuTitleKey(t, key, code) {
+    if (key !== 'OK' && key !== 'up' && key !== 'down') return 'none';
+    const r = mainMenuKeyPressed(t.state.menu, code);
+    t.publish('rop3TitleSel', String(t.state.menu.menu.curSel));
+    if (r.verdict === 'move') {
+      if (t.nativeMenu() && typeof t.titleNative.menuMoved === 'function') t.titleNative.menuMoved(t.state.menu.menu.curSel);
       return 'move';
     }
+    if (r.verdict === 'open' && r.target === 'start') { t.toStart(); return 'activate-start-menu'; }
+    if (r.verdict === 'open') { t.seamActivate(r.target); return `activate:${r.target}`; }
+    if (r.verdict === 'refuse') { t.showRefusal(/** @type {any} */ (r).notice?.text ?? ''); return `refuse:${r.target ?? 'survey'}`; }
+    return 'none';
+  }
+
+/** @param {any} t @param {any} key @param {any} code @returns {any} */
+function rop3Title_startTitleKey(t, key, code) {
+    if (t.startBlocked()) return 'paper-moving';
+    if (key !== 'OK' && key !== 'up' && key !== 'down') return 'none';
+    const before = t.state.startMenu.menu.curSel;
+    const r = startMenuKeyPressed(t.state.startMenu, code, { hasSave: callSeam(t.ctx.session, 'titleHasSave') === true });
+    t.publish('rop3TitleSel', String(t.state.startMenu.menu.curSel));
+    if (r.verdict === 'move') { if (t.nativeStart() && t.state.startMenu.menu.curSel !== before) t.titleNative.startMoved(); return 'move'; }
+    if (r.verdict === 'activate') return t.activateStart();
+    if (r.verdict === 'refuse') { t.showRefusal(/** @type {any} */ (r).notice?.text ?? ''); return `refuse:${r.target}`; }
+    if (r.verdict === 'cancel') { t.cancelStartToMenu(); return 'cancel-to-menu'; }
+    return 'none';
+  }
+
+/** @param {any} t @param {any} code @returns {any} */
+function rop3Title_messageTitleKey(t, code) {
+    // InitComp/RestartSaved_KeyPressed: -16, 0x35 or -5 -> lw3; others inert.
+    if (code === ROP3_KEYS.OK || code === ROP3_KEYS.CANCEL || code === 0x35) return t.resolveMessage();
+    return 'none';
+  }
+
+/** @param {any} t @param {any} code @returns {any} */
+function rop3Title_confirmTitleKey(t, code) {
+    const r = keyYesNo(t.state.yesno, code);
+    t.state.yesno = r.state;
+    if (!r.consumed) return 'none';
+    if (r.answered) return t.resolveConfirm(r.choice === 'cancel' ? 1 : r.choice);
+    // MainMenu_KeyYesNoLR @0x6f4ec: MenuFrame_changeCMCursorEff(0, 0).
+    if (t.titleNative && typeof t.titleNative.startMoved === 'function') t.titleNative.startMoved();
+    return 'move';
+  }
+
+/** @param {any} t @param {any} key @returns {any} */
+function rop3Title_handleKey(t, key) {
+    if (!t.state.mounted) return null;
+    if (t.state.phase === 'title' && t.titleNative && !t.state.popup) return t.nativeTitleKey(roP3KeyCode(key) ?? 0);
+    if (t.state.phase === 'quitmenu' && !t.state.popup) return t.quitMenuKey(key);
+    // [TS-21] StartMenu_KeyPressed @0x8ee40-@0x8ee50: GameMenu_isMovingPaperMot returns BEFORE the -16 test
+    // (@0x8ee64) — CLR is dropped while the start paper moves, like every other key.
+    if (key === 'CLR' && t.state.phase === 'start' && !t.state.popup && t.startBlocked()) return 'paper-moving';
+    // MainMenu_KeyPressed -16 @0x71128 -> QuitMenu_OnMsgOpen @0x6f764.
+    if (key === 'CLR' && t.state.phase === 'menu' && !t.state.popup) { t.openQuitMenu(); return 'quit-menu'; }
+    if (key === 'CLR') return t.dismiss() ? 'dismiss' : 'none';
+    if (t.state.popup) return t.popupTitleKey(key);
+    const code = roP3KeyCode(key);
+    if (t.state.phase === 'title') { if (key === 'OK') { t.toMenu({ deferAudio: true }); return 'title-to-menu'; } return 'none'; }
+    if (t.state.phase === 'menu') return t.menuTitleKey(key, code);
+    if (t.state.phase === 'start') return t.startTitleKey(key, code);
+    if (t.state.phase === 'message') return t.messageTitleKey(code);
+    if (t.state.phase === 'confirm') return t.confirmTitleKey(code);
     return null;
   }
 
-  function dismiss() {
-    if (!state.mounted) return false;
-    if (state.popup) { state.popup = null; publish('rop3TitleRefusal', ''); return true; }
-    if (state.phase === 'message') { resolveMessage(); return true; } // -16 is a lw3 key here too
-    if (state.phase === 'confirm') { backToStart(); raise('dismiss-confirm'); return true; }
-    if (state.phase === 'start') { cancelStartToMenu(); raise('dismiss-start'); return true; }
-    if (state.phase === 'quitmenu') { quitMenuToMenu(); raise('dismiss-quit'); return true; }
-    if (state.phase === 'menu') { clearTitlePoint(); state.phase = 'title'; publish('rop3TitlePhase', 'title'); raise('dismiss-menu'); return true; }
+/** @param {any} t @returns {any} */
+function rop3Title_dismiss(t) {
+    if (!t.state.mounted) return false;
+    if (t.state.popup) { t.state.popup = null; t.publish('rop3TitleRefusal', ''); return true; }
+    if (t.state.phase === 'message') { t.resolveMessage(); return true; } // -16 is a lw3 key here too
+    if (t.state.phase === 'confirm') { t.backToStart(); t.raise('dismiss-confirm'); return true; }
+    if (t.state.phase === 'start') { t.cancelStartToMenu(); t.raise('dismiss-start'); return true; }
+    if (t.state.phase === 'quitmenu') { t.quitMenuToMenu(); t.raise('dismiss-quit'); return true; }
+    if (t.state.phase === 'menu') { t.clearTitlePoint(); t.state.phase = 'title'; t.publish('rop3TitlePhase', 'title'); t.raise('dismiss-menu'); return true; }
     return false;
   }
 
-  function currentPlan() {
-    const content = ctx.content?.() ?? null;
-    if (state.phase === 'title') return describeRoP3TitleDraw({ titleCell: state.cell, pressCell: state.cell, titleMotion: state.motion, pressMotion: state.motion });
-    if (state.phase === 'quitmenu') {
+/** @param {any} t @returns {any} */
+function rop3Title_currentPlan(t) {
+    const content = t.ctx.content?.() ?? null;
+    if (t.state.phase === 'title') return describeRoP3TitleDraw({ titleCell: t.state.cell, pressCell: t.state.cell, titleMotion: t.state.motion, pressMotion: t.state.motion });
+    if (t.state.phase === 'quitmenu') {
       return describeRoP3QuitMenuDraw({
-        yesNoSel: state.quit?.isYesNoLSel ?? 0,
+        yesNoSel: t.state.quit?.isYesNoLSel ?? 0,
         yesText: bankText(content, 't/T_SYS', 0) ?? '예',
         noText: bankText(content, 't/T_SYS', 1) ?? '아니오',
       });
     }
-    if (state.phase === 'menu') {
+    if (t.state.phase === 'menu') {
       const labels = ROP3_MAINMENU_ROWS.map((r, i) => bankText(content, 't/T_MAINM', 0x1d + i) ?? r.target);
-      return describeRoP3MainMenuDraw(state.menu, { labels });
+      return describeRoP3MainMenuDraw(t.state.menu, { labels });
     }
-    if (state.phase === 'start') {
-      const page4 = touchPage('td/T_D_MM')?.pages?.[4] ?? touchPage('td/T_D_MM')?.page4 ?? null;
+    if (t.state.phase === 'start') {
+      const page4 = t.touchPage('td/T_D_MM')?.pages?.[4] ?? t.touchPage('td/T_D_MM')?.page4 ?? null;
       if (!page4) return null;
-      const labels = ROP3_STARTMENU_ROWS.map((r) => bankText(content, 't/T_MAINM', r.textId) ?? r.target);
-      return describeRoP3StartMenuDraw(page4, { labels, sel: state.startMenu.menu.curSel });
+      const labels = ROP3_STARTMENU_ROWS.map((/** @type {any} */ r) => bankText(content, 't/T_MAINM', r.textId) ?? r.target);
+      return describeRoP3StartMenuDraw(page4, { labels, sel: t.state.startMenu.menu.curSel });
     }
-    if (state.phase === 'confirm' || state.phase === 'message') {
+    if (t.state.phase === 'confirm' || t.state.phase === 'message') {
+            /**
+       * @param {any} bank
+       * @param {any} id
+       * @returns {any}
+       */
       const texts = (bank, id) => bankText(content, bank === 5 ? 't/T_MAINM' : 't/T_SYS', id);
-      const kind = state.phase === 'message' ? state.messageKind : state.confirmKind;
+      const kind = t.state.phase === 'message' ? t.state.messageKind : t.state.confirmKind;
       return describeRoP3StartConfirmDraw({
         kind,
-        yesNoSel: state.yesno?.isYesNoLSel ?? 0,
+        yesNoSel: t.state.yesno?.isYesNoLSel ?? 0,
         texts,
-        readData: callSeam(ctx.session, 'titleReadData'),
-        policy: ctx.policy ?? null,
+        readData: callSeam(t.ctx.session, 'titleReadData'),
+        policy: t.ctx.policy ?? null,
       });
     }
     return null;
   }
 
-  function paint() {
-    if (!state.mounted) return null;
-    if (!ctx.ctx) {
-      consumeTitlePoint();
-      return null;
-    }
+/** @param {any} t @returns {any} */
+function rop3Title_nativePaintKind(t) {
     // The native title paints inside its own frame step (tick); the canvas
     // keeps that frame between ticks.
-    if (state.phase === 'title' && titleNative && !state.popup) return { kind: 'rop3-title-native' };
-    if (state.phase === 'menu' && nativeMenu() && !state.popup) return { kind: 'rop3-main-menu-native' };
-    if (state.phase === 'start' && nativeStart() && !state.popup) return { kind: 'rop3-start-menu-native' };
-    if ((state.phase === 'confirm' || state.phase === 'message') && nativeConfirm() && !state.popup) {
+    if (t.state.phase === 'title' && t.titleNative && !t.state.popup) return 'rop3-title-native';
+    if (t.state.phase === 'menu' && t.nativeMenu() && !t.state.popup) return 'rop3-main-menu-native';
+    if (t.state.phase === 'start' && t.nativeStart() && !t.state.popup) return 'rop3-start-menu-native';
+    if ((t.state.phase === 'confirm' || t.state.phase === 'message') && t.nativeConfirm() && !t.state.popup) {
       // The native confirmation paints inside its own frame step (tick).
-      return { kind: 'rop3-start-confirm-native' };
+      return 'rop3-start-confirm-native';
     }
-    if (state.phase === 'quitmenu' && nativeQuit() && !state.popup) return { kind: 'rop3-quit-menu-native' };
-    if (state.popup) {
-      // MenuFrame_drawPopupMsg @0x7883c: the native i/MGR_GUI child-0x16 frame.
-      const art = ctx.assets?.() ?? null;
-      const gui = art?.banks?.['i/MGR_GUI'] ?? null;
-      const img = Array.isArray(gui) ? gui[0x16] : null;
-      if (!img) { publish('rop3TitleError', 'rop3 popup: i/MGR_GUI child 0x16 missing (fail closed)'); return null; }
-      const W = ctx.ctx.canvas?.width ?? 240; const H = ctx.ctx.canvas?.height ?? 400;
-      const plan = describeRoP3PopupMsgDraw({ CX: W >> 1, lcdH: H, gbmW: img.width, gbmH: img.height, text: state.popup.text });
-      try { paintRoP3PopupMsg(ctx.ctx, plan, { gui, font: art?.font ?? null }); } catch (error) { publish('rop3TitleError', String(error?.message ?? error)); }
-      publish('rop3TitlePaint', jsonCap({ kind: 'rop3-title-popup', msg: state.popup.text, y: plan.y }, 400));
-      return { kind: 'rop3-title-popup' };
-    }
-    const plan = currentPlan();
-    if (!plan) { consumeTitlePoint(); return null; }
-    const assets = ctx.assets?.() ?? null;
-    if (!assets) { publish('rop3TitleArt', 'pending'); consumeTitlePoint(); return null; }
+    if (t.state.phase === 'quitmenu' && t.nativeQuit() && !t.state.popup) return 'rop3-quit-menu-native';
+    return null;
+  }
+
+/** @param {any} t @returns {any} */
+function rop3Title_paintPopupNotice(t) {
+    // MenuFrame_drawPopupMsg @0x7883c: the native i/MGR_GUI child-0x16 frame.
+    const art = t.ctx.assets?.() ?? null;
+    const gui = art?.banks?.['i/MGR_GUI'] ?? null;
+    const img = Array.isArray(gui) ? gui[0x16] : null;
+    if (!img) { t.publish('rop3TitleError', 'rop3 popup: i/MGR_GUI child 0x16 missing (fail closed)'); return null; }
+    const W = t.ctx.ctx.canvas?.width ?? 240; const H = t.ctx.ctx.canvas?.height ?? 400;
+    const plan = describeRoP3PopupMsgDraw({ CX: W >> 1, lcdH: H, gbmW: img.width, gbmH: img.height, text: t.state.popup.text });
+    try { paintRoP3PopupMsg(t.ctx.ctx, plan, { gui, font: art?.font ?? null }); } catch (error) { t.publish('rop3TitleError', String(/** @type {any} */ (error)?.message ?? error)); }
+    t.publish('rop3TitlePaint', jsonCap({ kind: 'rop3-title-popup', msg: t.state.popup.text, y: plan.y }, 400));
+    return { kind: 'rop3-title-popup' };
+  }
+
+/** @param {any} t @returns {any} */
+function rop3Title_paintCurrentPlan(t) {
+    const plan = t.currentPlan();
+    if (!plan) { t.consumeTitlePoint(); return null; }
+    const assets = t.ctx.assets?.() ?? null;
+    if (!assets) { t.publish('rop3TitleArt', 'pending'); t.consumeTitlePoint(); return null; }
     try {
-      const audit = paintRoP3Plan(ctx.ctx, plan, assets);
-      publish('rop3TitlePaint', jsonCap(audit, 900));
-      if (!state.seamBlocked) publish('rop3TitleError', '');
-      consumeTitlePoint();
+      const audit = paintRoP3Plan(t.ctx.ctx, plan, assets);
+      t.publish('rop3TitlePaint', jsonCap(audit, 900));
+      if (!t.state.seamBlocked) t.publish('rop3TitleError', '');
+      t.consumeTitlePoint();
       return audit;
     } catch (error) {
-      publish('rop3TitleError', String(error?.message ?? error));
-      consumeTitlePoint();
+      t.publish('rop3TitleError', String(/** @type {any} */ (error)?.message ?? error));
+      t.consumeTitlePoint();
       return null;
     }
   }
 
+/** @param {any} t @returns {any} */
+function rop3Title_paint(t) {
+    if (!t.state.mounted) return null;
+    if (!t.ctx.ctx) {
+      t.consumeTitlePoint();
+      return null;
+    }
+    const nativeKind = t.nativePaintKind();
+    if (nativeKind) return { kind: nativeKind };
+    if (t.state.popup) return t.paintPopupNotice();
+    return t.paintCurrentPlan();
+  }
+
+/** @param {any} t @param {any} start @param {any} onAudit @returns {any} */
+function rop3Title_runNativePaint(t, start, onAudit) {
+    if (t.state.inFlightPaint) return t.state.inFlightPaint;
+    const p = Promise.resolve()
+      .then(start)
+      .then(onAudit)
+      .catch((error) => { t.publish('rop3TitleError', String(/** @type {any} */ (error)?.message ?? error)); return 1; })
+      .finally(() => { t.state.inFlightPaint = null; });
+    t.state.inFlightPaint = p;
+    return p;
+  }
+
+/** @param {any} t @returns {any} */
+function rop3Title_tickTitleNative(t) {
+    if (t.state.inFlightPaint) return t.state.inFlightPaint;
+    const p = Promise.resolve()
+      .then(() => t.titleNative.paint())
+      .then((r) => {
+        t.publish('rop3TitlePaint', 'native');
+        if (r === 'menu' && t.state.phase === 'title') {
+          const canPaintMenu = t.nativeMenu() && !t.state.popup;
+          t.toMenu({ deferAudio: canPaintMenu });
+          if (canPaintMenu) {
+            const menuEpoch = t.titlePointEpoch;
+            return t.titleNative.paintMenu(t.state.menu.menu.curSel).then((/** @type {any} */ audit) => {
+              t.publish('rop3TitlePaint', jsonCap(audit, 900));
+              t.consumeTitlePoint(menuEpoch);
+              return 1;
+            });
+          }
+        }
+        return 1;
+      })
+      .catch((error) => { t.publish('rop3TitleError', String(/** @type {any} */ (error)?.message ?? error)); return 1; })
+      .finally(() => { t.state.inFlightPaint = null; });
+    t.state.inFlightPaint = p;
+    return p;
+  }
+
+/** @param {any} t @param {any} epoch @returns {any} */
+function rop3Title_tickStartNative(t, epoch) {
+    return t.runNativePaint(
+      () => t.titleNative.paintStart(t.state.startMenu.menu.curSel, t.state.menu.menu.curSel, t.startLabels()),
+      (/** @type {any} */ audit) => {
+        t.publish('rop3TitlePaint', jsonCap(audit, 900));
+        t.publish('rop3StartReady', t.startBlocked() ? '0' : '1'); // paper settled at 0x11
+        t.consumeTitlePoint(epoch); // StartMenu_Render tail 0x8ed54
+        return 1;
+      },
+    );
+  }
+
+/** @param {any} t @param {any} epoch @returns {any} */
+function rop3Title_tickMenuNative(t, epoch) {
+    return t.runNativePaint(
+      () => t.titleNative.paintMenu(t.state.menu.menu.curSel),
+      (/** @type {any} */ audit) => {
+        t.publish('rop3TitlePaint', jsonCap(audit, 900));
+        t.consumeTitlePoint(epoch); // MainMenu_Render tail 0x70edc
+        return 1;
+      },
+    );
+  }
+
+/** @param {any} t @param {any} epoch @returns {any} */
+function rop3Title_tickConfirmNative(t, epoch) {
+    // MainFrame_Render @0x6e654: the owner Render (@0x6e66c) completes
+    // before the MissionData_drawPop tail (@0x6e674). The host awaits
+    // this tick before compositing the notice, so the in-flight owner
+    // paint is returned, like the title/start/menu arms above.
+    if (t.state.inFlightPaint) return t.state.inFlightPaint;
+    const content = t.ctx.content?.() ?? null;
+        /**
+     * @param {any} bank
+     * @param {any} id
+     * @returns {any}
+     */
+    const texts = (bank, id) => bankText(content, bank === 5 ? 't/T_MAINM' : 't/T_SYS', id);
+    const kind = t.state.phase === 'message' ? t.state.messageKind : t.state.confirmKind;
+    return t.runNativePaint(
+      () => t.titleNative.paintConfirm({
+        kind,
+        yesNoSel: t.state.yesno?.isYesNoLSel ?? 0,
+        mainSel: t.state.menu.menu.curSel,
+        texts,
+        readData: callSeam(t.ctx.session, 'titleReadData'),
+      }),
+      (/** @type {any} */ audit) => {
+        t.publish('rop3TitlePaint', jsonCap(audit, 900));
+        // Message cards are AnyPointOK and never queued. Confirm consumes
+        // at RenderCommon's tail (0x8eae8) once paperMot is 0x11.
+        if (t.state.phase === 'confirm') t.consumeTitlePoint(epoch);
+        return 1;
+      },
+    );
+  }
+
+/** @param {any} t @param {any} epoch @returns {any} */
+function rop3Title_tickQuitNative(t, epoch) {
+    // MainFrame_Render @0x6e654: QuitMenu_Render @0x6f8fc is the owner
+    // Render (@0x6e66c) of this frame; the returned paint promise keeps
+    // the MissionData_drawPop tail (@0x6e674) above it.
+    if (t.state.inFlightPaint) return t.state.inFlightPaint;
+    const content = t.ctx.content?.() ?? null;
+    return t.runNativePaint(
+      () => t.titleNative.paintQuit(
+        t.state.quit?.isYesNoLSel ?? 0,
+        bankText(content, 't/T_SYS', 0) ?? '예',
+        bankText(content, 't/T_SYS', 1) ?? '아니오',
+      ),
+      (/** @type {any} */ audit) => {
+        t.publish('rop3TitlePaint', jsonCap(audit, 900));
+        t.consumeTitlePoint(epoch); // QuitMenu_Render tail 0x6fad8
+        return 1;
+      },
+    );
+  }
+
+const ROP3_TITLE_FNS = Object.freeze({
+  clearTitlePoint: rop3Title_clearTitlePoint,
+  nativeMenu: rop3Title_nativeMenu,
+  nativeStart: rop3Title_nativeStart,
+  nativeConfirm: rop3Title_nativeConfirm,
+  nativeQuit: rop3Title_nativeQuit,
+  startLabels: rop3Title_startLabels,
+  startBlocked: rop3Title_startBlocked,
+  nativeTitleKey: rop3Title_nativeTitleKey,
+  raise: rop3Title_raise,
+  toMenu: rop3Title_toMenu,
+  cancelStartToMenu: rop3Title_cancelStartToMenu,
+  toStart: rop3Title_toStart,
+  openQuitMenu: rop3Title_openQuitMenu,
+  quitMenuToMenu: rop3Title_quitMenuToMenu,
+  quitMenuAnswer: rop3Title_quitMenuAnswer,
+  quitMenuKey: rop3Title_quitMenuKey,
+  quitMenuTap: rop3Title_quitMenuTap,
+  toConfirm: rop3Title_toConfirm,
+  backToStart: rop3Title_backToStart,
+  showRefusal: rop3Title_showRefusal,
+  seamActivate: rop3Title_seamActivate,
+  activateStart: rop3Title_activateStart,
+  activateMain: rop3Title_activateMain,
+  resolveConfirm: rop3Title_resolveConfirm,
+  resolveMessage: rop3Title_resolveMessage,
+  touchPage: rop3Title_touchPage,
+  zoneAct: rop3Title_zoneAct,
+  nativeMenuKey: rop3Title_nativeMenuKey,
+  retainTitlePoint: rop3Title_retainTitlePoint,
+  claimTitlePoint: rop3Title_claimTitlePoint,
+  finishMenuPointer: rop3Title_finishMenuPointer,
+  finishStartPointer: rop3Title_finishStartPointer,
+  finishConfirmPointer: rop3Title_finishConfirmPointer,
+  consumeTitlePoint: rop3Title_consumeTitlePoint,
+  startActAt: rop3Title_startActAt,
+  pointerStartPhase: rop3Title_pointerStartPhase,
+  pointerConfirmPhase: rop3Title_pointerConfirmPhase,
+  handlePointer: rop3Title_handlePointer,
+  popupTitleKey: rop3Title_popupTitleKey,
+  menuTitleKey: rop3Title_menuTitleKey,
+  startTitleKey: rop3Title_startTitleKey,
+  messageTitleKey: rop3Title_messageTitleKey,
+  confirmTitleKey: rop3Title_confirmTitleKey,
+  handleKey: rop3Title_handleKey,
+  dismiss: rop3Title_dismiss,
+  currentPlan: rop3Title_currentPlan,
+  nativePaintKind: rop3Title_nativePaintKind,
+  paintPopupNotice: rop3Title_paintPopupNotice,
+  paintCurrentPlan: rop3Title_paintCurrentPlan,
+  paint: rop3Title_paint,
+  runNativePaint: rop3Title_runNativePaint,
+  tickTitleNative: rop3Title_tickTitleNative,
+  tickStartNative: rop3Title_tickStartNative,
+  tickMenuNative: rop3Title_tickMenuNative,
+  tickConfirmNative: rop3Title_tickConfirmNative,
+  tickQuitNative: rop3Title_tickQuitNative,
+});
+
+/** @param {any} ctx @returns {any} */
+export function createRoP3TitleAdapter(ctx = {}) {
+  const publish = makePublisher(ctx);
+  /** @type {any} */ const state = {
+    mounted: false, phase: 'title', motion: ROP3_TITLE_MOT.IDLE, cell: 0,
+    menu: createMainMenu(), startMenu: createStartMenu(), confirmKind: null,
+    yesno: null, quit: null, popup: null, seamBlocked: false, inFlightPaint: null,
+    touch: null, actCode: -1,
+  };
+  const titleNative = ctx.titleNative && typeof ctx.titleNative.paint === 'function' && typeof ctx.titleNative.key === 'function' ? ctx.titleNative : null;
+  /** @type {any} */ const t = { ctx, publish, state, titleNative, titlePoint: null, titlePointEpoch: 0 };
+  for (const [k, fn] of Object.entries(ROP3_TITLE_FNS)) {
+    t[k] = (/** @type {any[]} */ ...args) => /** @type {any} */ (fn)(t, ...args);
+  }
   return Object.freeze({
     surface: 'title',
+        /**
+     */
     mount() {
-      clearTitlePoint();
-      state.mounted = true;
-      publish('rop3TitlePhase', state.phase);
-      callSeam(ctx.session, 'titleOnPhase', state.phase);
+      t.clearTitlePoint();
+      t.state.mounted = true;
+      t.publish('rop3TitlePhase', t.state.phase);
+      callSeam(t.ctx.session, 'titleOnPhase', t.state.phase);
       return true;
     },
+        /**
+     */
     tick() {
-      if (!state.mounted) return 0;
-      const epoch = titlePointEpoch;
-      if (state.phase === 'title' && titleNative) {
-        if (state.inFlightPaint) return state.inFlightPaint;
-        const p = Promise.resolve()
-          .then(() => titleNative.paint())
-          .then((r) => {
-            publish('rop3TitlePaint', 'native');
-            if (r === 'menu' && state.phase === 'title') {
-              const canPaintMenu = nativeMenu() && !state.popup;
-              toMenu({ deferAudio: canPaintMenu });
-              if (canPaintMenu) {
-                const menuEpoch = titlePointEpoch;
-                return titleNative.paintMenu(state.menu.menu.curSel).then((audit) => {
-                  publish('rop3TitlePaint', jsonCap(audit, 900));
-                  consumeTitlePoint(menuEpoch);
-                  return 1;
-                });
-              }
-            }
-            return 1;
-          })
-          .catch((error) => { publish('rop3TitleError', String(error?.message ?? error)); return 1; })
-          .finally(() => { state.inFlightPaint = null; });
-        state.inFlightPaint = p;
-        return p;
+      if (!t.state.mounted) return 0;
+      const epoch = t.titlePointEpoch;
+      if (t.state.phase === 'title' && t.titleNative) return t.tickTitleNative();
+      if (t.state.phase === 'start' && t.nativeStart() && !t.state.popup) return t.tickStartNative(epoch);
+      if (t.state.phase === 'menu' && t.nativeMenu() && !t.state.popup) return t.tickMenuNative(epoch);
+      if ((t.state.phase === 'confirm' || t.state.phase === 'message') && t.nativeConfirm() && !t.state.popup) {
+        return t.tickConfirmNative(epoch);
       }
-      if (state.phase === 'start' && nativeStart() && !state.popup) {
-        if (state.inFlightPaint) return state.inFlightPaint;
-        const p = Promise.resolve()
-          .then(() => titleNative.paintStart(state.startMenu.menu.curSel, state.menu.menu.curSel, startLabels()))
-          .then((audit) => {
-            publish('rop3TitlePaint', jsonCap(audit, 900));
-            publish('rop3StartReady', startBlocked() ? '0' : '1'); // paper settled at 0x11
-            consumeTitlePoint(epoch); // StartMenu_Render tail 0x8ed54
-            return 1;
-          })
-          .catch((error) => { publish('rop3TitleError', String(error?.message ?? error)); return 1; })
-          .finally(() => { state.inFlightPaint = null; });
-        state.inFlightPaint = p;
-        return p;
+      if (t.state.phase === 'quitmenu' && t.nativeQuit() && !t.state.popup) return t.tickQuitNative(epoch);
+      if (t.state.phase === 'title') {
+        const stepped = stepTitleCells({ titleCell: t.state.cell, pressCell: t.state.cell });
+        t.state.cell = stepped.titleCell;
       }
-      if (state.phase === 'menu' && nativeMenu() && !state.popup) {
-        if (state.inFlightPaint) return state.inFlightPaint;
-        const p = Promise.resolve()
-          .then(() => titleNative.paintMenu(state.menu.menu.curSel))
-          .then((audit) => {
-            publish('rop3TitlePaint', jsonCap(audit, 900));
-            consumeTitlePoint(epoch); // MainMenu_Render tail 0x70edc
-            return 1;
-          })
-          .catch((error) => { publish('rop3TitleError', String(error?.message ?? error)); return 1; })
-          .finally(() => { state.inFlightPaint = null; });
-        state.inFlightPaint = p;
-        return p;
-      }
-      if ((state.phase === 'confirm' || state.phase === 'message') && nativeConfirm() && !state.popup) {
-        // MainFrame_Render @0x6e654: the owner Render (@0x6e66c) completes
-        // before the MissionData_drawPop tail (@0x6e674). The host awaits
-        // this tick before compositing the notice, so the in-flight owner
-        // paint is returned, like the title/start/menu arms above.
-        if (state.inFlightPaint) return state.inFlightPaint;
-        const content = ctx.content?.() ?? null;
-        const texts = (bank, id) => bankText(content, bank === 5 ? 't/T_MAINM' : 't/T_SYS', id);
-        const kind = state.phase === 'message' ? state.messageKind : state.confirmKind;
-        const p = Promise.resolve()
-          .then(() => titleNative.paintConfirm({
-            kind,
-            yesNoSel: state.yesno?.isYesNoLSel ?? 0,
-            mainSel: state.menu.menu.curSel,
-            texts,
-            readData: callSeam(ctx.session, 'titleReadData'),
-          }))
-          .then((audit) => {
-            publish('rop3TitlePaint', jsonCap(audit, 900));
-            // Message cards are AnyPointOK and never queued. Confirm consumes
-            // at RenderCommon's tail (0x8eae8) once paperMot is 0x11.
-            if (state.phase === 'confirm') consumeTitlePoint(epoch);
-            return 1;
-          })
-          .catch((error) => { publish('rop3TitleError', String(error?.message ?? error)); return 1; })
-          .finally(() => { state.inFlightPaint = null; });
-        state.inFlightPaint = p;
-        return p;
-      }
-      if (state.phase === 'quitmenu' && nativeQuit() && !state.popup) {
-        // MainFrame_Render @0x6e654: QuitMenu_Render @0x6f8fc is the owner
-        // Render (@0x6e66c) of this frame; the returned paint promise keeps
-        // the MissionData_drawPop tail (@0x6e674) above it.
-        if (state.inFlightPaint) return state.inFlightPaint;
-        const content = ctx.content?.() ?? null;
-        const p = Promise.resolve()
-          .then(() => titleNative.paintQuit(
-            state.quit?.isYesNoLSel ?? 0,
-            bankText(content, 't/T_SYS', 0) ?? '예',
-            bankText(content, 't/T_SYS', 1) ?? '아니오',
-          ))
-          .then((audit) => {
-            publish('rop3TitlePaint', jsonCap(audit, 900));
-            consumeTitlePoint(epoch); // QuitMenu_Render tail 0x6fad8
-            return 1;
-          })
-          .catch((error) => { publish('rop3TitleError', String(error?.message ?? error)); return 1; })
-          .finally(() => { state.inFlightPaint = null; });
-        state.inFlightPaint = p;
-        return p;
-      }
-      if (state.phase === 'title') {
-        const stepped = stepTitleCells({ titleCell: state.cell, pressCell: state.cell });
-        state.cell = stepped.titleCell;
-      }
-      if (!titleNative && state.phase !== 'message') consumeTitlePoint();
+      if (!t.titleNative && t.state.phase !== 'message') t.consumeTitlePoint();
       return 1;
     },
-    paint,
-    handlePointer,
-    handleClientPointer: clientPointer(ctx, handlePointer),
-    handleKey,
-    dismiss,
-    unmount() { clearTitlePoint(); state.mounted = false; publish('rop3TitlePhase', 'unmounted'); return true; },
-    /** [rop3-parity-lifecycle] LoadFrame lw5 (op28 script tail @0x4bfb8,
+    paint: t.paint,
+    handlePointer: t.handlePointer,
+    handleClientPointer: clientPointer(t.ctx, t.handlePointer),
+    handleKey: t.handleKey,
+    dismiss: t.dismiss,
+        /**
+     */
+    unmount() { t.clearTitlePoint(); t.state.mounted = false; t.publish('rop3TitlePhase', 'unmounted'); return true; },
+    /* [rop3-parity-lifecycle] LoadFrame lw5 (op28 script tail @0x4bfb8,
      *  QuitGame @0x59438): the run hands the frame to the MAIN MENU. */
+        /**
+     * @param {any} _
+     */
     openMainMenu({ full = true } = {}) {
-      state.popup = null;
-      state.confirmKind = null;
-      state.yesno = null;
-      state.quit = null;
-      state.mounted = true;
-      toMenu(full);
+      t.state.popup = null;
+      t.state.confirmKind = null;
+      t.state.yesno = null;
+      t.state.quit = null;
+      t.state.mounted = true;
+      t.toMenu(full);
       return true;
     },
-    nativeKey: nativeMenuKey,
-    /** [SB-19] MainMenu_OnMsgOpen(r0) @0x712e0 from a front surface:
+    nativeKey: t.nativeMenuKey,
+    /* [SB-19] MainMenu_OnMsgOpen(r0) @0x712e0 from a front surface:
      *  full re-runs initVal (cursor reset); no SM_PlayBg either arm. */
+        /**
+     * @param {any} _
+     */
     returnToMainMenu({ full = 0 } = {}) {
       // ORIGINAL-BUG P3-S07-24: MainMenu_OnMsgOpen from data management leaves main menu BGM silent
-      clearTitlePoint();
-      state.popup = null;
-      state.confirmKind = null;
-      state.yesno = null;
-      state.quit = null;
-      state.mounted = true;
-      state.phase = 'menu';
-      if (full) state.menu = createMainMenu(); // initVal @0x712fc
-      if (titleNative && typeof titleNative.resetMenu === 'function') titleNative.resetMenu(!!full); // setSelMot @0x7131c
-      publish('rop3TitlePhase', 'menu');
-      raise(full ? 'front-to-menu:1' : 'front-to-menu:0');
-      const restoreBgm = isRoP3PatchEnabled('ROP3-B22', ctx.policy);
-      if (restoreBgm) fireRoP3Patch('ROP3-B22', 'title.returnToMainMenu', { full }, ctx.policy);
-      callSeam(ctx.session, 'titleOnPhase', 'menu', { silent: !restoreBgm });
+      t.clearTitlePoint();
+      t.state.popup = null;
+      t.state.confirmKind = null;
+      t.state.yesno = null;
+      t.state.quit = null;
+      t.state.mounted = true;
+      t.state.phase = 'menu';
+      if (full) t.state.menu = createMainMenu(); // initVal @0x712fc
+      if (t.titleNative && typeof t.titleNative.resetMenu === 'function') t.titleNative.resetMenu(!!full); // setSelMot @0x7131c
+      t.publish('rop3TitlePhase', 'menu');
+      t.raise(full ? 'front-to-menu:1' : 'front-to-menu:0');
+      const restoreBgm = isRoP3PatchEnabled('ROP3-B22', t.ctx.policy);
+      if (restoreBgm) fireRoP3Patch('ROP3-B22', 'title.returnToMainMenu', { full }, t.ctx.policy);
+      callSeam(t.ctx.session, 'titleOnPhase', 'menu', { silent: !restoreBgm });
       return true;
     },
-    /** [SB-19] StartMenu_OnMsgOpen(0) @0x8efd4 r0=0 arm (CashMain cancel). */
-    returnToStartMenu() { backToStart(); return true; },
+    /* [SB-19] StartMenu_OnMsgOpen(0) @0x8efd4 r0=0 arm (CashMain cancel). */
+        /**
+     */
+    returnToStartMenu() { t.backToStart(); return true; },
+        /**
+     */
     status() {
       return {
-        mounted: state.mounted, phase: state.phase,
-        menuSel: state.menu.menu.curSel, startSel: state.startMenu.menu.curSel,
-        confirmKind: state.confirmKind, quitSel: state.quit ? state.quit.isYesNoLSel : null,
-        seamBlocked: state.seamBlocked, refusal: !!state.popup,
+        mounted: t.state.mounted, phase: t.state.phase,
+        menuSel: t.state.menu.menu.curSel, startSel: t.state.startMenu.menu.curSel,
+        confirmKind: t.state.confirmKind, quitSel: t.state.quit ? t.state.quit.isYesNoLSel : null,
+        seamBlocked: t.state.seamBlocked, refusal: !!t.state.popup,
       };
     },
-    plan: currentPlan,
+    plan: t.currentPlan,
   });
 }
 
 /* --------------------------- terminal: gameover ------------------------- */
+/**
+ * @param {any} ctx
+ * @param {any} state
+ * @param {any} publish
+ * @returns {any}
+ */
 function createGameOverModal(ctx, state, publish) {
   /** Resolve a t/T_SYS notice word (MenuFrame_setPopupMsg reads the bank). */
+    /**
+   * @param {any} id
+   * @returns {any}
+   */
   function modalText(id) {
     return bankText(ctx.content?.() ?? null, 't/T_SYS', id) ?? '';
   }
 
-  /** Native `GameData_saveType(3) @0x4f170` -> `saveKGameData`: the collection
+  /* Native `GameData_saveType(3) @0x4f170` -> `saveKGameData`: the collection
    *  modal writes the 202-byte kg_h bank ONLY (compPercent recomputed). */
+    /**
+   * @returns {any}
+   */
   function collectionSave() {
     const ok = callSeam(ctx.session, 'gameoverCollectionSave');
     return ok !== false; // a host without the seam still lets the modal finish
   }
 
+    /**
+   * @returns {any}
+   */
   function publishModal() {
     const popup = state.quickSave?.popup ?? null;
     publish('rop3GameOverModal', popup?.text ?? '');
@@ -1100,13 +1373,16 @@ function createGameOverModal(ctx, state, publish) {
     publish('rop3GameOverModalWidth', popup ? String(popup.width) : '');
   }
 
+    /**
+   * @returns {any}
+   */
   function openSaveModal() {
     if (state.quickSave) return;
     state.quickSave = createRoP3QuickSaveMachine({
       saves: { saveRun: () => collectionSave() },
       session: ctx.session,
       publish,
-      textFor: (id) => modalText(id),
+      textFor: (/** @type {any} */ id) => modalText(id),
       doneWidth: () => ctx.lcdWidth?.() ?? ctx.canvas?.width,
       policy: ctx.policy ?? null,
     });
@@ -1120,9 +1396,13 @@ function createGameOverModal(ctx, state, publish) {
     publishModal();
   }
 
-  /** One modal render: SysMenu_ProcessSave @0x531e8 runs 3 -> 2 (busy stays
+  /* One modal render: SysMenu_ProcessSave @0x531e8 runs 3 -> 2 (busy stays
    *  0x12) on the first render after the open, then 2 -> 1 (the write +
    *  done 0x13) on the second. The notice is drawn after ProcessSave. */
+    /**
+   * @param {any} dtMs
+   * @returns {any}
+   */
   function stepSaveModal(dtMs) {
     if (!state.quickSave) return;
     state.quickSave.tick(dtMs);
@@ -1132,6 +1412,10 @@ function createGameOverModal(ctx, state, publish) {
     publish('rop3GameOverSaveStep', String(state.quickSave.saveStep));
   }
 
+    /**
+   * @param {any} key
+   * @returns {any}
+   */
   function handleKey(key) {
     if (!state.mounted || !state.run) return null;
     // While the collection modal is up it OWNS input (QuickSave_KeyPressed):
@@ -1157,8 +1441,18 @@ function createGameOverModal(ctx, state, publish) {
   return { openSaveModal, stepSaveModal, handleKey };
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} state
+ * @param {any} publish
+ * @param {any} modal
+ * @returns {any}
+ */
 function createGameOverFrames(ctx, state, publish, modal) {
   const { openSaveModal, stepSaveModal } = modal;
+    /**
+   * @returns {any}
+   */
   function releaseWait() {
     // The native free (EventMgr_freeGameOver @0x43548) is the ONLY release:
     // if the host supplied a wait object, ask it; otherwise the VM's own
@@ -1168,6 +1462,9 @@ function createGameOverFrames(ctx, state, publish, modal) {
     return true;
   }
   return {
+        /**
+     * @param {any} dtMs
+     */
     tick(dtMs) {
       if (!state.mounted || !state.run) return 0;
       const due = Number.isFinite(dtMs) && dtMs >= ROP3_HOST_TICK_MS ? 1 : 0;
@@ -1202,6 +1499,8 @@ function createGameOverFrames(ctx, state, publish, modal) {
       }
       return 1;
     },
+        /**
+     */
     paint() {
       if (!state.mounted || !ctx.ctx || !state.run) return null;
       const drawState = state.drawSnapshot ?? state.run;
@@ -1233,14 +1532,14 @@ function createGameOverFrames(ctx, state, publish, modal) {
         publish('rop3GameOverError', '');
         return audit;
       } catch (error) {
-        publish('rop3GameOverError', String(error?.message ?? error));
+        publish('rop3GameOverError', String(/** @type {any} */ (error)?.message ?? error));
         return null;
       }
     },
   };
 }
 
-/** RoP3 GAMEOVER (op18 wait). Steps the committed 5-state machine per tick and
+/* RoP3 GAMEOVER (op18 wait). Steps the committed 5-state machine per tick and
  *  paints with `paintRoP3GameOverPlan`. On entry to state 3 (frame 81) it
  *  mounts the SAME collection QuikSave modal the menu save uses
  *  (`QuickSave_OnMsgOpen(1) @0x4452c` -> `SysMenu_ProcessSave @0x531e8`):
@@ -1256,9 +1555,13 @@ function createGameOverFrames(ctx, state, publish, modal) {
  * Dataset keys: rop3GameOver, rop3GameOverId, rop3GameOverPhase,
  * rop3GameOverFrame, rop3GameOverWait, rop3GameOverPaint, rop3GameOverError,
  * rop3GameOverModal, rop3GameOverModalMsg, rop3GameOverModalWidth. */
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
 export function createRoP3GameOverAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
-  const state = {
+  /** @type {any} */ const state = {
     mounted: false,
     run: null,
     drawSnapshot: null,
@@ -1276,6 +1579,9 @@ export function createRoP3GameOverAdapter(ctx = {}) {
 
   return Object.freeze({
     surface: 'gameover',
+        /**
+     * @param {any} options
+     */
     mount(options = {}) {
       const id = Number.isInteger(options.endingId) ? options.endingId : callSeam(ctx.session, 'gameoverId');
       if (!Number.isInteger(id)) {
@@ -1304,6 +1610,8 @@ export function createRoP3GameOverAdapter(ctx = {}) {
     // (@0x4bf6c). The host calls this at the end of the black cleanup slice;
     // the run keeps state 4 (still black-paintable) and the next tick
     // commits the teardown (release + resolve) exactly as before.
+        /**
+     */
     retireInputOnCleanup() {
       if (!state.mounted || !state.run) return false;
       if (state.run.state !== ROP3_GAMEOVER_STATE.FREE) return false;
@@ -1315,6 +1623,8 @@ export function createRoP3GameOverAdapter(ctx = {}) {
       publish('rop3GameOverInput', 'retired');
       return true;
     },
+        /**
+     */
     mountCleanup() {
       // ORIGINAL-BUG P3-S17-R2-03: QuickSave_KeyPressed @0x530a8 unconditionally writes 4 to em+0x503 on step 1 dismissal, drawing one black gameover cleanup frame even for non-death saves.
       if (applyRoP3Patch(ctx.policy ?? null, 'ROP3-B29', 'gameover:skipNonDeathCleanup', {})) {
@@ -1347,10 +1657,16 @@ export function createRoP3GameOverAdapter(ctx = {}) {
       return true;
     },
     ...createGameOverFrames(ctx, state, publish, modal),
+        /**
+     */
     handlePointer() { return handleKey('OK'); }, // a touch resolves like the OK softkey
     handleClientPointer: clientPointer(ctx, () => handleKey('OK')),
     handleKey,
+        /**
+     */
     dismiss() { return handleKey('OK') === 'accepted'; },
+        /**
+     */
     unmount() {
       state.mounted = false;
       state.run = null;
@@ -1363,6 +1679,8 @@ export function createRoP3GameOverAdapter(ctx = {}) {
       publish('rop3GameOver', 'unmounted');
       return true;
     },
+        /**
+     */
     status() {
       return {
         mounted: state.mounted, endingId: state.endingId, running: !!state.run && !state.freed,
@@ -1384,7 +1702,7 @@ export function createRoP3GameOverAdapter(ctx = {}) {
 }
 
 /* ---------------------------- terminal: credits ------------------------- */
-/** RoP3 STAFF ROLL (op30 wait). `mount()` needs the exact t/T_S entry 0 text
+/* RoP3 STAFF ROLL (op30 wait). `mount()` needs the exact t/T_S entry 0 text
  *  (EventMgr_loadStaff @0x4637c) — supplied via options.text, ctx.content or
  *  the session seam `creditsText()`. The roll BLOCKS the interpreter (slot 30)
  *  until `stepRoP3Credits` frees it; the adapter then releases the wait.
@@ -1395,10 +1713,18 @@ export function createRoP3GameOverAdapter(ctx = {}) {
  *
  * Dataset keys: rop3Credits, rop3CreditsFrame, rop3CreditsPhase,
  * rop3CreditsPaint, rop3CreditsError. */
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
 export function createRoP3CreditsAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
-  const state = { mounted: false, run: null, pendingRelease: false, freed: false };
+  /** @type {any} */ const state = { mounted: false, run: null, pendingRelease: false, freed: false };
 
+    /**
+   * @param {any} options
+   * @returns {any}
+   */
   function textOf(options) {
     if (typeof options.text === 'string' && options.text.length) return options.text;
     const fromSession = callSeam(ctx.session, 'creditsText');
@@ -1408,6 +1734,9 @@ export function createRoP3CreditsAdapter(ctx = {}) {
     return direct;
   }
 
+    /**
+   * @returns {any}
+   */
   function releaseWait() {
     const wait = callSeam(ctx.session, 'creditsWait');
     if (wait && typeof wait.release === 'function') return wait.release();
@@ -1416,6 +1745,9 @@ export function createRoP3CreditsAdapter(ctx = {}) {
 
   return Object.freeze({
     surface: 'credits',
+        /**
+     * @param {any} options
+     */
     mount(options = {}) {
       const text = textOf(options);
       if (!text) { publish('rop3CreditsError', 'rop3 credits adapter: no t/T_S entry 0 text (fail closed)'); return false; }
@@ -1427,6 +1759,9 @@ export function createRoP3CreditsAdapter(ctx = {}) {
       publish('rop3CreditsFrame', '0');
       return true;
     },
+        /**
+     * @param {any} dtMs
+     */
     tick(dtMs) {
       if (!state.mounted || !state.run) return 0;
       if (!(Number.isFinite(dtMs) && dtMs >= ROP3_HOST_TICK_MS)) return 0;
@@ -1449,6 +1784,8 @@ export function createRoP3CreditsAdapter(ctx = {}) {
       publish('rop3CreditsFrame', String(state.run.frame));
       return 1;
     },
+        /**
+     */
     paint() {
       if (!state.mounted || !ctx.ctx || !state.run) return null;
       const assets = ctx.assets?.() ?? null;
@@ -1460,10 +1797,12 @@ export function createRoP3CreditsAdapter(ctx = {}) {
         publish('rop3CreditsError', '');
         return audit;
       } catch (error) {
-        publish('rop3CreditsError', String(error?.message ?? error));
+        publish('rop3CreditsError', String(/** @type {any} */ (error)?.message ?? error));
         return null;
       }
     },
+        /**
+     */
     handlePointer() {
       if (!state.mounted || !state.run) return null;
       const r = roP3CreditsKeyPress(state.run);
@@ -1476,13 +1815,19 @@ export function createRoP3CreditsAdapter(ctx = {}) {
       state.run = r.state;
       return r.accepted ? 'fast' : 'inert';
     }),
+        /**
+     */
     handleKey() {
       if (!state.mounted || !state.run) return null;
       const r = roP3CreditsKeyPress(state.run);
       state.run = r.state;
       return r.accepted ? 'fast' : 'inert';
     },
+        /**
+     */
     dismiss() { return false; },
+        /**
+     */
     unmount() {
       state.mounted = false;
       state.run = null;
@@ -1491,6 +1836,8 @@ export function createRoP3CreditsAdapter(ctx = {}) {
       publish('rop3Credits', 'unmounted');
       return true;
     },
+        /**
+     */
     status() {
       return {
         mounted: state.mounted,
@@ -1510,14 +1857,26 @@ export function createRoP3CreditsAdapter(ctx = {}) {
  *  renderer's; this adapter owns input + dataset.
  *
  * Dataset keys: rop3HudTap, rop3HudKey, rop3HudError. */
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
 export function createRoP3HudAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
-  const state = { mounted: false };
+  /** @type {any} */ const state = { mounted: false };
 
+    /**
+   * @returns {any}
+   */
   function decodedTouch() {
     return (typeof ctx.hudTouch === 'function' ? ctx.hudTouch() : ctx.hudTouch) ?? null;
   }
 
+    /**
+   * @param {any} lx
+   * @param {any} ly
+   * @returns {any}
+   */
   function tap(lx, ly) {
     if (!state.mounted) return null;
     const decoded = decodedTouch();
@@ -1534,30 +1893,53 @@ export function createRoP3HudAdapter(ctx = {}) {
 
   return Object.freeze({
     surface: 'hud',
+        /**
+     */
     mount() { state.mounted = true; publish('rop3Hud', 'mounted'); return true; },
+        /**
+     */
     tick() { return 0; },
+        /**
+     */
     paint() { return null; },
     handlePointer: tap,
     handleClientPointer: clientPointer(ctx, tap),
+        /**
+     */
     handleKey() { return null; },
+        /**
+     */
     dismiss() { return false; },
+        /**
+     */
     unmount() { state.mounted = false; publish('rop3Hud', 'unmounted'); return true; },
+        /**
+     */
     status() { return { mounted: state.mounted, hasTouchBank: !!decodedTouch() }; },
   });
 }
 
 /* --------------------------- in-game menu / quicksave ------------------- */
-/** RoP3 in-game GameMenu + the QuickSave message popup (MenuFrame_setPopupMsg
+/* RoP3 in-game GameMenu + the QuickSave message popup (MenuFrame_setPopupMsg
  *  @0x7750c; op95's QuickSave_OnMsgOpen(1) tail). Input is routed through the
  *  single `ctx.session.menuKey/menuTap` seam; the frame paint is the in-game
  *  shell renderer's (src/render/rop3/menu.js). A missing seam throws the
  *  greppable `rop3 host seam MISSING` — never a silent no-op.
  *
  * Dataset keys: rop3Menu, rop3MenuPopup, rop3MenuKey, rop3MenuError. */
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
 export function createRoP3MenuAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
-  const state = { mounted: false, popup: null };
+  /** @type {any} */ const state = { mounted: false, popup: null };
 
+    /**
+   * @param {any} msgId
+   * @param {any} text
+   * @returns {any}
+   */
   function showQuickSavePopup(msgId, text) {
     state.popup = createMessagePopup({ bank: 0, msgId, width: 0x50, text: text ?? '' });
     publish('rop3MenuPopup', 'open');
@@ -1565,14 +1947,27 @@ export function createRoP3MenuAdapter(ctx = {}) {
 
   return Object.freeze({
     surface: 'menu',
+        /**
+     */
     mount() { state.mounted = true; publish('rop3Menu', 'mounted'); return true; },
     /** op95/op37 hook: open the QuickSave/collect message popup. */
+        /**
+     * @param {any} options
+     */
     openQuickSave(options = {}) {
       showQuickSavePopup(options.msgId ?? ROP3_POPUP_MSG.SAVING, options.text);
       return true;
     },
+        /**
+     */
     tick() { return 0; },
+        /**
+     */
     paint() { return null; },
+        /**
+     * @param {any} lx
+     * @param {any} ly
+     */
     handlePointer(lx, ly) {
       if (!state.mounted) return null;
       if (state.popup) return 'popup-swallow';
@@ -1595,6 +1990,9 @@ export function createRoP3MenuAdapter(ctx = {}) {
       if (r === null) return 'seam-missing';
       return r;
     }),
+        /**
+     * @param {any} key
+     */
     handleKey(key) {
       if (!state.mounted) return null;
       if (state.popup) {
@@ -1612,8 +2010,14 @@ export function createRoP3MenuAdapter(ctx = {}) {
       }
       return r;
     },
+        /**
+     */
     dismiss() { if (state.popup) { state.popup = null; publish('rop3MenuPopup', 'closed'); return true; } return false; },
+        /**
+     */
     unmount() { state.mounted = false; publish('rop3Menu', 'unmounted'); return true; },
+        /**
+     */
     status() { return { mounted: state.mounted, popup: !!state.popup }; },
   });
 }
@@ -1624,38 +2028,66 @@ export function createRoP3MenuAdapter(ctx = {}) {
  *  `ctx.session.collectionActivate(act, ctx2)`.
  *
  * Dataset keys: rop3Collection, rop3CollectionAct, rop3CollectionError. */
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
 export function createRoP3CollectionAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
-  const state = { mounted: false, cursor: 0 };
+  /** @type {any} */ const state = { mounted: false, cursor: 0 };
 
   return Object.freeze({
     surface: 'collection',
+        /**
+     */
     mount() { state.mounted = true; publish('rop3Collection', 'mounted'); return true; },
+        /**
+     */
     tick() { return 0; },
+        /**
+     */
     paint() { return null; },
+        /**
+     * @param {any} act
+     */
     handlePointer(act) {
       if (!state.mounted) return null;
       const r = collMainTapOutcome(act, { cursor: state.cursor });
       if (r.kind === 'move-cursor') { state.cursor = r.to; publish('rop3CollectionAct', `move:${act}`); return 'move'; }
       if (r.kind === 'key') {
         publish('rop3CollectionAct', `key:${r.key}:${act}`);
-        callSeam(ctx.session, 'collectionActivate', act, { cursor: state.cursor, key: r.key, route: r.route ?? null });
+        callSeam(ctx.session, 'collectionActivate', act, { cursor: state.cursor, key: r.key, route: /** @type {any} */ (r).route ?? null });
         return r.key === -5 ? 'activate' : `key:${r.key}`;
       }
       return 'none';
     },
     // The hub is ACT-CODE driven (the host resolves the td/ act before the
     // call): a raw client point has no meaning here, so this leg is inert.
+        /**
+     */
     handleClientPointer() { return null; },
+        /**
+     */
     handleKey() { return null; },
+        /**
+     */
     dismiss() { return false; },
+        /**
+     */
     unmount() { state.mounted = false; publish('rop3Collection', 'unmounted'); return true; },
+        /**
+     */
     status() { return { mounted: state.mounted, cursor: state.cursor, routes: ROP3_COLLMAIN_ROUTES.length }; },
-    /** Detail arms of the collection leaves — CharInfoMenu (@0x323ec),
+    /* Detail arms of the collection leaves — CharInfoMenu (@0x323ec),
      *  CharDscMenu (@0x31ebc), EndDscMenu (@0x8bbec) and KeywordDscMenu
      *  (@0x6ab08) act tables. Only listed acts answer; every other act is
      *  the jump-table DEFAULT (initTouchPoint tail). -16 returns to the parent
      *  (`collectionActivate` seam below carries {key, detail}). */
+        /**
+     * @param {any} kind
+     * @param {any} act
+     * @param {any} opts
+     */
     dscTap(kind, act, opts = {}) {
       if (kind === 'charInfo') return charInfoTapOutcome(act, opts);
       if (kind === 'charDsc') return charDscTapOutcome(act, opts);
@@ -1663,6 +2095,11 @@ export function createRoP3CollectionAdapter(ctx = {}) {
       if (kind === 'keywordDsc') return keywordDscTapOutcome(act, opts);
       throw new RangeError(`rop3 collection: unknown detail ${String(kind)} (charInfo/charDsc/endDsc/keywordDsc only)`);
     },
+        /**
+     * @param {any} kind
+     * @param {any} act
+     * @param {any} opts
+     */
     dscHandlePointer(kind, act, opts = {}) {
       if (!state.mounted) return null;
       const out = this.dscTap(kind, act, opts);
@@ -1696,6 +2133,11 @@ export function createRoP3CollectionAdapter(ctx = {}) {
 /* ------------------------------ net adapter ----------------------------- */
 // An unavailable inventory must fail the transaction. A missing snapshot on
 // an otherwise readable device preserves the saved item record.
+/**
+ * @param {any} s
+ * @param {any} saves
+ * @returns {any}
+ */
 function purchaseItemSlots(s, saves) {
   if (s && typeof s.netPurchaseBank === 'function') {
     const bank = s.netPurchaseBank();
@@ -1716,6 +2158,13 @@ function purchaseItemSlots(s, saves) {
   return null;
 }
 
+/**
+ * @param {any} saves
+ * @param {any} slots
+ * @param {any} draft
+ * @param {any} res
+ * @returns {any}
+ */
 function commitPurchase(saves, slots, draft, res) {
   // Native order: setCashSwitch inserts the collection items
   // into the LIVE bag (Item_insertItem 166/167) and only then
@@ -1748,15 +2197,30 @@ function commitPurchase(saves, slots, draft, res) {
  *   - SMS / survey: the answer packet runs through Common_onReceiveData.
  *  `deps.saves` is the saves adapter; `deps.service` overrides the
  *  offline service (tests). */
+/**
+ * @param {any} ctx
+ * @param {any} deps
+ * @returns {any}
+ */
 export function createRoP3NetAdapter(ctx = {}, deps = {}) {
   const publish = makePublisher(ctx);
   const saves = deps.saves || null;
   const service = deps.service || createRoP3OfflineService({ storage: deps.storage ?? ctx.storage });
   const g = createRoP3NetGlobals();
-  const state = { mounted: false, lastOutcome: null, sink: null, accept: null };
+  /** @type {any} */ const state = { mounted: false, lastOutcome: null, sink: null, accept: null };
+    /**
+   * @returns {any}
+   */
   const accepting = () => typeof state.accept !== 'function' || state.accept() === true;
+    /**
+   * @returns {any}
+   */
   const liveItemSlots = () => purchaseItemSlots(ctx.session, saves);
 
+    /**
+   * @param {any} res
+   * @returns {any}
+   */
   const applyOutcome = (res) => {
     state.lastOutcome = res;
     if (res && Number.isInteger(res.to)) publish('rop3NetState', String(res.to));
@@ -1764,8 +2228,17 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
     return res;
   };
 
+    /**
+   * @param {any} serverType
+   * @returns {any}
+   */
   const localServiceEnabled = (serverType) =>
     applyRoP3Patch(ctx.policy, 'ROP3-D1', 'net:offline', { serverType });
+    /**
+   * @param {any} serverType
+   * @param {any} frame
+   * @returns {any}
+   */
   const failRequest = (serverType, frame) => {
     // Retired servers are never contacted, including in strict-original.
     queueMicrotask(() => {
@@ -1779,27 +2252,56 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
     surface: 'net',
     globals: g,
     service,
+        /**
+     */
     mount() { state.mounted = true; rop3NetInitGlobal(g); publish('rop3NetState', '0'); return true; },
+        /**
+     */
     tick() { return 0; },
+        /**
+     */
     paint() { return null; },
+        /**
+     */
     handlePointer() { return null; },
+        /**
+     */
     handleClientPointer() { return null; },
+        /**
+     */
     handleKey() { return null; },
+        /**
+     */
     dismiss() { return false; },
+        /**
+     */
     unmount() { state.mounted = false; return true; },
+        /**
+     */
     status() { return { mounted: state.mounted, serverType: g.serverType, rankType: g.rankType }; },
     /** Feed one raw server packet through netLibCB event 0xa. */
+        /**
+     * @param {any} bytes
+     */
     deliver(bytes) {
       return applyOutcome(rop3NetLibCB(g, 0x0a, bytes ? bytes.length : 0, bytes, { itemSlots: liveItemSlots(), policy: ctx.policy ?? null }));
     },
     /** The front adapter's outcome consumer + accept gate (kinds 0/4/5
      *  only; a kind-1 purchase is always delivered, like MTX_Result_CB). */
+        /**
+     * @param {any} sink
+     * @param {any} _
+     */
     setOutcomeSink(sink, { accept = null } = {}) { state.sink = sink; state.accept = accept; },
     /** serverType 0: submit myData and show the local played-only board
      *  (D1: one entry per board — this browser's latest submission with
      *  played evidence; the answer fills the slots Network_decoding
      *  fills on success: records[0].rankNum = this handset's place,
      *  rankCount = board length, records[1] = the entry). */
+        /**
+     * @param {any} rankType
+     * @param {any} live
+     */
     requestRank(rankType, live = {}) {
       rop3SetServerType(g, 0);
       rop3SetRankType(g, rankType);
@@ -1811,7 +2313,7 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
       const oldAnswers = survey ? [...g.svAnswers] : null;
       rop3SetMyData(g, live, ctx.policy ?? null); // writes _cRankData[0] (§3.3)
       if (survey && saves?.saveCashData?.({ svAnswers: [...g.svAnswers] }) === false) { // GameData_saveCashData @0x7fc80
-        g.svAnswers = oldAnswers;
+        g.svAnswers = /** @type {any} */ (oldAnswers);
         return failRequest(0, null);
       }
       const frame = rop3SendRank(g);
@@ -1820,7 +2322,7 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
       if (service.rankingStore && rankType !== 2 && played) {
         service.rankingStore.record(rankType, { rankNum: 1, playTime: mine.playTime, percent: u8(mine.percent), clearCnt: u8(mine.clearCnt), phone: '', timer: mine.timer });
       }
-      service.request(0, { rankType }, (answer) => {
+      service.request(0, { rankType }, (/** @type {any} */ answer) => {
         if (!accepting()) { publish('rop3NetDropped', '0'); return; }
         if (rankType === 2) { applyOutcome({ kind: 'state', to: 8, calls: [['NetMenu_changeNetState', 0, 8], ['Network_Close']] }); return; } // Rank_onReceiveData rankType 2
         const rows = (answer.rows || []).slice(0, 9); // _iRankCnt is a 1-char ATOI (decoding counter 6)
@@ -1836,6 +2338,9 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
       return frame;
     },
     /** serverType 1: buy the selected cash item (offline success). */
+        /**
+     * @param {any} selIdx
+     */
     requestPurchase(selIdx) {
       rop3SetServerType(g, 1);
       g.selIdx = selIdx | 0;
@@ -1847,11 +2352,11 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
         g.collItem = [...bank.collItem];
       }
       const frame = rop3SendCommon(g, ctx.handset || {});
-      service.request(1, { selIdx }, (answer) => {
+      service.request(1, { selIdx }, (/** @type {any} */ answer) => {
         const slots = liveItemSlots();
         if (slots === undefined) return applyOutcome(rop3NetErrorOutcome(1));
         const draft = { ...g, cash: [...g.cash], collItem: [...g.collItem] };
-        const res = rop3MtxResult(draft, answer.result, answer.selIdx, { itemSlots: slots, policy: ctx.policy ?? null });
+        const res = /** @type {any} */ (rop3MtxResult(draft, answer.result, answer.selIdx, { itemSlots: slots, policy: ctx.policy ?? null }));
         if (res.to === 12 && saves && typeof saves.saveCashPurchase === 'function') {
           const saved = commitPurchase(saves, slots, draft, res);
           if (saved === false) return applyOutcome(rop3NetErrorOutcome(1));
@@ -1864,12 +2369,15 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
       return frame;
     },
     /** serverType 4 (SMS consent) / 5 (survey): frame + local answer. */
+        /**
+     * @param {any} serverType
+     */
     requestCommon(serverType) {
       rop3SetServerType(g, serverType);
       if (!localServiceEnabled(serverType)) return failRequest(serverType, null);
       if (serverType === 4) rop3SetSmsAccept(g, ctx.smsAccept ? 1 : 0);
       const frame = rop3SendCommon(g, ctx.handset || {});
-      service.request(serverType, {}, (answer) => {
+      service.request(serverType, {}, (/** @type {any} */ answer) => {
         if (!accepting()) { publish('rop3NetDropped', String(serverType)); return; }
         if (answer.packet) applyOutcome(rop3NetLibCB(g, 0x0a, answer.packet.length, answer.packet, { itemSlots: liveItemSlots(), policy: ctx.policy ?? null }));
       });
@@ -1888,37 +2396,29 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
  *  (frontPaper/frontAudio/frontExit/frontCashBank/frontRankLoad/
  *  frontRankLive/frontKgExists/frontMainSel/frontResetMainFrame).
  *  Server answers come from the net adapter (D1 local service). */
-export function createRoP3FrontAdapter(ctx = {}, deps = {}) {
-  const publish = makePublisher(ctx);
-  const state = {
-    mounted: false, surface: null, // 'inquiry'|'comm'|'cash'|'rankmain'|'surveymain'|'surveyq'|'net'|null
-    inq: null, comm: null, cash: null, rank: null, survey: null, surveyq: null, // frontmenu states (native globals: persistent)
-    net: createNetMenu(), netCm: nbCmEffState(), connRect: 0, page: -1,
-    touch: null, // MainFrame_setTouchPoint @0x6e0f4: ONE pending point, consumed by the Render tail
-    actCode: -1, // stuOnEvent @0x8fd84-@0x8fda4 / stuInitActCode @0x8fe18
-    conn: { armedAt: null, pending: false, serverType: 0, flag: 0 },
-    rankType: 0, rankLive: null, bank: { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0], itemSlots: [] },
-  };
-  const paper = () => callSeam(ctx.session, 'frontPaper');
-  const audio = (kind) => callSeam(ctx.session, 'frontAudio', kind);
-  // [P3-S23-01] CollMain_loadRes @0x8dc98 finishes before the element is
-  // installed (@0x6fc8c). A delivered key that changes the frame's state,
-  // an applying answer, or a surface change retires a front paint that has
-  // already built its call list. NetMenu_KeyPressed @0x82e1c returns with no
-  // calls or state write for keys its state ignores (state 12 ArrowUp ->
-  // @0x82f04); the shipped ARM64 bridge serializes frame (@0x1a888c) and key
-  // (@0x1a8a54) on the same mutex, so such a no-op can never cancel a paint.
-  // applyNetCalls does not bump: NetMenu_Render applies the connect timeout
-  // (@0x81b7c) inside the frame whose calls were already built.
-  let paintGen = 0;
-  function bumpFrame() { paintGen += 1; }
-  /** The state a front frame's describe reads, without the paper animation
-   *  (drawPaper advances it during the frame itself; open/exit bump instead).
-   *  handleKey compares this around its dispatch: only a key that actually
-   *  changes the frame retires the in-flight call list. */
-  function paintStateKey() {
+/**
+ * @param {any} ctx
+ * @param {any} deps
+ * @returns {any}
+ */
+/** @param {any} f @returns {any} */
+function rop3Front_paper(f) { return callSeam(f.ctx.session, 'frontPaper'); }
+
+/** @param {any} f @param {any} kind @returns {any} */
+function rop3Front_audio(f, kind) { return callSeam(f.ctx.session, 'frontAudio', kind); }
+
+/** @param {any} f @returns {any} */
+function rop3Front_bumpFrame(f) { f.paintGen += 1; }
+
+/** @param {any} f @returns {any} */
+function rop3Front_paintStateKey(f) {
+    /** @type {any[]} */
     const out = [];
     const seen = new Set();
+        /**
+     * @param {any} v
+     * @returns {any}
+     */
     const walk = (v) => {
       if (v === null) { out.push('null'); return; }
       const t = typeof v;
@@ -1945,469 +2445,580 @@ export function createRoP3FrontAdapter(ctx = {}, deps = {}) {
       out.push('}');
     };
     walk({
-      surface: state.surface, page: state.page, touch: state.touch, act: state.actCode,
-      paperMot: paper()?.paperMot ?? null, // the render gate; paperCell animates per frame
-      inq: state.inq, comm: state.comm, cash: state.cash, rank: state.rank,
-      survey: state.survey, surveyq: state.surveyq, net: state.net, netCm: state.netCm,
-      connRect: state.connRect, conn: state.conn, bank: state.bank,
+      surface: f.state.surface, page: f.state.page, touch: f.state.touch, act: f.state.actCode,
+      paperMot: f.paper()?.paperMot ?? null, // the render gate; paperCell animates per frame
+      inq: f.state.inq, comm: f.state.comm, cash: f.state.cash, rank: f.state.rank,
+      survey: f.state.survey, surveyq: f.state.surveyq, net: f.state.net, netCm: f.state.netCm,
+      connRect: f.state.connRect, conn: f.state.conn, bank: f.state.bank,
     });
     return out.join('');
   }
-  function frameToken() {
-    if (!state.mounted || !state.surface) return null;
-    return paintGen | 0;
-  }
-  const now = () => (typeof ctx.now === 'function' ? ctx.now() : Date.now());
-  const mainSel = () => callSeam(ctx.session, 'frontMainSel') ?? 0;
-  const arm = () => { state.conn.armedAt = now(); };
-  const disarm = () => { state.conn.armedAt = null; };
-  const loadBank = () => ({ cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0], itemSlots: [], ...(callSeam(ctx.session, 'frontCashBank') ?? {}) });
-  const T = (bank, id) => bankText(ctx.content?.() ?? null, bank, id) ?? '';
 
-  function initTouchPoint() {
-    state.touch = null; // MainFrame_initTouchPoint @0x6e1d8: pointX = -1, pointY = -1
-    state.actCode = -1; // stuInitActCode @0x8fe18: _stuActCode = -1
+/** @param {any} f @returns {any} */
+function rop3Front_frameToken(f) {
+    if (!f.state.mounted || !f.state.surface) return null;
+    return f.paintGen | 0;
   }
 
-  function exit(to, arg) {
-    bumpFrame();
-    state.surface = null;
-    initTouchPoint(); // MainFrame_initTouchPoint @0x6e1d8
-    publish('rop3Front', 'closed');
-    callSeam(ctx.session, 'frontExit', to, arg);
+/** @param {any} f @returns {any} */
+function rop3Front_now(f) { return typeof f.ctx.now === 'function' ? f.ctx.now() : Date.now(); }
+
+/** @param {any} f @returns {any} */
+function rop3Front_mainSel(f) { return callSeam(f.ctx.session, 'frontMainSel') ?? 0; }
+
+/** @param {any} f @returns {any} */
+function rop3Front_arm(f) {  f.state.conn.armedAt = f.now();  }
+
+/** @param {any} f @returns {any} */
+function rop3Front_disarm(f) {  f.state.conn.armedAt = null;  }
+
+/** @param {any} f @returns {any} */
+function rop3Front_loadBank(f) { return { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0], itemSlots: [], ...(callSeam(f.ctx.session, 'frontCashBank') ?? {}) }; }
+
+/** @param {any} f @param {any} bank @param {any} id @returns {any} */
+function rop3Front_T(f, bank, id) { return bankText(f.ctx.content?.() ?? null, bank, id) ?? ''; }
+
+/** @param {any} f @returns {any} */
+function rop3Front_initTouchPoint(f) {
+    f.state.touch = null; // MainFrame_initTouchPoint @0x6e1d8: pointX = -1, pointY = -1
+    f.state.actCode = -1; // stuInitActCode @0x8fe18: _stuActCode = -1
+  }
+
+/** @param {any} f @param {any} to @param {any} arg @returns {any} */
+function rop3Front_exit(f, to, arg) {
+    f.bumpFrame();
+    f.state.surface = null;
+    f.initTouchPoint(); // MainFrame_initTouchPoint @0x6e1d8
+    f.publish('rop3Front', 'closed');
+    callSeam(f.ctx.session, 'frontExit', to, arg);
     return `exit:${to}`;
   }
 
-  function open(target, full = 1) {
-    if (!state.mounted) throw new Error('rop3 front: open before mount');
-    bumpFrame();
-    initTouchPoint(); // stuSetPage @0x9017c -> MainFrame_ElementPointXY @0x6e298 -> initTouchPoint
-    if (target === 'inquiry') {
-      state.inq ??= createInqueryMenu(); state.inq.paper = paper();
-      openInqueryMenu(state.inq, full); state.page = ROP3_INQUERY.page;
-    } else if (target === 'comm') {
-      state.comm ??= createCommMenu(); state.comm.paper = paper();
-      openCommMenu(state.comm, full); audio('release'); state.page = 0x2c; // SM_ReleaseBgSnd @0x701c0
-    } else if (target === 'cash') {
-      state.bank = loadBank(); // both arms reload @0x6fbf4-@0x6fbfc
-      state.cash ??= createCashMain(); state.cash.paper = paper();
-      openCashMain(state.cash, full); state.page = 0x20;
-    } else if (target === 'rankmain') {
-      if (full) callSeam(ctx.session, 'frontRankLoad');
-      state.rank ??= createRankMain(paper()); state.rank.paper = paper();
-      openRankMain(state.rank, full); state.page = 0x2c; // no paper call
-    } else if (target === 'surveymain') {
-      state.survey ??= createSurveyMain(); state.survey.paper = paper();
-      openSurveyMain(state.survey, full); audio('release'); state.page = 0x25;
-    } else if (target === 'surveyq') {
-      state.surveyq ??= createSurveyQ();
-      openSurveyQ(state.surveyq, full);
-      state.surveyq.surveySel = s16(state.net.surveyRow); state.page = 0x27;
-    } else {
-      throw new Error(`rop3 front: unknown surface "${target}"`);
-    }
-    state.surface = target;
-    publish('rop3Front', target);
+/** @param {any} f @returns {any} */
+function make_rop3Front_frontOpeners(f) { return {
+        /**
+     * @param {any} full
+     */
+    inquiry(full) {
+      f.state.inq ??= createInqueryMenu(); f.state.inq.paper = f.paper();
+      openInqueryMenu(f.state.inq, full); f.state.page = ROP3_INQUERY.page;
+    },
+        /**
+     * @param {any} full
+     */
+    comm(full) {
+      f.state.comm ??= createCommMenu(); f.state.comm.paper = f.paper();
+      openCommMenu(f.state.comm, full); f.audio('release'); f.state.page = 0x2c; // SM_ReleaseBgSnd @0x701c0
+    },
+        /**
+     * @param {any} full
+     */
+    cash(full) {
+      f.state.bank = f.loadBank(); // both arms reload @0x6fbf4-@0x6fbfc
+      f.state.cash ??= createCashMain(); f.state.cash.paper = f.paper();
+      openCashMain(f.state.cash, full); f.state.page = 0x20;
+    },
+        /**
+     * @param {any} full
+     */
+    rankmain(full) {
+      if (full) callSeam(f.ctx.session, 'frontRankLoad');
+      f.state.rank ??= createRankMain(f.paper()); f.state.rank.paper = f.paper();
+      openRankMain(f.state.rank, full); f.state.page = 0x2c; // no paper call
+    },
+        /**
+     * @param {any} full
+     */
+    surveymain(full) {
+      f.state.survey ??= createSurveyMain(); f.state.survey.paper = f.paper();
+      openSurveyMain(f.state.survey, full); f.audio('release'); f.state.page = 0x25;
+    },
+        /**
+     * @param {any} full
+     */
+    surveyq(full) {
+      f.state.surveyq ??= createSurveyQ();
+      openSurveyQ(f.state.surveyq, full);
+      f.state.surveyq.surveySel = s16(f.state.net.surveyRow); f.state.page = 0x27;
+    },
+  }; }
+
+/** @param {any} f @param {any} target @param {any} full @returns {any} */
+function rop3Front_open(f, target, full = 1) {
+    if (!f.state.mounted) throw new Error('rop3 front: open before mount');
+    f.bumpFrame();
+    f.initTouchPoint(); // stuSetPage @0x9017c -> MainFrame_ElementPointXY @0x6e298 -> initTouchPoint
+    const opener = Object.hasOwn(f.frontOpeners, target) ? /** @type {any} */ (f.frontOpeners)[target] : null;
+    if (!opener) throw new Error(`rop3 front: unknown surface "${target}"`);
+    opener(full);
+    f.state.surface = target;
+    f.publish('rop3Front', target);
     return target;
   }
 
-  function execFront(v) {
+/** @param {any} f @param {any} v @returns {any} */
+function rop3Front_execFront(f, v) {
     if (!v) return 'none';
     if (v.verdict === 'open') {
-      if (v.target === 'mainmenu') return exit('mainmenu', v.full | 0);
-      if (v.target === 'startmenu') return exit('startmenu', 0);
-      return open(v.target, v.full ?? 0);
+      if (v.target === 'mainmenu') return f.exit('mainmenu', v.full | 0);
+      if (v.target === 'startmenu') return f.exit('startmenu', 0);
+      return f.open(v.target, v.full ?? 0);
     }
     if (v.verdict === 'net') {
-      netEnter(v.conn ?? null, v.state?.[0] ?? 0, v.state?.[1] ?? 0, v.connect ?? null);
+      f.netEnter(v.conn ?? null, v.state?.[0] ?? 0, v.state?.[1] ?? 0, v.connect ?? null);
       return 'net';
     }
     return v.verdict ?? 'none'; // 'answer' | 'move' | 'unhandled'
   }
 
-  function applyChange(desc) {
-    applyNetCalls(desc.calls);
-    if (desc.page !== null) state.page = desc.page;
-    publish('rop3NetPage', String(state.page));
-    publish('rop3NetState', String(s8(state.net.state))); // every changeNetState, not only the net adapter's answers
+/** @param {any} f @param {any} desc @returns {any} */
+function rop3Front_applyChange(f, desc) {
+    f.applyNetCalls(desc.calls);
+    if (desc.page !== null) f.state.page = desc.page;
+    f.publish('rop3NetPage', String(f.state.page));
+    f.publish('rop3NetState', String(s8(f.state.net.state))); // every changeNetState, not only the net adapter's answers
   }
-  function applyNetCalls(calls) {
+
+/** @param {any} f @returns {any} */
+function rop3Front_closeNetConn(f) { f.disarm(); f.state.conn.pending = false; f.state.conn.flag = 0; }
+
+/** @param {any} f @returns {any} */
+function make_rop3Front_netCallHandlers(f) { return new Map([
+    ['NetMenu_changeNetState', (/** @type {any} */ a, /** @type {any} */ b) => f.applyChange(rop3NetChangeState(f.state.net, b, { init: a !== 0 }))],
+    ['GameMenu_changePaperState', (/** @type {any} */ a) => f.paper()?.changePaperState(a)],
+    ['MenuFrame_changeCMCursorEff', (/** @type {any} */ a, /** @type {any} */ b) => nbChangeCmEff(f.state.netCm, a, b)],
+    // @0x9017c -> ElementPointXY -> initTouchPoint
+    ['stuSetPage', (/** @type {any} */ a) => { f.state.page = a; f.initTouchPoint(); }],
+    ['MainFrame_ElementPointXY', () => f.initTouchPoint()], // @0x6e298
+    ['MainFrame_initTouchPoint', () => f.initTouchPoint()], // @0x6e1d8
+    ['MainFrame_GetZero', () => callSeam(f.ctx.session, 'frontResetMainFrame')],
+    ['NetMenu_ClearConnWord', () => { f.state.connRect = 0; }], // _iConnRect @0x82714
+    // SM_ReleaseBgSnd @0x80d1c, MainFrame_ElementPointXY @0x80d64
+    ['NetMenu_SetElementFunc', () => { f.audio('release'); f.initTouchPoint(); }],
+    ['SM_PlayBg', () => f.audio('restore')], // the BGM_RELOAD triple ends here
+    ['NetMenu_setConnType', (/** @type {any} */ a) => { f.state.net.connType = s8(a); }],
+    ['Network_setRankType', (/** @type {any} */ a) => { f.state.rankType = s8(a); }],
+    ['Network_Connect', (/** @type {any} */ a) => f.netConnect(a)],
+    ['DSP_Connect', () => { f.disarm(); f.arm(); }], // @0x37830 DSP_Close then strd now @0x3784c
+    ['DSP_Close', f.closeNetConn],
+    ['Network_Close', f.closeNetConn],
+    ['NetMenu_setSurveyMenu', () => { f.state.net.surveyRow = 0; f.state.net.surveyAnswer = s8(f.deps.net?.globals?.surveyAnswer ?? 5); }],
+  ]); }
+
+/** @param {any} f @param {any} calls @returns {any} */
+function rop3Front_applyNetCalls(f, calls) {
+    // No-ops (documented): Text_loadText, GM_LoadImage, NetMenu_freeRes, SM_getPlayBgIdx,
+    // SM_loadBgSoundClip, MyTimer_setFrameRateMenu, GameData_setCashSwitch / GameData_saveType(1) (the net adapter
+    // already granted + persisted), DSP_setType, DSP_Download, Network_setSmsAccept, GameMenu_setPaperClrState,
+    // NetMenu_goMainMenu (a marker; the outcome's target executes it), and the
+    // Network_setMyData/setServerType/memset_phoneBuf/setMyPhoneNum/CashMain_getSelIdx/setCashValue/
+    // NetMenu_ArmConnTimer tuples (the net adapter owns the packet globals; the arm is the state.conn line).
     for (const [name, a, b] of calls) {
-      if (name === 'NetMenu_changeNetState') applyChange(rop3NetChangeState(state.net, b, { init: a !== 0 }));
-      else if (name === 'GameMenu_changePaperState') paper()?.changePaperState(a);
-      else if (name === 'MenuFrame_changeCMCursorEff') nbChangeCmEff(state.netCm, a, b);
-      else if (name === 'stuSetPage') { state.page = a; initTouchPoint(); } // @0x9017c -> ElementPointXY -> initTouchPoint
-      else if (name === 'MainFrame_ElementPointXY' || name === 'MainFrame_initTouchPoint') initTouchPoint(); // @0x6e298 / @0x6e1d8
-      else if (name === 'MainFrame_GetZero') callSeam(ctx.session, 'frontResetMainFrame');
-      else if (name === 'NetMenu_ClearConnWord') state.connRect = 0; // _iConnRect @0x82714
-      else if (name === 'NetMenu_SetElementFunc') { audio('release'); initTouchPoint(); } // SM_ReleaseBgSnd @0x80d1c, MainFrame_ElementPointXY @0x80d64
-      else if (name === 'SM_PlayBg') audio('restore'); // the BGM_RELOAD triple ends here
-      else if (name === 'NetMenu_setConnType') state.net.connType = s8(a);
-      else if (name === 'Network_setRankType') state.rankType = s8(a);
-      else if (name === 'Network_Connect') netConnect(a);
-      else if (name === 'DSP_Connect') { disarm(); arm(); } // @0x37830 DSP_Close then strd now @0x3784c
-      else if (name === 'DSP_Close' || name === 'Network_Close') { disarm(); state.conn.pending = false; state.conn.flag = 0; }
-      else if (name === 'NetMenu_setSurveyMenu') { state.net.surveyRow = 0; state.net.surveyAnswer = s8(deps.net?.globals?.surveyAnswer ?? 5); }
-      // no-ops (documented): Text_loadText, GM_LoadImage, MainFrame_ElementPointXY, NetMenu_freeRes, SM_getPlayBgIdx,
-      // SM_loadBgSoundClip, MyTimer_setFrameRateMenu, GameData_setCashSwitch / GameData_saveType(1) (the net adapter
-      // already granted + persisted), DSP_setType, DSP_Download, Network_setSmsAccept, GameMenu_setPaperClrState,
-      // NetMenu_goMainMenu (a marker; the outcome's target executes it), MainFrame_initTouchPoint, and the
-      // Network_setMyData/setServerType/memset_phoneBuf/setMyPhoneNum/CashMain_getSelIdx/setCashValue/
-      // NetMenu_ArmConnTimer tuples (the net adapter owns the packet globals; the arm is the state.conn line).
+      const handler = f.netCallHandlers.get(name);
+      if (handler) handler(a, b);
     }
   }
-  function execNet(o) {
+
+/** @param {any} f @param {any} o @returns {any} */
+function rop3Front_execNet(f, o) {
     if (!o || o.kind === 'ignore' || o.kind === 'touch-init') return o?.kind ?? 'none';
-    if (o.kind === 'goto') { applyNetCalls(o.calls); return gotoTarget(o.target, o.arg); }
-    if (o.kind === 'rowmove') { const m = nbSetMenu(2, 3, 6, s16(state.net.surveyRow)); if (!nbKeyUpDownRow(m, o.key)) nbKeyLeftRight(m, o.key); state.net.surveyRow = s16(m.cur); return 'rowmove'; }
+    if (o.kind === 'goto') { f.applyNetCalls(o.calls); return f.gotoTarget(o.target, o.arg); }
+    if (o.kind === 'rowmove') { const m = nbSetMenu(2, 3, 6, s16(f.state.net.surveyRow)); if (!nbKeyUpDownRow(m, o.key)) nbKeyLeftRight(m, o.key); f.state.net.surveyRow = s16(m.cur); return 'rowmove'; }
     if (o.kind === 'rowtail') {
       const calls = o.calls ?? [];
-      applyNetCalls(calls);
-      const goMain = calls.find((c) => c[0] === 'NetMenu_goMainMenu');
-      const q = calls.find((c) => c[0] === 'SurveyQ_OnMsgOpen');
-      if (goMain) return exit('mainmenu', goMain[1] | 0);
-      if (q) { open('surveyq', q[1] | 0); return 'surveyq'; }
+      f.applyNetCalls(calls);
+      const goMain = calls.find((/** @type {any} */ c) => c[0] === 'NetMenu_goMainMenu');
+      const q = calls.find((/** @type {any} */ c) => c[0] === 'SurveyQ_OnMsgOpen');
+      if (goMain) return f.exit('mainmenu', goMain[1] | 0);
+      if (q) { f.open('surveyq', q[1] | 0); return 'surveyq'; }
       return 'rowtail';
     }
-    if (o.kind === 'exit') return exit('exit', o.code); // MC_knlExit(0x1b), states 35/40 (DSP only)
-    applyNetCalls(o.calls ?? []); // 'state' | 'yesno' | 'connect' | 'dsp-connect' | 'dsp-download'
+    if (o.kind === 'exit') return f.exit('exit', o.code); // MC_knlExit(0x1b), states 35/40 (DSP only)
+    f.applyNetCalls(o.calls ?? []); // 'state' | 'yesno' | 'connect' | 'dsp-connect' | 'dsp-download'
     return o.kind;
   }
-  function gotoTarget(target, arg) {
-    if (target === 'RankMain') { open('rankmain', arg); return 'rankmain'; }
-    if (target === 'CashMain') { open('cash', arg); return 'cash'; }
-    if (target === 'CommMenu') { open('comm', arg); return 'comm'; }
-    if (target === 'MainMenu') return exit('mainmenu', arg | 0);
-    if (target === 'StartMenu') return exit('startmenu', 0);
-    if (target === 'OptMainMenu') return exit('optmain', 0);
+
+/** @param {any} f @param {any} target @param {any} arg @returns {any} */
+function rop3Front_gotoTarget(f, target, arg) {
+    if (target === 'RankMain') { f.open('rankmain', arg); return 'rankmain'; }
+    if (target === 'CashMain') { f.open('cash', arg); return 'cash'; }
+    if (target === 'CommMenu') { f.open('comm', arg); return 'comm'; }
+    if (target === 'MainMenu') return f.exit('mainmenu', arg | 0);
+    if (target === 'StartMenu') return f.exit('startmenu', 0);
+    if (target === 'OptMainMenu') return f.exit('optmain', 0);
     // 'LoadFrame_setLoadWhat' needs _isTitleToMenu != 0, never true off a menu (§1.1): fail loudly by name.
     throw new Error(`rop3 front: NetMenu goto ${target} is unreachable from a menu (_isTitleToMenu = 0)`);
   }
-  function netEnter(conn, init, s, connect) {
-    if (!state.mounted) throw new Error('rop3 front: open before mount');
-    bumpFrame();
-    state.surface = 'net'; publish('rop3Front', 'net');
+
+/** @param {any} f @param {any} conn @param {any} init @param {any} s @param {any} connect @returns {any} */
+function rop3Front_netEnter(f, conn, init, s, connect) {
+    if (!f.state.mounted) throw new Error('rop3 front: open before mount');
+    f.bumpFrame();
+    f.state.surface = 'net'; f.publish('rop3Front', 'net');
     if (connect !== null && connect !== undefined) { // SurveyMain @0x71404-@0x71418: changeNetState, setConnType, Connect
-      applyChange(rop3NetChangeState(state.net, s, { init: !!init }));
-      if (conn !== null && conn !== undefined) state.net.connType = s8(conn);
-      netConnect(connect);
+      f.applyChange(rop3NetChangeState(f.state.net, s, { init: !!init }));
+      if (conn !== null && conn !== undefined) f.state.net.connType = s8(conn);
+      f.netConnect(connect);
     } else { // RankMain_select / CashMain / CommMenu rows: setConnType then changeNetState
-      if (conn !== null && conn !== undefined) state.net.connType = s8(conn);
-      applyChange(rop3NetChangeState(state.net, s, { init: !!init }));
+      if (conn !== null && conn !== undefined) f.state.net.connType = s8(conn);
+      f.applyChange(rop3NetChangeState(f.state.net, s, { init: !!init }));
     }
   }
-  function netConnect(serverType) { // Network_Connect @0x7fe1c
-    const selIdx = s8(state.cash?.menu?.curSel ?? 0);
-    const begin = rop3NetConnectBegin(state.net, serverType, { flag: state.conn.flag, selIdx, cashTable: ROP3_CASH_PRICE });
-    applyNetCalls(begin.calls.filter((c) => c[0] !== 'Network_Close')); // closeFirst only matters with an open socket
-    publish('rop3NetState', String(s8(state.net.state))); // changeNetState(0,1) @0x7fe64 ran inside the descriptor
-    state.conn = { armedAt: now(), pending: true, serverType, flag: 1 }; // MC_knlCurrentTime @0x7fe78, flag=1 @0x7fe90, strd now @0x7fe94
-    const n = deps.net;
+
+/** @param {any} f @param {any} serverType @returns {any} */
+function rop3Front_netConnect(f, serverType) { // Network_Connect @0x7fe1c
+    const selIdx = s8(f.state.cash?.menu?.curSel ?? 0);
+    const begin = rop3NetConnectBegin(f.state.net, serverType, { flag: f.state.conn.flag, selIdx, cashTable: ROP3_CASH_PRICE });
+    f.applyNetCalls(begin.calls.filter((/** @type {any} */ c) => c[0] !== 'Network_Close')); // closeFirst only matters with an open socket
+    f.publish('rop3NetState', String(s8(f.state.net.state))); // changeNetState(0,1) @0x7fe64 ran inside the descriptor
+    f.state.conn = { armedAt: f.now(), pending: true, serverType, flag: 1 }; // MC_knlCurrentTime @0x7fe78, flag=1 @0x7fe90, strd now @0x7fe94
+    const n = f.deps.net;
     if (!n) throw new Error('rop3 front: Network_Connect without the net adapter');
     if (serverType === 0) {
-      state.rankLive = callSeam(ctx.session, 'frontRankLive') ?? {}; // RAM after RankMain(1)'s loadKGameData; GameFrame+0x4a for drawRankDetail
+      f.state.rankLive = callSeam(f.ctx.session, 'frontRankLive') ?? {}; // RAM after RankMain(1)'s loadKGameData; GameFrame+0x4a for drawRankDetail
       let surveyLive = null;
-      if (s8(state.net.connType) === 8 && state.surveyq) {
-        const surveySel = s8(state.surveyq.surveySel ?? 0);
-        const surveyQIdx = applyRoP3Patch(ctx.policy ?? null, 'ROP3-B29', 'ui:surveyQIdx', { surveySel }) ? surveySel * 2 : surveySel * 3;
+      if (s8(f.state.net.connType) === 8 && f.state.surveyq) {
+        const surveySel = s8(f.state.surveyq.surveySel ?? 0);
+        const surveyQIdx = applyRoP3Patch(f.ctx.policy ?? null, 'ROP3-B29', 'ui:surveyQIdx', { surveySel }) ? surveySel * 2 : surveySel * 3;
         surveyLive = {
           surveyQIdx,
-          selectAnswer0: state.surveyq.menus?.[0]?.curSel ?? 0,
-          selectAnswer1: state.surveyq.menus?.[1]?.curSel ?? 0,
+          selectAnswer0: f.state.surveyq.menus?.[0]?.curSel ?? 0,
+          selectAnswer1: f.state.surveyq.menus?.[1]?.curSel ?? 0,
         };
       }
-      n.requestRank(state.rankType, { ...state.rankLive, connType: state.net.connType, ...(surveyLive ?? {}) });
+      n.requestRank(f.state.rankType, { ...f.state.rankLive, connType: f.state.net.connType, ...(surveyLive ?? {}) });
     } else if (serverType === 1) n.requestPurchase(selIdx);
     else n.requestCommon(serverType);
   }
-  function onAnswer(res) { // the net adapter's deferred outcome (kinds 0/4/5: accept gate passed;
+
+/** @param {any} f @param {any} res @returns {any} */
+function rop3Front_onAnswer(f, res) { // the net adapter's deferred outcome (kinds 0/4/5: accept gate passed;
     // kind 1: always delivered, MTX_Result_CB has no guard [R#15])
-    if (state.surface === null) { // front closed: the net adapter already granted + persisted
-      publish('rop3NetLate', String(res.to ?? res.kind)); // deviation (§11): natively changeNetState(0,0xc) would
+    if (f.state.surface === null) { // front closed: the net adapter already granted + persisted
+      f.publish('rop3NetLate', String(res.to ?? res.kind)); // deviation (§11): natively changeNetState(0,0xc) would
       return; // install the NetMenu element over whatever runs
     }
-    bumpFrame();
-    if (state.surface !== 'net') { state.surface = 'net'; publish('rop3Front', 'net'); } // MTX_Result_CB -> changeNetState(0,0xc):
+    f.bumpFrame();
+    if (f.state.surface !== 'net') { f.state.surface = 'net'; f.publish('rop3Front', 'net'); } // MTX_Result_CB -> changeNetState(0,0xc):
     // SetElementFunc @0x80d1c re-installs the NetMenu element
-    applyNetCalls(res.calls ?? []); // changeNetState(0,to) + Network_Close / the Error triple
-    if (res.tailClose) { disarm(); state.conn.pending = false; state.conn.flag = 0; }
+    f.applyNetCalls(res.calls ?? []); // changeNetState(0,to) + Network_Close / the Error triple
+    if (res.tailClose) { f.disarm(); f.state.conn.pending = false; f.state.conn.flag = 0; }
   }
-  deps.net?.setOutcomeSink((res) => onAnswer(res), { accept: () => state.conn.pending && state.surface === 'net' && s8(state.net.state) === 1 });
 
-  /** MainFrame_HideNotify @0x6e5f4 (the unconditional onPauseApp target
-   *  @0x84e18) calls the ACTIVE element's installed hide callback before it
-   *  stops the menu timer. NetMenu_SetElementFunc @0x80d10 installs
-   *  NetMenu_HideNotify @0x80ccc for the NetMenu element: connType 4/5 return
-   *  (@0x80ce0-@0x80ce8), the live _isConnect byte 0 returns (@0x80cf0-
-   *  @0x80cfc), otherwise it tails Network_Error @0x7f740 — state 2
-   *  (23 for serverType 4) then Network_Close @0x7f6c8 (disarm + flag 0).
-   *  A cancelled request therefore fails the accept gate and the deferred
-   *  local answer is dropped, exactly like a real socket closed on pause. */
-  function hideNotify() {
-    if (!state.mounted || state.surface !== 'net') return 'none'; // no other front element installs a notify
-    const out = rop3NetHideNotify(state.net, state.conn.flag, { serverType: deps.net?.globals?.serverType ?? 0 });
+/** @param {any} f @returns {any} */
+function rop3Front_hideNotify(f) {
+    if (!f.state.mounted || f.state.surface !== 'net') return 'none'; // no other front element installs a notify
+    const out = rop3NetHideNotify(f.state.net, f.state.conn.flag, { serverType: f.deps.net?.globals?.serverType ?? 0 });
     if (!out.error) return 'none';
-    bumpFrame();
-    applyNetCalls(out.errorOutcome.calls); // Network_Error triple: changeNetState(0,2|0x17), rate, Close
-    publish('rop3NetHide', String(out.errorOutcome.to));
+    f.bumpFrame();
+    f.applyNetCalls(out.errorOutcome.calls); // Network_Error triple: changeNetState(0,2|0x17), rate, Close
+    f.publish('rop3NetHide', String(out.errorOutcome.to));
     return 'net-error';
   }
 
-  function handleKey(code) {
-    if (!state.mounted || !state.surface) return 'none';
+/** @param {any} f @param {any} code @returns {any} */
+function rop3Front_handleKey(f, code) {
+    if (!f.state.mounted || !f.state.surface) return 'none';
     // NetMenu_KeyPressed @0x82e1c ignores several keys without calls or state
     // writes (state 12 ArrowUp -> the return at @0x82f04), and the native
     // frame/key mutex (bridge 0x1a888c/0x1a8a54) means such a key cannot
     // retire a paint. Open/exit/netEnter/onAnswer still bump explicitly.
-    const before = paintStateKey();
+    const before = f.paintStateKey();
     let result;
-    switch (state.surface) {
-      case 'inquiry': result = execFront(inqueryMenuKeyPressed(state.inq, code)); break;
+    switch (f.state.surface) {
+      case 'inquiry': result = f.execFront(inqueryMenuKeyPressed(f.state.inq, code)); break;
       case 'comm': {
-        const v = commMenuKeyPressed(state.comm, code);
-        if (code === -16) audio('restore'); // @0x71524 before MainMenu_OnMsgOpen(0)
-        result = execFront(v);
+        const v = commMenuKeyPressed(f.state.comm, code);
+        if (code === -16) f.audio('restore'); // @0x71524 before MainMenu_OnMsgOpen(0)
+        result = f.execFront(v);
         break;
       }
-      case 'cash': result = execFront(cashMainKeyPressed(state.cash, code, state.bank.cash, mainSel())); break;
-      case 'rankmain': result = execFront(rankMainKeyPressed(state.rank, code)); break;
+      case 'cash': result = f.execFront(cashMainKeyPressed(f.state.cash, code, f.state.bank.cash, f.mainSel())); break;
+      case 'rankmain': result = f.execFront(rankMainKeyPressed(f.state.rank, code)); break;
       case 'surveymain': {
-        const v = surveyMainKeyPressed(state.survey, code);
-        if (v.verdict === 'open' && v.target === 'mainmenu') audio('restore'); // @0x713d4/@0x7141c
-        result = execFront(v);
+        const v = surveyMainKeyPressed(f.state.survey, code);
+        if (v.verdict === 'open' && v.target === 'mainmenu') f.audio('restore'); // @0x713d4/@0x7141c
+        result = f.execFront(v);
         break;
       }
-      case 'surveyq': result = execFront(surveyQKeyPressed(state.surveyq, code)); break;
-      case 'net': result = execNet(rop3NetKey(state.net, code, { selIdx: s8(state.cash?.menu?.curSel ?? 0), kgExists: callSeam(ctx.session, 'frontKgExists') === true, policy: ctx.policy ?? null })); break;
+      case 'surveyq': result = f.execFront(surveyQKeyPressed(f.state.surveyq, code)); break;
+      case 'net': result = f.execNet(rop3NetKey(f.state.net, code, { selIdx: s8(f.state.cash?.menu?.curSel ?? 0), kgExists: callSeam(f.ctx.session, 'frontKgExists') === true, policy: f.ctx.policy ?? null })); break;
       default: return 'none';
     }
-    if (paintStateKey() !== before) bumpFrame(); // a changed frame retires its in-flight call list
+    if (f.paintStateKey() !== before) f.bumpFrame(); // a changed frame retires its in-flight call list
     return result;
   }
 
-  function actAt(lx, ly) {
-    const layouts = typeof ctx.touch === 'function' ? ctx.touch() : ctx.touchLayouts;
+/** @param {any} f @param {any} lx @param {any} ly @returns {any} */
+function rop3Front_actAt(f, lx, ly) {
+    const layouts = typeof f.ctx.touch === 'function' ? f.ctx.touch() : f.ctx.touchLayouts;
     const pages = layouts?.['td/T_D_MM']?.pages ?? [];
-    const ids = state.surface === 'surveyq' ? [state.page, 0x28] : [state.page];
+    const ids = f.state.surface === 'surveyq' ? [f.state.page, 0x28] : [f.state.page];
     for (const id of ids) {
       const page = pages[id];
       if (!page) continue;
-      const z = page.zones.find((zn) => lx - (page.originX ?? 0) >= zn.x1 && lx - (page.originX ?? 0) < zn.x2
+      const z = page.zones.find((/** @type {any} */ zn) => lx - (page.originX ?? 0) >= zn.x1 && lx - (page.originX ?? 0) < zn.x2
         && ly - (page.originY ?? 0) >= zn.y1 && ly - (page.originY ?? 0) < zn.y2);
       if (z) return z.act;
     }
     return -1;
   }
 
-  /** The render-time paper gate of the active surface: FALSE means the frame
-   *  returns before checkTouchPoint and the pending point survives.
-   *   InqueryMenu_Render @0x70a20 / CommMenu_Render @0x70848 /
-   *   CashMain_Render @0x6ff64 / SurveyMain_Render @0x6fd38 compare the
-   *   paper motion with 0x11; NetMenu_Render @0x81828 accepts 0x11-0x12;
-   *   RankMain_Render @0x705a4 and SurveyQ_Render @0x82978 have no gate. */
-  function touchInputOpen(surface, mot) {
+/** @param {any} f @param {any} surface @param {any} mot @returns {any} */
+function rop3Front_touchInputOpen(f, surface, mot) {
     switch (surface) {
       case 'inquiry': return rop3InqueryInputOpen(mot);
       case 'comm': return rop3CommInputOpen(mot);
       case 'cash': return rop3CashInputOpen(mot);
       case 'surveymain': return rop3SurveyInputOpen(mot);
-      case 'rankmain': return rop3RankInputOpen(mot);
-      case 'surveyq': return rop3SurveyQInputOpen(mot);
+      case 'rankmain': return /** @type {any} */ (rop3RankInputOpen)(mot);
+      case 'surveyq': return /** @type {any} */ (rop3SurveyQInputOpen)(mot);
       case 'net': return (((u8(mot ?? -1) - 0x11) & 0xff) <= 1); // @0x81828: (mot-0x11)<=1
       default: return true;
     }
   }
 
-  /** Import-code touch-down: MainFrame_PointPress @0x6e464 calls stuOnEvent
-   *  @0x8fc5c before MainFrame_setTouchPoint @0x6e0f4. stuOnEvent updates
-   *  act on every DOWN (@0x8fd84-@0x8fda4). MainFrame_setTouchPoint keeps
-   *  the pending point while x > 0 (@0x6e118-@0x6e124 cmp ip,#0 / bxgt); a
-   *  pending point with x <= 0 (e.g. 0) is replaced. The element's Render
-   *  tail consumes both. No element acts on the point here — see consumeTouch. */
-  function handlePointer(lx, ly) {
-    if (!state.mounted || !state.surface || !Number.isFinite(lx) || !Number.isFinite(ly)) return 'none';
-    state.actCode = actAt(lx, ly); // stuOnEvent updates act on every DOWN
-    const retained = state.touch !== null && state.touch.lx > 0; // @0x6e118-@0x6e124
+/** @param {any} f @param {any} lx @param {any} ly @returns {any} */
+function rop3Front_handlePointer(f, lx, ly) {
+    if (!f.state.mounted || !f.state.surface || !Number.isFinite(lx) || !Number.isFinite(ly)) return 'none';
+    f.state.actCode = f.actAt(lx, ly); // stuOnEvent updates act on every DOWN
+    const retained = f.state.touch !== null && f.state.touch.lx > 0; // @0x6e118-@0x6e124
     if (!retained) {
-      state.touch = { lx, ly };
+      f.state.touch = { lx, ly };
     }
-    const gated = !touchInputOpen(state.surface, paper()?.paperMot);
+    const gated = !f.touchInputOpen(f.state.surface, f.paper()?.paperMot);
     return gated ? 'paper-moving' : (retained ? 'touch-dropped' : 'touch-pending');
   }
 
-  /** The Render tail: CommMenu_Render @0x70920-@0x70934 / InqueryMenu_Render
-   *  @0x70ac4-@0x70ae0 / SurveyMain_Render @0x6fdd0-@0x6fde0 /
-   *  NetMenu_Render @0x81a6c-@0x81a88 / CashMain_Render @0x6ff74 run
-   *  stuExistActCode (+ MainFrame_isTouchState @0x6e198 on all but
-   *  SurveyMain) AFTER the frame's draws, then checkTouchPoint, whose every
-   *  arm ends in MainFrame_initTouchPoint @0x6e1d8 + stuInitActCode @0x8fe18.
-   *  The mutation therefore belongs to the frame being painted: the
-   *  selection/screen it changes is visible from the NEXT paint. */
-  function consumeTouch(bound = state.surface) {
-    const t = state.touch;
-    const act = state.actCode;
+/** @param {any} f @param {any} v @returns {any} */
+function rop3Front_touchOutcomeKey(f, v) {
+    if (v.outcome === 'cancel') return f.handleKey(-16);
+    if (v.outcome === 'activate') return f.handleKey(-5);
+    return v.outcome;
+  }
+
+/** @param {any} f @param {any} act @returns {any} */
+function rop3Front_consumeNetTouch(f, act) {
+    // NetMenu_checkTouchPoint @0x80aa4
+    const v = rop3NetTouch(f.state.net, act < 0 ? 0xffff : act);
+    if (v.kind === 'key') return f.handleKey(v.key);
+    if (v.kind === 'yesno') { f.applyNetCalls(v.calls); return 'yesno'; }
+    return v.kind;
+  }
+
+/** @param {any} f @param {any} bound @returns {any} */
+function rop3Front_consumeTouch(f, bound = f.state.surface) {
+    const t = f.state.touch;
+    const act = f.state.actCode;
     if (!t && act === -1) return 'none';
     const surface = bound;
-    if (!surface) { initTouchPoint(); return 'none'; }
-    if (!touchInputOpen(surface, paper()?.paperMot)) return 'none'; // Render returned early; point and act survive
-    initTouchPoint(); // MainFrame_initTouchPoint @0x6e1d8 + stuInitActCode @0x8fe18
+    if (!surface) { f.initTouchPoint(); return 'none'; }
+    if (!f.touchInputOpen(surface, f.paper()?.paperMot)) return 'none'; // Render returned early; point and act survive
+    f.initTouchPoint(); // MainFrame_initTouchPoint @0x6e1d8 + stuInitActCode @0x8fe18
+    const lx = t ? t.lx : -1;
+    const ly = t ? t.ly : -1;
     switch (surface) {
       case 'inquiry': { // InqueryMenu_checkTouchPoint @0x6f474
-        const v = inqueryMenuCheckTouchByAct(state.inq, act);
-        return v.outcome === 'cancel' ? handleKey(v.key) : v.outcome;
+        const v = inqueryMenuCheckTouchByAct(f.state.inq, act);
+        return v.outcome === 'cancel' ? f.handleKey(v.key) : v.outcome;
       }
-      case 'comm': { // CommMenu_checkTouchPoint @0x7049c
-        const v = commMenuCheckTouch(state.comm, t ? t.lx : -1, t ? t.ly : -1, act);
-        if (v.outcome === 'cancel') return handleKey(-16);
-        if (v.outcome === 'activate') return handleKey(-5);
-        return v.outcome;
-      }
-      case 'cash': { // CashMain_checkTouchPoint @0x6f4f8
-        const v = cashMainCheckTouchByAct(state.cash, act);
-        if (v.outcome === 'cancel') return handleKey(-16);
-        if (v.outcome === 'activate') return handleKey(-5);
-        return v.outcome;
-      }
-      case 'rankmain': { // RankMain_checkTouchPoint @0x70394
-        const v = rankMainCheckTouch(state.rank, t ? t.lx : -1, t ? t.ly : -1, act);
-        if (v.outcome === 'cancel') return handleKey(-16);
-        if (v.outcome === 'activate') return handleKey(-5);
-        return v.outcome;
-      }
+      case 'comm': // CommMenu_checkTouchPoint @0x7049c
+        return f.touchOutcomeKey(commMenuCheckTouch(f.state.comm, lx, ly, act));
+      case 'cash': // CashMain_checkTouchPoint @0x6f4f8
+        return f.touchOutcomeKey(cashMainCheckTouchByAct(f.state.cash, act));
+      case 'rankmain': // RankMain_checkTouchPoint @0x70394
+        return f.touchOutcomeKey(rankMainCheckTouch(f.state.rank, lx, ly, act));
       case 'surveymain': { // SurveyMain_checkTouchPoint @0x6f59c: a miss is NOT consumed (stuExistActCode==0 returns before the scan)
-        if (act === -1) { state.touch = t; return 'none'; }
-        const v = surveyMainCheckTouchByAct(state.survey, act);
-        if (v.outcome === 'cancel') return handleKey(-16);
-        if (v.outcome === 'activate') return handleKey(-5);
-        return v.outcome;
+        if (act === -1) { f.state.touch = t; return 'none'; }
+        return f.touchOutcomeKey(surveyMainCheckTouchByAct(f.state.survey, act));
       }
-      case 'surveyq': { // SurveyQ_checkTouchPoint @0x80158
-        const v = surveyQCheckTouchByAct(state.surveyq, act);
-        if (v.outcome === 'cancel') return handleKey(-16);
-        if (v.outcome === 'activate') return handleKey(-5);
-        return v.outcome;
-      }
-      case 'net': { // NetMenu_checkTouchPoint @0x80aa4
-        const v = rop3NetTouch(state.net, act < 0 ? 0xffff : act);
-        if (v.kind === 'key') return handleKey(v.key);
-        if (v.kind === 'yesno') { applyNetCalls(v.calls); return 'yesno'; }
-        return v.kind;
-      }
+      case 'surveyq': // SurveyQ_checkTouchPoint @0x80158
+        return f.touchOutcomeKey(surveyQCheckTouchByAct(f.state.surveyq, act));
+      case 'net':
+        return f.consumeNetTouch(act);
       default: return 'none';
     }
   }
 
-  function describeFront(env) {
-    const surface = state.surface;
-    const st = { inquiry: state.inq, comm: state.comm, cash: state.cash, rankmain: state.rank, surveymain: state.survey, surveyq: state.surveyq }[surface];
+/** @param {any} f @param {any} env @returns {any} */
+function rop3Front_describeFront(f, env) {
+    const surface = f.state.surface;
+    const st = /** @type {any} */ ({ inquiry: f.state.inq, comm: f.state.comm, cash: f.state.cash, rankmain: f.state.rank, surveymain: f.state.survey, surveyq: f.state.surveyq })[surface];
     st.paper = env.paper; st.bgCell = env.bgCell; st.frame = env.frameNo;
-    const ms = mainSel();
+    const ms = f.mainSel();
     let plan;
-    if (surface === 'inquiry') plan = describeRoP3Inquery(st, { mainSel: ms, notice: T('t/T_MAINM', 0) }, env.maxFrame, env.lcd);
-    else if (surface === 'comm') plan = describeRoP3Comm(st, { mainSel: ms, labels: [T('t/T_SKL', 0), T('t/T_SKL', 1)] }, env.maxFrame, env.lcd);
-    else if (surface === 'cash') plan = describeRoP3Cash(st, { mainSel: ms, title: T('t/T_SKL', 1), labels: [0, 1, 2, 3, 4].map((i) => T('t/T_CASH', i)), descs: [5, 6, 7, 8, 9].map((i) => T('t/T_CASH', i)), switches: state.bank.cash, won: T('t/T_CASH', 21), purchased: [10, 11, 12].map((i) => T('t/T_CASH', i)) }, env.maxFrame, env.lcd);
-    else if (surface === 'rankmain') plan = describeRoP3Rank(st, { mainSel: ms, title: T('t/T_SKL', 0), labels: [T('t/T_MAINM', 25), T('t/T_MAINM', 26)], descs: [T('t/T_MAINM', 27), T('t/T_MAINM', 28)] }, env.maxFrame, env.lcd);
-    else if (surface === 'surveymain') plan = describeRoP3Survey(st, { body: T('t/T_MAINM', 40), yes: T('t/T_SYS', 0), no: T('t/T_SYS', 1) }, env.maxFrame, env.lcd);
+    if (surface === 'inquiry') plan = describeRoP3Inquery(st, { mainSel: ms, notice: f.T('t/T_MAINM', 0) }, env.maxFrame, env.lcd);
+    else if (surface === 'comm') plan = describeRoP3Comm(st, { mainSel: ms, labels: [f.T('t/T_SKL', 0), f.T('t/T_SKL', 1)] }, env.maxFrame, env.lcd);
+    else if (surface === 'cash') plan = describeRoP3Cash(st, { mainSel: ms, title: f.T('t/T_SKL', 1), labels: [0, 1, 2, 3, 4].map((i) => f.T('t/T_CASH', i)), descs: [5, 6, 7, 8, 9].map((i) => f.T('t/T_CASH', i)), switches: f.state.bank.cash, won: f.T('t/T_CASH', 21), purchased: [10, 11, 12].map((i) => f.T('t/T_CASH', i)) }, env.maxFrame, env.lcd);
+    else if (surface === 'rankmain') plan = describeRoP3Rank(st, { mainSel: ms, title: f.T('t/T_SKL', 0), labels: [f.T('t/T_MAINM', 25), f.T('t/T_MAINM', 26)], descs: [f.T('t/T_MAINM', 27), f.T('t/T_MAINM', 28)] }, env.maxFrame, env.lcd);
+    else if (surface === 'surveymain') plan = describeRoP3Survey(st, { body: f.T('t/T_MAINM', 40), yes: f.T('t/T_SYS', 0), no: f.T('t/T_SYS', 1) }, env.maxFrame, env.lcd);
     else {
-      const { qid, aids } = surveyQIds(st, ctx.policy ?? null);
-      plan = describeRoP3SurveyQ(st, { quest: T('t/T_SURVEY', qid), answers: aids.map((id) => T('t/T_SURVEY', id)) }, env.maxFrame, env.lcd, { policy: ctx.policy ?? null });
+      const { qid, aids } = surveyQIds(st, f.ctx.policy ?? null);
+      plan = describeRoP3SurveyQ(st, { quest: f.T('t/T_SURVEY', qid), answers: aids.map((id) => f.T('t/T_SURVEY', id)) }, env.maxFrame, env.lcd, { policy: f.ctx.policy ?? null });
     }
     if (plan.next?.cm) st.cm = plan.next.cm;
     if (surface === 'surveyq' && plan.next) {
       st.cursorCell = plan.next.cursorCell; st.state = plan.next.state; st.frm = plan.next.frm;
       st.num = plan.next.num; st.okCell = plan.next.okCell; st.menus = plan.next.menus;
     }
-    if (plan.event) execFront(plan.event); // SurveyQ finish -> changeNetState(0,6)
+    if (/** @type {any} */ (plan).event) f.execFront(/** @type {any} */ (plan).event); // SurveyQ finish -> changeNetState(0,6)
     return plan;
   }
 
-  function frame() {
-    if (!state.mounted || !state.surface) return null;
-    if (state.surface === 'net') {
-      const g = deps.net?.globals ?? {};
+/** @param {any} f @returns {any} */
+function rop3Front_frame(f) {
+    if (!f.state.mounted || !f.state.surface) return null;
+    if (f.state.surface === 'net') {
+      const g = f.deps.net?.globals ?? {};
       return {
         surface: 'net',
         mode: 'calls',
-        consume: () => consumeTouch('net'),
-        describe: (env) => {
+        consume: () => f.consumeTouch('net'),
+        describe: (/** @type {any} */ env) => {
           // [mfix A-02] bound to the surface that started the frame: if it
           // closed/changed during the host's awaited art load, drop the frame.
-          if (state.surface !== 'net') return null;
-          const fx = { cm: state.netCm, connRect: state.connRect };
+          if (f.state.surface !== 'net') return null;
+          const fx = { cm: f.state.netCm, connRect: f.state.connRect };
           // NetMenu_Render @0x81808 state 34 enters 0x81b78 and calls
           // Network_checkConnTime there (0x81b7c), then still draws the
           // connecting graphic + seven progress cells (0x81b80..0x81c60) even
           // when the check installed state 43. The timeout's state/callback
           // changes therefore land AFTER this frame's calls were built; the
           // failure notice (T_SKL16) is drawn by the NEXT render.
-          const calls = describeRoP3NetMenuCalls(state.net, {
-            records: g.records ?? [], rankCount: g.rankCount ?? 0, rankFlag: state.rankLive?.rankFlag ?? 0,
-            cashSel: state.cash?.menu?.curSel ?? 0, isTouchPhone: 1, year: g.surveyA ?? 0, month: g.surveyB ?? 0, textOf: env.text, policy: ctx.policy ?? null,
+          const calls = describeRoP3NetMenuCalls(f.state.net, {
+            records: g.records ?? [], rankCount: g.rankCount ?? 0, rankFlag: f.state.rankLive?.rankFlag ?? 0,
+            cashSel: f.state.cash?.menu?.curSel ?? 0, isTouchPhone: 1, year: g.surveyA ?? 0, month: g.surveyB ?? 0, textOf: env.text, policy: f.ctx.policy ?? null,
           }, fx, env);
-          state.connRect = fx.connRect;
+          f.state.connRect = fx.connRect;
           // Network_checkConnTime @0x7fca0 samples MC_knlCurrentTime at
           // 0x7fcc0 INSIDE Render (state 1/34 at 0x81b7c, state 36 at
           // 0x81c64), after the background/paper gating and after this
           // frame's calls were built. Sample late here rather than at
           // frame() time, which the host may await through the art load.
-          const liveState = s8(state.net.state);
-          if ((liveState === 1 || liveState === 34 || liveState === 36) && state.conn.armedAt !== null) {
-            const check = rop3NetCheckConnTime(state.net, {
-              startHi: 0, startLo: 0, elapsedMs: now() - state.conn.armedAt, serverType: deps.net?.globals?.serverType ?? 0,
-            });
+          const liveState = s8(f.state.net.state);
+          if ((liveState === 1 || liveState === 34 || liveState === 36) && f.state.conn.armedAt !== null) {
+            const check = /** @type {any} */ (rop3NetCheckConnTime(f.state.net, {
+              startHi: 0, startLo: 0, elapsedMs: f.now() - f.state.conn.armedAt, serverType: f.deps.net?.globals?.serverType ?? 0,
+            }));
             if (check.kind === 'error' || check.timeout) {
-              state.conn.pending = false;
-              applyNetCalls(check.calls);
+              f.state.conn.pending = false;
+              f.applyNetCalls(check.calls);
             }
           }
-          calls.consume = () => consumeTouch('net');
+          /** @type {any} */ (calls).consume = () => f.consumeTouch('net');
           if (!env?.deferConsume) {
-            consumeTouch('net'); // NetMenu_Render tail @0x81a6c, after every draw
+            f.consumeTouch('net'); // NetMenu_Render tail @0x81a6c, after every draw
           }
           return calls;
         },
       };
     }
-    const boundSurface = state.surface; // [mfix A-02] frame binding (see the net branch)
+    const boundSurface = f.state.surface; // [mfix A-02] frame binding (see the net branch)
     return {
       surface: boundSurface, mode: 'ops',
-      consume: () => consumeTouch(boundSurface),
-      describe: (env) => {
-        if (state.surface !== boundSurface) return { dropped: true, draws: [], next: { bgCell: env.bgCell } };
-        const plan = describeFront(env);
-        consumeTouch(boundSurface); // CommMenu_Render tail @0x70920 / InqueryMenu_Render @0x70ac4 / ...
+      consume: () => f.consumeTouch(boundSurface),
+      describe: (/** @type {any} */ env) => {
+        if (f.state.surface !== boundSurface) return { dropped: true, draws: [], next: { bgCell: env.bgCell } };
+        const plan = f.describeFront(env);
+        f.consumeTouch(boundSurface); // CommMenu_Render tail @0x70920 / InqueryMenu_Render @0x70ac4 / ...
         return plan;
       },
     };
   }
 
+const ROP3_FRONT_FNS = Object.freeze({
+  paper: rop3Front_paper,
+  audio: rop3Front_audio,
+  bumpFrame: rop3Front_bumpFrame,
+  paintStateKey: rop3Front_paintStateKey,
+  frameToken: rop3Front_frameToken,
+  now: rop3Front_now,
+  mainSel: rop3Front_mainSel,
+  arm: rop3Front_arm,
+  disarm: rop3Front_disarm,
+  loadBank: rop3Front_loadBank,
+  T: rop3Front_T,
+  initTouchPoint: rop3Front_initTouchPoint,
+  exit: rop3Front_exit,
+  open: rop3Front_open,
+  execFront: rop3Front_execFront,
+  applyChange: rop3Front_applyChange,
+  closeNetConn: rop3Front_closeNetConn,
+  applyNetCalls: rop3Front_applyNetCalls,
+  execNet: rop3Front_execNet,
+  gotoTarget: rop3Front_gotoTarget,
+  netEnter: rop3Front_netEnter,
+  netConnect: rop3Front_netConnect,
+  onAnswer: rop3Front_onAnswer,
+  hideNotify: rop3Front_hideNotify,
+  handleKey: rop3Front_handleKey,
+  actAt: rop3Front_actAt,
+  touchInputOpen: rop3Front_touchInputOpen,
+  handlePointer: rop3Front_handlePointer,
+  touchOutcomeKey: rop3Front_touchOutcomeKey,
+  consumeNetTouch: rop3Front_consumeNetTouch,
+  consumeTouch: rop3Front_consumeTouch,
+  describeFront: rop3Front_describeFront,
+  frame: rop3Front_frame,
+});
+
+/** @param {any} ctx @param {any} deps @returns {any} */
+export function createRoP3FrontAdapter(ctx = {}, deps = {}) {
+  const publish = makePublisher(ctx);
+  /** @type {any} */ const state = {
+    mounted: false, surface: null,
+    inq: null, comm: null, cash: null, rank: null, survey: null, surveyq: null,
+    net: createNetMenu(), netCm: nbCmEffState(), connRect: 0, page: -1,
+    touch: null, actCode: -1,
+    conn: { armedAt: null, pending: false, serverType: 0, flag: 0 },
+    rankType: 0, rankLive: null, bank: { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0], itemSlots: [] },
+  };
+  /** @type {any} */ const f = { ctx, deps, state, publish, paintGen: 0 };
+  for (const [k, fn] of Object.entries(ROP3_FRONT_FNS)) {
+    f[k] = (/** @type {any[]} */ ...args) => /** @type {any} */ (fn)(f, ...args);
+  }
+  f.frontOpeners = make_rop3Front_frontOpeners(f);
+  f.netCallHandlers = make_rop3Front_netCallHandlers(f);
+  deps.net?.setOutcomeSink((/** @type {any} */ res) => f.onAnswer(res), { accept: () => state.conn.pending && state.surface === 'net' && s8(state.net.state) === 1 });
   return Object.freeze({
     surface: 'front',
-    mount() { state.mounted = true; initTouchPoint(); publish('rop3Front', 'closed'); return true; },
+        /**
+     */
+    mount() { f.state.mounted = true; f.initTouchPoint(); f.publish('rop3Front', 'closed'); return true; },
+        /**
+     */
     tick() { return 0; },
+        /**
+     */
     paint() { return null; },
-    handlePointer,
-    handleClientPointer: clientPointer(ctx, handlePointer),
-    handleKey,
-    dismiss() { return handleKey(-16) !== 'none'; },
-    unmount() { state.mounted = false; state.surface = null; initTouchPoint(); publish('rop3Front', 'closed'); return true; },
+    handlePointer: f.handlePointer,
+    handleClientPointer: clientPointer(f.ctx, f.handlePointer),
+    handleKey: f.handleKey,
+        /**
+     */
+    dismiss() { return f.handleKey(-16) !== 'none'; },
+        /**
+     */
+    unmount() { f.state.mounted = false; f.state.surface = null; f.initTouchPoint(); f.publish('rop3Front', 'closed'); return true; },
+        /**
+     */
     status() {
       return {
-        mounted: state.mounted, surface: state.surface, netState: s8(state.net.state),
-        connType: s8(state.net.connType), page: state.page, pending: state.conn.pending,
-        armed: state.conn.armedAt !== null, menuSel: state.net.menuSel,
+        mounted: f.state.mounted, surface: f.state.surface, netState: s8(f.state.net.state),
+        connType: s8(f.state.net.connType), page: f.state.page, pending: f.state.conn.pending,
+        armed: f.state.conn.armedAt !== null, menuSel: f.state.net.menuSel,
       };
     },
-    open,
-    enterNet: ({ conn, init, state: s, connect = null }) => netEnter(conn, init, s, connect),
-    hideNotify,
-    frame,
-    frameToken,
-    cashBag: () => state.bank.itemSlots,
+    open: f.open,
+    enterNet: (/** @type {any} */ { conn, init, state: s, connect = null }) => f.netEnter(conn, init, s, connect),
+    hideNotify: f.hideNotify,
+    frame: f.frame,
+    frameToken: f.frameToken,
+    cashBag: () => f.state.bank.itemSlots,
   });
 }
 
-/** Wire the persisted pack-3 cash lane into the VM's map-load cursor reset.
+/* Wire the persisted pack-3 cash lane into the VM's map-load cursor reset.
  *
  *  GameData_setCashSwitch @0x4f1a4 writes switch 0 = 1 for the event-notice
  *  purchase (slot 0 @0x4f264 -> @0x4f318) and for the full bundle (slot 4
@@ -2419,6 +3030,11 @@ export function createRoP3FrontAdapter(ctx = {}, deps = {}) {
  *  see RoP3GameSession._world3LoadMap); the hook reads the ext=1 c_d lane.
  *  Returns false when no saves adapter is available (the VM then keeps the
  *  fresh-bank 0, exactly the calloc'd native switch). */
+/**
+ * @param {any} session
+ * @param {any} saves
+ * @returns {any}
+ */
 export function wireRoP3CashCursor(session, saves) {
   if (!session || !saves || typeof saves.loadCashData !== 'function') return false;
   if (!session.world3Hooks) session.world3Hooks = {};
@@ -2430,6 +3046,11 @@ export function wireRoP3CashCursor(session, saves) {
 
 /* ------------------------------- composition ---------------------------- */
 /** One-call mount of the whole layer (shape of createRoP2HostAdapters). */
+/**
+ * @param {any} ctx
+ * @param {any} _
+ * @returns {any}
+ */
 export function createRoP3HostAdapters(ctx = {}, { only = null, autoMount = false } = {}) {
   const factories = {
     audio: createRoP3AudioAdapter,
@@ -2446,6 +3067,7 @@ export function createRoP3HostAdapters(ctx = {}, { only = null, autoMount = fals
     hud: createRoP3HudAdapter,
     collection: createRoP3CollectionAdapter,
   };
+  /** @type {any} */
   const adapters = {};
   for (const [name, factory] of Object.entries(factories)) {
     if (only && !only.includes(name)) continue;
@@ -2471,7 +3093,13 @@ export function createRoP3HostAdapters(ctx = {}, { only = null, autoMount = fals
 }
 
 /** Frame pump helper: tick+paint the given adapters in one call. */
+/**
+ * @param {any} adapters
+ * @param {any} dtMs
+ * @returns {any}
+ */
 export function pumpRoP3Adapters(adapters, dtMs) {
+  /** @type {any} */
   const report = {};
   for (const [name, adapter] of Object.entries(adapters)) {
     const ran = adapter.tick(dtMs);
@@ -2483,6 +3111,11 @@ export function pumpRoP3Adapters(adapters, dtMs) {
 
 /* --------------------------- run-start driver --------------------------- */
 // loadDataType's legs are synchronous: the result card opens on the persisted state.
+/**
+ * @param {any} name
+ * @param {any} value
+ * @returns {any}
+ */
 function requireSyncLoad(name, value) {
   if (value && typeof value.then === 'function') {
     throw new Error(`rop3 run driver: ${name} must be synchronous (loadDataType persists before the result card opens)`);
@@ -2490,7 +3123,7 @@ function requireSyncLoad(name, value) {
   return value;
 }
 
-/** The ONE place the run-start order is defined (the app's startRoP3Run
+/* The ONE place the run-start order is defined (the app's startRoP3Run
  *  calls this). Native `GameData_loadDataType @0x4e920` + `LoadFrame lw3`:
  *   - new / gameinit (modes 0 / 3, @0x4e980): `resetRun({ wipeMeta:true })`
  *       (initDGameData + initKGameData), then `saves.freshRunBag()` →
@@ -2515,15 +3148,29 @@ function requireSyncLoad(name, value) {
  * [P3-C26] `prepare('restart'|'gameinit')` runs `loadDataType(2|3)` synchronously
  * at the 예 answer BEFORE the result card opens; the following `start(mode)` on
  * the card's key is `LoadFrame_setLoadWhat(3)` only. */
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit = null, audio = null, title = null, resetRun = null, onSaveError = null } = {}) {
   let busy = false;
+  /** @type {any} */
   let prepared = null; // [P3-C26] { mode, decoded } — loadDataType(2|3) already ran at the 예 answer
+  /** @type {any[]} */
   const order = [];
+    /**
+   * @param {any} message
+   * @param {any} cause
+   * @returns {any}
+   */
   function rejectSave(message = '저장된 게임을 읽을 수 없습니다.', cause = undefined) {
     onSaveError?.(message);
     throw new Error(message, { cause });
   }
-  /** GameData_loadDataType modes 0/3 @0x4e980-@0x4e9b0 (no lw3). */
+  /* GameData_loadDataType modes 0/3 @0x4e980-@0x4e9b0 (no lw3). */
+    /**
+   * @returns {any}
+   */
   function loadDataFresh() {
     let bag;
     try { bag = saves?.freshRunBag?.({ requireReadable: true }); }
@@ -2536,7 +3183,10 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
       if (saves.writeFreshRun({ withKg: true }) === false) rejectSave('새 게임을 저장하지 못했습니다.');
     }
   }
-  /** GameData_loadDataType mode 2 @0x4e950-@0x4e968 (no lw3); the keep-meta record or null. */
+  /* GameData_loadDataType mode 2 @0x4e950-@0x4e968 (no lw3); the keep-meta record or null. */
+    /**
+   * @returns {any}
+   */
   function loadDataRestart() {
     if (typeof dgReinit !== 'function') {
       throw new Error('rop3 host seam MISSING: dgReinit (mode-2 initDGameData must run BEFORE loadRun({full:false}))');
@@ -2552,6 +3202,10 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
     }
     return decoded;
   }
+    /**
+   * @param {any} mode
+   * @returns {any}
+   */
   function continueRun(mode) {
     if (typeof saves.hasRunSave === 'function' && saves.hasRunSave() !== true) {
       if (saves.canStartWithoutSave?.() === false) rejectSave();
@@ -2572,6 +3226,10 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
     }
     return { mode, decoded };
   }
+    /**
+   * @param {any} mode
+   * @returns {Promise<any>}
+   */
   async function freshRun(mode) {
     if (typeof newGame !== 'function') throw new Error('rop3 run driver: new-game handler required');
     loadDataFresh();
@@ -2583,12 +3241,15 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
     busy: () => busy,
     order: () => order.slice(),
     prepared: () => (prepared ? prepared.mode : null),
-    /** [P3-C26] RestartQ_KeyPressed 예 @0x8f2dc/@0x8f2e0 = loadDataType(2) and GameInit_KeyPressed 예
+    /* [P3-C26] RestartQ_KeyPressed 예 @0x8f2dc/@0x8f2e0 = loadDataType(2) and GameInit_KeyPressed 예
      *  @0x8f1d8/@0x8f1dc = loadDataType(3) — every write included — run BEFORE RestartSaved_OnMsgOpen
      *  @0x8f2e8 / InitComp_OnMsgOpen @0x8f1e4 open the result card. Synchronous. Mode 2 with no
      *  stored run throws before any write. The next start(mode) is LoadFrame lw3 only.
      *  [S19-05] 'new' is StartMenu_select's fresh branch @0x8ee1c-@0x8ee28: GameData_loadDataType(0)
      *  and nothing else — the opening itself is the NEXT start('new') (LoadFrame_Process). */
+        /**
+     * @param {any} mode
+     */
     prepare(mode) {
       // never let a card open on an unwritten store: a busy driver refuses loudly
       if (busy) throw new Error('rop3 run driver: busy (a run start is in flight)');
@@ -2614,6 +3275,9 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
         busy = false;
       }
     },
+        /**
+     * @param {any} mode
+     */
     async start(mode) {
       if (busy) return null;
       if (typeof saves?.loadRun !== 'function') {
@@ -2626,7 +3290,7 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
         if (!pre) order.length = 0;
         callSeam(session, 'titleOnPhase', 'exit');
         order.push('title-exit');
-        try { audio?.handle?.({ type: 'title', phase: 'exit' }); } catch { /* reducer-owned */ }
+        try { audio?.handle?.({ type: 'title', phase: 'exit' }); } catch { /* expected: reducer-owned audio errors never block the exit sequence */ }
         title?.unmount?.();
         if (pre) {
           // [P3-C26] InitComp / RestartSaved key (@0x8e340-@0x8e348 / @0x8e378-@0x8e380):

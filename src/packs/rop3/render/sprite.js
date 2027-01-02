@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) sprite frame/motion model — third-generation grammar
+// @ts-check
+/* GAME-PACK 3 (RoP3) sprite frame/motion model — third-generation grammar
  * (`SP_loadSprite @0x8b3d8`, parsed by `src/resources/rop3/sprites.js`),
  * `SP_drawSprite @0x8af58` / `SP_drawSpriteEff @0x8a99c` addressing and
  * `Objects_drawObject @0x83abc` motion, validated against
@@ -138,54 +139,54 @@ export {
   simulateRuntimeCollision3, IMAGE_CHILD_STRIDE, PART_SKIP_BYTE, COL_BOX_SENTINEL,
 };
 
-/** Caller flag byte (SP_drawSprite stack arg, tested @0x8b02c-0x8b338). */
-export const DRAW_FLAGS = {
+/* Caller flag byte (SP_drawSprite stack arg, tested @0x8b02c-0x8b338). */
+export const /** @type {any} */ DRAW_FLAGS = {
   EXTENT_Y_POS: 0x01,  // y += s16(extentY(word)) >> 1   (0x8b31c-0x8b334)
   EXTENT_Y_NEG: 0x04,  // y -= (extentY >> 1)            (0x8b018-0x8b028)
   EXTENT_X_POS: 0x08,  // x += s16(extentX(word)) >> 1   (0x8b02c-0x8b04c)
   EXTENT_X_NEG: 0x20,  // x -= (extentX >> 1)            (0x8b2ec-0x8b318)
 };
 
-/** Room objects always draw plain-positioned (`mov ip,#0x12` @0x83bf8/0x83d80
+/* Room objects always draw plain-positioned (`mov ip,#0x12` @0x83bf8/0x83d80
  * in Objects_drawObject; extent bits stay clear). */
 export const ROOM_DRAW_FLAGS = 0x12;
 
-/** Wide-part DM_DrawEffect mode/scale selector — from the FINAL byte p8,
+/* Wide-part DM_DrawEffect mode/scale selector — from the FINAL byte p8,
  * NOT p4 (ldrb part+8 @0x8b0b8; `ands #3` @0x8b0c8 mode, `lsr #2` @0x8b0e0
  * scale; {0:0x10 plain @0x8b0e4, 1:mirror-8 @0x8b0ec, 2/3:mirror-4}). */
-export const EFFECT_MODE = { 0: 0x10, 1: 8, 2: 4, 3: 4 };
+export const /** @type {any} */ EFFECT_MODE = { 0: 0x10, 1: 8, 2: 4, 3: 4 };
 
-/** Anchor SP_drawSprite hardcodes for EVERY part path into the GM/DM blit
+/* Anchor SP_drawSprite hardcodes for EVERY part path into the GM/DM blit
  * family (narrow a9 @0x8b294, wide a16 @0x8b108/@0x8b128, mirror a10
  * @0x8b210/@0x8b21c): 0x12 = HCENTER|VCENTER in GM_CalcAnchor @0x5ad74 —
  * each part is centred on its own anchor point (per-part `-(w>>1), -(h>>1)`,
  * scaled destination size at scale != 100, @0x5dbe8-0x5dc94). */
 export const PART_ANCHOR = ANCHOR_CENTER;
 
-/** Narrow part render type (b0>>5)&3 -> blit op + DM flip slot
+/* Narrow part render type (b0>>5)&3 -> blit op + DM flip slot
  * (@0x8b1f4-0x8b20c decode, @0x8b268 mirror bl, @0x8b2e4 plain bl).
  * Type 0's slot value is the mirror/flip word DM_DrawImage hardcodes
  * `mov r1,#0x10 / str r1,[sp,#0x24] @0x39ad8` — NOT the 0x12 anchor
  * (that is a9 @0x8b294, modelled as PART_ANCHOR on every emitted part). */
-export const NARROW_OPS = {
+export const /** @type {any} */ NARROW_OPS = {
   0: { op: 'drawImage', mode: 0x10 },
   1: { op: 'drawImageMirror', mode: 8 },
   2: { op: 'drawImageMirror', mode: 4 },
   3: { op: 'drawImageMirror', mode: 4 }, // never observed in data
 };
 
-/** Particle popups: pool slot stride 0x44, cell byte at slot+0x40
+/* Particle popups: pool slot stride 0x44, cell byte at slot+0x40
  * (`mov r7,#0x44; mul` / `add sl,r0,#0x40` @0x83fe4-0x84000 in
  * Objects_drawParticle @0x83f9c). */
 export const PARTICLE_SLOT_STRIDE = 0x44;
 export const PARTICLE_CELL_OFFSET = 0x40;
 
-const s8 = (v) => (v >= 128 ? v - 256 : v);
-const s16 = (v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xffff)) | 0);
+const s8 = (/** @type {any} */ v) => (v >= 128 ? v - 256 : v);
+const s16 = (/** @type {any} */ v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xffff)) | 0);
 
 /* ------------------------------------------------------------------ motion */
 
-/** Hold byte (desc+0x19) regimes, Objects_drawObject @0x83db4-0x83dd4 (kind 3)
+/* Hold byte (desc+0x19) regimes, Objects_drawObject @0x83db4-0x83dd4 (kind 3)
  * and @0x83c5c-0x83c68 (kind 1):
  *  0   animate, end detection on  (Objects_setMotion @0x83694 scripted value)
  *  1   animate, end detection off (Objects_loadObject loader default for EVERY
@@ -193,7 +194,7 @@ const s16 = (v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xff
  *      room sprites loop forever)
  *  255 frozen: no advance at all (kind-3 check `cmp #0xff; beq` @0x83db8;
  *      written by the end path via `mvn` @0x83df8/0x83c88) */
-export const MOTION_HOLD = Object.freeze({ ANIMATED: 0, LOADER: 1, FROZEN: 0xff });
+export const /** @type {any} */ MOTION_HOLD = Object.freeze({ ANIMATED: 0, LOADER: 1, FROZEN: 0xff });
 
 /** Loader default: every placed room object/overlay starts action 0, dir 0,
  * cell 0, hold = 1 -> animates and loops forever. */
@@ -204,30 +205,30 @@ export function createLoadedMotionState3() {
 /** Motion state for a scripted `Objects_setMotion(kind, slot, action, hold)`
  * reset. Default hold 0 = "animate with end detection"; pass
  * MOTION_HOLD.LOADER for the native placed-object default. */
-export function createMotionState3({ hold = 0 } = {}) {
+export function createMotionState3(/** @type {any} */ { hold = 0 } = {}) {
   return { cell: 0, hold };
 }
 
-/**
+/*
  * SP_drawSprite cell selection (@0x8afbc-0x8aff4): cells outside
  * [0, maxFrame] (s8 math) draw cell 0 and the CLAMPED value is what gets
  * stored back by the caller — the direct clamp+report, RoP2-identical.
  */
-export function resolveDrawnCell3(record, action, dir, cell) {
+export function resolveDrawnCell3(/** @type {any} */ record, /** @type {any} */ action, /** @type {any} */ dir, /** @type {any} */ cell) {
   const maxFrame = getMaxFrame3(record, action, dir);
   if (maxFrame < 0) return { maxFrame, drawnCell: 0, valid: false };
   if (cell < 0 || cell > maxFrame) return { maxFrame, drawnCell: 0, valid: false };
   return { maxFrame, drawnCell: cell, valid: true };
 }
 
-/** The record's first parsed cell — the one at blob offset 0
+/* The record's first parsed cell — the one at blob offset 0
  * (partStreamOrigin byte; the part blob is a verbatim copy of
  * res[origin:EOF], struct+0x24 @0x8ba1c-0x8ba3c). SP_drawSprite reads the
  * cell word's u32 blob offset with no "was it written" test (@0x8b000
  * `ldr r5,[r4,#4]`): an unwritten word (unused dir, cellCount-0 dir,
  * dirCount<=0 action, action >= G for kind 1 — calloc'd blocks) is 0 and
  * addresses THIS cell, so such addressing draws the first parsed cell. */
-export function firstParsedCell3(record) {
+export function firstParsedCell3(/** @type {any} */ record) {
   for (const act of record.actions) {
     if (act.empty) continue;
     for (const dr of act.dirs) {
@@ -241,8 +242,8 @@ export function firstParsedCell3(record) {
 
 /** True when a cell puts at least one blit on screen (a cell whose parts are
  * all 0x7F skip records is as empty as F==0: the draw loop emits nothing). */
-export function cellHasDrawables3(cell) {
-  return !!cell && cell.partCount > 0 && cell.parts.some((p) => !p.skip);
+export function cellHasDrawables3(/** @type {any} */ cell) {
+  return !!cell && cell.partCount > 0 && cell.parts.some((/** @type {any} */ p) => !p.skip);
 }
 
 /** Index of the first cell of (action, dir) with drawable parts within
@@ -250,7 +251,7 @@ export function cellHasDrawables3(cell) {
  * RoP3 corpus have empty leading cells (e.g. `s/SPR_CH_02` a6..a9,
  * `sno/SPR_NO_102` a0d0) — the animation's first real frame sits at a cell
  * index > 0. */
-export function firstNonEmptyCell3(record, action, dir) {
+export function firstNonEmptyCell3(/** @type {any} */ record, /** @type {any} */ action, /** @type {any} */ dir) {
   const maxFrame = getMaxFrame3(record, action, dir);
   const dr = record.actions[action]?.dirs[dir];
   if (!dr) return -1;
@@ -260,7 +261,7 @@ export function firstNonEmptyCell3(record, action, dir) {
   return -1;
 }
 
-/**
+/*
  * Full native addressing decision for one draw call, mirroring
  * Objects_drawObject + SP_drawSprite/SP_drawSpriteEff entry order:
  *  - s8(action) >= s8(actionCount) -> SKIPPED: Objects_drawObject returns at
@@ -273,7 +274,7 @@ export function firstNonEmptyCell3(record, action, dir) {
  *    word's blob offset 0 -> `firstParsedCell3` (native quirk; reported with
  *    `wordZero: true`) — drawnCell stays the clamped frame (the return).
  */
-export function resolveRuntimeTarget3(record, actionArg, dirArg, cell) {
+export function resolveRuntimeTarget3(/** @type {any} */ record, /** @type {any} */ actionArg, /** @type {any} */ dirArg, /** @type {any} */ cell) {
   const action = s8(actionArg);                  // ldrsb desc+0x17 (0x83d58)
   const dir = s8(dirArg);                        // ldrsb desc+0x18 (0x83d70)
   const actionCount = s8(record.header.actionCount); // SP_getActionCnt @0x8a954
@@ -292,7 +293,7 @@ export function resolveRuntimeTarget3(record, actionArg, dirArg, cell) {
   return { skipped: false, maxFrame, drawnCell, target: wordTarget, wordZero: !!wordTarget };
 }
 
-/**
+/*
  * Advance the motion state after one draw, faithful to Objects_drawObject.
  * kind 'object' (room `sno` sprites, record+0x44 counter): advances every
  * animated frame (@0x83dc0-0x83dd0 u8 +1); hold=1 (loader default) loops
@@ -308,7 +309,7 @@ export function resolveRuntimeTarget3(record, actionArg, dirArg, cell) {
  * kind 'particle' (`po/` popups, Objects_drawParticle): +1 on EVERY draw call,
  * unconditional — no hold byte, no parity gate (@0x84034-0x84044).
  */
-export function advanceMotion3(state, record, action, dir, drawnCell, options = {}) {
+export function advanceMotion3(/** @type {any} */ state, /** @type {any} */ record, /** @type {any} */ action, /** @type {any} */ dir, /** @type {any} */ drawnCell, /** @type {any} */ options = {}) {
   const { kind = 'object', animate = true, gateOpen = true } = options;
   const policy = options.policy ?? state.policy ?? null;
   const maxFrame = getMaxFrame3(record, action, dir);
@@ -349,13 +350,13 @@ export function advanceMotion3(state, record, action, dir, drawnCell, options = 
 
 /* ------------------------------------------------------------------- draw */
 
-/** Container child resolution: `images[b0 & 0x1f] + child*24` (stride grew
+/* Container child resolution: `images[b0 & 0x1f] + child*24` (stride grew
  * from RoP2's 16: Gbm_CreateImage callocs 0x18-byte records @0x5a74c-0x5a758
  * and the draw multiplies by #0x18 @0x8b1fc/0x8b28c; the draw copies the
  * child's words at child+4 (+ the u16 w/h pair the extent math reads at
  * child+2/child+4 via `ldrh` @0x8b7d4/0x8b824). Containers are
  * `{children:[...]}` (or bare arrays). */
-export function resolvePartImage3(images, part, previous = null) {
+export function resolvePartImage3(/** @type {any} */ images, /** @type {any} */ part, /** @type {any} */ previous = null) {
   const entry = images ? images[part.image] : null;
   // native sticky: `cmp lr,#0; movne r6,lr` @0x8b1d8 — a null slot keeps the
   // previous part's container; slot 0 is always loaded by the callers.
@@ -367,6 +368,131 @@ export function resolvePartImage3(images, part, previous = null) {
 }
 
 /**
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function spriteOrigin(arg) {
+  const { x, y, flags, extents } = arg;
+  let originX = x;
+  let originY = y;
+  if (extents) {
+    if (flags & DRAW_FLAGS.EXTENT_Y_POS) originY += extents.extentY >> 1;
+    if (flags & DRAW_FLAGS.EXTENT_Y_NEG) originY -= extents.extentY >> 1;
+    if (flags & DRAW_FLAGS.EXTENT_X_POS) originX += extents.extentX >> 1;
+    if (flags & DRAW_FLAGS.EXTENT_X_NEG) originX -= extents.extentX >> 1;
+  }
+  return { originX, originY };
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function buildSpritePartBase(arg) {
+  const { part, container, childRecord, originX, originY } = arg;
+  const anchorWidth = childRecord ? childRecord.width ?? childRecord.w ?? null : null;
+  const anchorHeight = childRecord ? childRecord.height ?? childRecord.h ?? null : null;
+  // Native SP_drawSprite hardcodes GM/DM anchor 0x12 on EVERY part path
+  // (@0x8b294 narrow, @0x8b108/@0x8b128 wide, @0x8b210/@0x8b21c mirror).
+  // NARROW: GM_CalcAnchor @0x5ad74 centres the part's top-left at anchor
+  // point MINUS half its own box (per-part). WIDE: the box below is the
+  // SCALED destination size (srcW*scaleX/100 @0x5dbe8-0x5dc94) but the
+  // actual placement is per-case (see the wide arm); `base.left/top` is
+  // only the narrow answer, overridden for wide. At scale!=100 the
+  // *StretchClip565 blitters feed GM_CalcAnchor the SCALED box (ARM signed
+  // /100 truncation; scale = p4<<2 / p5<<2, 100 on the proven fast path
+  // @0x5bdcc-0x5bdd0). left/top are null ONLY when the child box is
+  // unresolved (lenient bindings) — a never-blittable command.
+  const partX = originX + part.x;              // native ANCHOR POINT (@0x8b168 asr #24)
+  const partY = originY + part.y;              // native ANCHOR POINT (@0x8b16c asr #24)
+  let boxWidth = anchorWidth;
+  let boxHeight = anchorHeight;
+  if (part.wide && Number.isInteger(boxWidth) && Number.isInteger(boxHeight)) {
+    boxWidth = Math.trunc((anchorWidth * (part.param << 2)) / 100);
+    boxHeight = Math.trunc((anchorHeight * (part.p5 << 2)) / 100);
+  }
+  const [left, top] = Number.isInteger(boxWidth) && boxWidth >= 0
+    && Number.isInteger(boxHeight) && boxHeight >= 0
+    ? applyAnchor(partX, partY, boxWidth, boxHeight, ANCHOR_CENTER)
+    : [null, null];
+  return {
+    image: part.image,
+    imageSlot: part.image,                     // b0 & 0x1F (@0x8b1c4, 0 in all data)
+    child: part.child,
+    childByteOffset: part.child * IMAGE_CHILD_STRIDE,
+    container: container || null,
+    width: anchorWidth,
+    height: anchorHeight,
+    x: partX,                                  // ANCHOR POINT — consumers must draw at left/top
+    y: partY,                                  // (narrow centred; wide per-case §1.3)
+    anchor: ANCHOR_CENTER,                     // the 0x12 SP_drawSprite hardcodes (PART_ANCHOR)
+    anchorWidth: Number.isInteger(boxWidth) ? boxWidth : null,   // scaled box (untransposed)
+    anchorHeight: Number.isInteger(boxHeight) ? boxHeight : null,
+    left,                                      // narrow: x - anchorWidth>>1 (wide overrides)
+    top,                                       // narrow: y - anchorHeight>>1 (wide overrides)
+  };
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function spriteWidePart(arg) {
+  const { frame, base, part } = arg;
+  // DM_DrawEffect (@0x8b170, bl @0x8b0bc-@0x8b128): args p4<<2 / p5<<2 /
+  // p6<<1 / p7 verbatim with fixed selectors 5 and 0x12; mode/scale split
+  // from the FINAL byte p8 (@0x8b0c8 `ands #3`, @0x8b0e0 `lsr #2`).
+  // PLACEMENT is uniformly CENTRED (guest3.arm32 verification):
+  // SP_drawSprite @0x8af58 -> GM_DrawImageRotateClip @0x5afcc (plain) or
+  // GM_DrawImageBlendingRotateClip @0x5b27c (blend). Both call GM_CalcAnchorR @0x5add8,
+  // which no-ops anchor 0x12 at angle 0/180/90/270 (only tests bits 8/0x20/1/4).
+  // Angle 0 & 180 pass hard-coded anchor 0x12 to non-rotating 565 leaves:
+  //   plain: mov r3,#0x12 @0x5b0dc -> GM_DrawImageMirrorClip565 @0x62498
+  //   blend: mov r3,#0x12 @0x5b3a4 -> GM_DrawImageBlendingClip565 @0x607b0
+  // Each leaf calls GM_CalcAnchor @0x5ad74 (`bl #0x5ad74` @0x62500 and @0x60860),
+  // which for 0x12 subtracts w>>1 and h>>1. Rotated (90/270) and Stretch leaves
+  // also invoke GM_CalcAnchor @0x5ad74.
+  // Uniform rule: EVERY wide part is centred on its post-scale, post-transpose
+  // footprint: (partX - footW>>1, partY - footH>>1).
+  const boxWidth = base.anchorWidth;
+  const boxHeight = base.anchorHeight;
+  const partX = base.x;
+  const partY = base.y;
+  const angle = part.p6 << 1;
+  const blend = part.p8 >> 2;
+  const transposed = angle === 90 || angle === 270;
+  const footW = Number.isInteger(boxWidth) ? (transposed ? boxHeight : boxWidth) : null;
+  const footH = Number.isInteger(boxHeight) ? (transposed ? boxWidth : boxHeight) : null;
+  const resolved = Number.isInteger(footW) && Number.isInteger(footH);
+  const [placedLeft, placedTop] = !resolved
+    ? [null, null] // unresolved box -> no blit coordinate (fail closed)
+    : applyAnchor(partX, partY, footW, footH, ANCHOR_CENTER);
+  frame.parts.push({
+    ...base,
+    op: 'drawEffect',
+    mode: EFFECT_MODE[part.p8 & 3],
+    mirror: (part.p8 & 3) !== 0,             // effect mode 8/4 = DM_DrawImageMirror flips
+    scale: blend,
+    alpha255: part.p7,
+    angle,
+    transposed,
+    boxW: Number.isInteger(footW) ? footW : null,   // blit footprint (post-transpose)
+    boxH: Number.isInteger(footH) ? footH : null,
+    left: placedLeft,                        // native placement: top-left or centred
+    top: placedTop,
+    effectArgs: part.effectArgs,
+    effectParams: {
+      arg4: part.param << 2,
+      arg5: part.p5 << 2,
+      arg6: part.p6 << 1,
+      arg7: part.p7,
+      p8: part.p8,
+    },
+  });
+}
+
+/*
  * Build the draw-command list for one (action, dir, cell) — the canvas
  * renderer's per-object per-tick work, the direct RoP2 `drawSpriteCell` shape
  * with 24-byte child addressing. Parts carry the native ANCHOR POINT in
@@ -401,7 +527,36 @@ export function resolvePartImage3(images, part, previous = null) {
  * out-of-range action — Objects_drawObject returns before the draw and the
  * counter store (@0x83d54-0x83d60).
  */
-export function drawSpriteCell3(record, images, {
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function spritePushPart(arg) {
+  const { frame, part, images, bindings, record, drawnCell, originX, originY } = arg;
+  let sticky = arg.sticky;
+  if (part.skip) return sticky; // 0x7F: consumed 4 bytes (0x8b1a0), emits nothing
+  const entry = images ? images[part.image] : null;
+  if (entry) sticky = entry;                   // sticky-null @0x8b1d8-0x8b1dc
+  const { container, childRecord } = resolvePartImage3(images, part, sticky);
+  if (bindings === 'strict' && !childRecord) {
+    // Native keeps reading `container + child*24` past the container's real
+    // children (stride @0x8b1fc) — a malformed binding is silent memory
+    // garbage there. The port fails closed BEFORE mutating anything.
+    throw new Error(`rop3 sprite: ${record.name} cell ${drawnCell} part ${frame.parts.length}: `
+      + `images[${part.image}]+child*${IMAGE_CHILD_STRIDE} (child ${part.child}) does not resolve `
+      + `(container ${container ? 'present' : 'MISSING'})`);
+  }
+  const base = buildSpritePartBase({ part, container, childRecord, originX, originY });
+  if (part.wide) spriteWidePart({ frame, base, part });
+  else {
+    const { op, mode } = NARROW_OPS[part.type];
+    frame.parts.push({ ...base, op, mode, mirror: part.type !== 0 });
+  }
+  return sticky;
+}
+
+export function drawSpriteCell3(/** @type {any} */ record, /** @type {any} */ images, /** @type {any} */ {
   action = 0, dir = 0, cell = 0, x = 0, y = 0,
   flags = ROOM_DRAW_FLAGS, extents = null, firstFrame = true, bindings = 'lenient',
 } = {}) {
@@ -422,127 +577,17 @@ export function drawSpriteCell3(record, images, {
       target = getCell3(record, action, dir, drawnCell);
     }
   }
-  const frame = {
+  const /** @type {any} */ frame = {
     op: 'sprite', name: record.name, action, dir, drawnCell, wordZero: runtime.wordZero,
     skipped: false, x, y, flags, parts: [], box: target ? target.box : null,
   };
   if (!target || target.partCount === 0) return frame;
 
-  let originX = x;
-  let originY = y;
-  if (extents) {
-    if (flags & DRAW_FLAGS.EXTENT_Y_POS) originY += extents.extentY >> 1;
-    if (flags & DRAW_FLAGS.EXTENT_Y_NEG) originY -= extents.extentY >> 1;
-    if (flags & DRAW_FLAGS.EXTENT_X_POS) originX += extents.extentX >> 1;
-    if (flags & DRAW_FLAGS.EXTENT_X_NEG) originX -= extents.extentX >> 1;
-  }
+  const { originX, originY } = spriteOrigin({ x, y, flags, extents });
 
   let sticky = null;
   for (const part of target.parts) {
-    if (part.skip) continue; // 0x7F: consumed 4 bytes (0x8b1a0), emits nothing
-    const entry = images ? images[part.image] : null;
-    if (entry) sticky = entry;                   // sticky-null @0x8b1d8-0x8b1dc
-    const { container, childRecord } = resolvePartImage3(images, part, sticky);
-    if (bindings === 'strict' && !childRecord) {
-      // Native keeps reading `container + child*24` past the container's real
-      // children (stride @0x8b1fc) — a malformed binding is silent memory
-      // garbage there. The port fails closed BEFORE mutating anything.
-      throw new Error(`rop3 sprite: ${record.name} cell ${drawnCell} part ${frame.parts.length}: `
-        + `images[${part.image}]+child*${IMAGE_CHILD_STRIDE} (child ${part.child}) does not resolve `
-        + `(container ${container ? 'present' : 'MISSING'})`);
-    }
-    const anchorWidth = childRecord ? childRecord.width ?? childRecord.w ?? null : null;
-    const anchorHeight = childRecord ? childRecord.height ?? childRecord.h ?? null : null;
-    // Native SP_drawSprite hardcodes GM/DM anchor 0x12 on EVERY part path
-    // (@0x8b294 narrow, @0x8b108/@0x8b128 wide, @0x8b210/@0x8b21c mirror).
-    // NARROW: GM_CalcAnchor @0x5ad74 centres the part's top-left at anchor
-    // point MINUS half its own box (per-part). WIDE: the box below is the
-    // SCALED destination size (srcW*scaleX/100 @0x5dbe8-0x5dc94) but the
-    // actual placement is per-case (see the wide arm); `base.left/top` is
-    // only the narrow answer, overridden for wide. At scale!=100 the
-    // *StretchClip565 blitters feed GM_CalcAnchor the SCALED box (ARM signed
-    // /100 truncation; scale = p4<<2 / p5<<2, 100 on the proven fast path
-    // @0x5bdcc-0x5bdd0). left/top are null ONLY when the child box is
-    // unresolved (lenient bindings) — a never-blittable command.
-    const partX = originX + part.x;              // native ANCHOR POINT (@0x8b168 asr #24)
-    const partY = originY + part.y;              // native ANCHOR POINT (@0x8b16c asr #24)
-    let boxWidth = anchorWidth;
-    let boxHeight = anchorHeight;
-    if (part.wide && Number.isInteger(boxWidth) && Number.isInteger(boxHeight)) {
-      boxWidth = Math.trunc((anchorWidth * (part.param << 2)) / 100);
-      boxHeight = Math.trunc((anchorHeight * (part.p5 << 2)) / 100);
-    }
-    const [left, top] = Number.isInteger(boxWidth) && boxWidth >= 0
-      && Number.isInteger(boxHeight) && boxHeight >= 0
-      ? applyAnchor(partX, partY, boxWidth, boxHeight, ANCHOR_CENTER)
-      : [null, null];
-    const base = {
-      image: part.image,
-      imageSlot: part.image,                     // b0 & 0x1F (@0x8b1c4, 0 in all data)
-      child: part.child,
-      childByteOffset: part.child * IMAGE_CHILD_STRIDE,
-      container: container || null,
-      width: anchorWidth,
-      height: anchorHeight,
-      x: partX,                                  // ANCHOR POINT — consumers must draw at left/top
-      y: partY,                                  // (narrow centred; wide per-case §1.3)
-      anchor: ANCHOR_CENTER,                     // the 0x12 SP_drawSprite hardcodes (PART_ANCHOR)
-      anchorWidth: Number.isInteger(boxWidth) ? boxWidth : null,   // scaled box (untransposed)
-      anchorHeight: Number.isInteger(boxHeight) ? boxHeight : null,
-      left,                                      // narrow: x - anchorWidth>>1 (wide overrides)
-      top,                                       // narrow: y - anchorHeight>>1 (wide overrides)
-    };
-    if (part.wide) {
-      // DM_DrawEffect (@0x8b170, bl @0x8b0bc-@0x8b128): args p4<<2 / p5<<2 /
-      // p6<<1 / p7 verbatim with fixed selectors 5 and 0x12; mode/scale split
-      // from the FINAL byte p8 (@0x8b0c8 `ands #3`, @0x8b0e0 `lsr #2`).
-      // PLACEMENT is uniformly CENTRED (guest3.arm32 verification):
-      // SP_drawSprite @0x8af58 -> GM_DrawImageRotateClip @0x5afcc (plain) or
-      // GM_DrawImageBlendingRotateClip @0x5b27c (blend). Both call GM_CalcAnchorR @0x5add8,
-      // which no-ops anchor 0x12 at angle 0/180/90/270 (only tests bits 8/0x20/1/4).
-      // Angle 0 & 180 pass hard-coded anchor 0x12 to non-rotating 565 leaves:
-      //   plain: mov r3,#0x12 @0x5b0dc -> GM_DrawImageMirrorClip565 @0x62498
-      //   blend: mov r3,#0x12 @0x5b3a4 -> GM_DrawImageBlendingClip565 @0x607b0
-      // Each leaf calls GM_CalcAnchor @0x5ad74 (`bl #0x5ad74` @0x62500 and @0x60860),
-      // which for 0x12 subtracts w>>1 and h>>1. Rotated (90/270) and Stretch leaves
-      // also invoke GM_CalcAnchor @0x5ad74.
-      // Uniform rule: EVERY wide part is centred on its post-scale, post-transpose
-      // footprint: (partX - footW>>1, partY - footH>>1).
-      const angle = part.p6 << 1;
-      const blend = part.p8 >> 2;
-      const transposed = angle === 90 || angle === 270;
-      const footW = Number.isInteger(boxWidth) ? (transposed ? boxHeight : boxWidth) : null;
-      const footH = Number.isInteger(boxHeight) ? (transposed ? boxWidth : boxHeight) : null;
-      const resolved = Number.isInteger(footW) && Number.isInteger(footH);
-      const [placedLeft, placedTop] = !resolved
-        ? [null, null] // unresolved box -> no blit coordinate (fail closed)
-        : applyAnchor(partX, partY, footW, footH, ANCHOR_CENTER);
-      frame.parts.push({
-        ...base,
-        op: 'drawEffect',
-        mode: EFFECT_MODE[part.p8 & 3],
-        mirror: (part.p8 & 3) !== 0,             // effect mode 8/4 = DM_DrawImageMirror flips
-        scale: blend,
-        alpha255: part.p7,
-        angle,
-        transposed,
-        boxW: Number.isInteger(footW) ? footW : null,   // blit footprint (post-transpose)
-        boxH: Number.isInteger(footH) ? footH : null,
-        left: placedLeft,                        // native placement: top-left or centred
-        top: placedTop,
-        effectArgs: part.effectArgs,
-        effectParams: {
-          arg4: part.param << 2,
-          arg5: part.p5 << 2,
-          arg6: part.p6 << 1,
-          arg7: part.p7,
-          p8: part.p8,
-        },
-      });
-    } else {
-      const { op, mode } = NARROW_OPS[part.type];
-      frame.parts.push({ ...base, op, mode, mirror: part.type !== 0 });
-    }
+    sticky = spritePushPart({ frame, part, images, sticky, bindings, record, drawnCell, originX, originY });
   }
   return frame;
 }
@@ -556,7 +601,7 @@ export function drawSpriteCell3(record, images, {
  * overlay/cursor (desc+0x1A, `(MainFrame counter & 1) === 0` gated via
  * `gateOpen`), 'particle' = `po/` popup (slot+0x40, unconditional +1).
  */
-export function stepSprite3(record, state, images, {
+export function stepSprite3(/** @type {any} */ record, /** @type {any} */ state, /** @type {any} */ images, /** @type {any} */ {
   action = 0, dir = 0, x = 0, y = 0, flags = ROOM_DRAW_FLAGS,
   kind = 'object', animate = true, gateOpen = true, extents = null,
   firstFrame = true, bindings = 'lenient', policy = null,
@@ -571,13 +616,13 @@ export function stepSprite3(record, state, images, {
 
 /** Canvas fraction for one emitted draw op through the RoP3 alpha guard
  * (divisor picked from the field NAME: `*Pct` 0..100 vs `*255` 0..255). */
-export function frameAlphaFraction(op, site = 'rop3 sprite op') {
+export function frameAlphaFraction(/** @type {any} */ op, /** @type {any} */ site = 'rop3 sprite op') {
   return alphaFraction(op, site);
 }
 
 /* ------------------------------------------------------- room scene layers */
 
-/** Map_drawMap @0x751f4 per-frame layer order (see the file header sites).
+/* Map_drawMap @0x751f4 per-frame layer order (see the file header sites).
  * `objects` = def list: kind-3 sno sprite instances merged with kind-2 door
  * descs (emitted, NEVER drawn — Objects_drawObject dispatch @0x83ac8-0x83af0
  * only handles 1/3/5), s16-y ascending. `overlays` = top list: kind-1 sao
@@ -585,7 +630,7 @@ export function frameAlphaFraction(op, site = 'rop3 sprite op') {
  * `bgi` layer is Map_drawBgi (@0x75330, the bgi/ bank) BEFORE the room image
  * itself (Map_drawMapImg @0x7533c); kind-5 particle popups ride the walk
  * (@0x75840) and ParticleOnIdle @0x763cc. */
-export const ROOM_DRAW_SEQUENCE = Object.freeze({
+export const /** @type {any} */ ROOM_DRAW_SEQUENCE = Object.freeze({
   layers: Object.freeze(['bgFill', 'bgi', 'mapImg', 'objects', 'overlays', 'fgi', 'cursor', 'screenFx']),
   spriteKind: 3,
   doorKind: 2,
@@ -593,18 +638,18 @@ export const ROOM_DRAW_SEQUENCE = Object.freeze({
   particleKind: 5,
 });
 
-/** LinkedList_sort @0x6d1f4 comparator (@0x6d218-0x6d224): node+2 (the
+/* LinkedList_sort @0x6d1f4 comparator (@0x6d218-0x6d224): node+2 (the
  * placement's u16 y read as SIGNED s16) ASCENDING; ties keep insertion order
  * (LinkedList_addNodes @0x6d340 appends at the tail of equal keys), so equal-y
  * entries keep their wire/load sequence. */
-export function sortByNativeDrawOrder3(entries, keyOf = (e) => e.y) {
+export function sortByNativeDrawOrder3(/** @type {any} */ entries, /** @type {any} */ keyOf = (/** @type {any} */ e) => e.y) {
   return entries
-    .map((entry, seq) => ({ entry, seq }))
-    .sort((a, b) => (s16(keyOf(a.entry)) - s16(keyOf(b.entry))) || (a.seq - b.seq))
-    .map((w) => w.entry);
+    .map((/** @type {any} */ entry, /** @type {any} */ seq) => ({ entry, seq }))
+    .sort((/** @type {any} */ a, /** @type {any} */ b) => (s16(keyOf(a.entry)) - s16(keyOf(b.entry))) || (a.seq - b.seq))
+    .map((/** @type {any} */ w) => w.entry);
 }
 
-/**
+/*
  * Native room draw order for one mf room. Objects_loadObject @0x84334 tail
  * inserts into the lists in this order: makeDefList @0x6d460 (@0x84998),
  * sprites FIRST (count at ms+8, loop @0x849a8-0x849d8), then doors
@@ -616,20 +661,20 @@ export function sortByNativeDrawOrder3(entries, keyOf = (e) => e.y) {
  * `overlays` = room.objects.default ++ top ++ bottom in THAT wire order.
  * Returns the ordered draw plan entries { layer, kind, entry }.
  */
-export function nativeRoomDrawOrder3({ sprites = [], doors = [], overlays = [] }) {
-  const yOf = (plan) => plan.entry.y;
+export function nativeRoomDrawOrder3(/** @type {any} */ { sprites = [], doors = [], overlays = [] }) {
+  const yOf = (/** @type {any} */ plan) => plan.entry.y;
   const objects = sortByNativeDrawOrder3([
-    ...sprites.map((entry) => ({ layer: 'objects', kind: ROOM_DRAW_SEQUENCE.spriteKind, entry })),
-    ...doors.map((entry) => ({ layer: 'objects', kind: ROOM_DRAW_SEQUENCE.doorKind, entry })),
+    ...sprites.map((/** @type {any} */ entry) => ({ layer: 'objects', kind: ROOM_DRAW_SEQUENCE.spriteKind, entry })),
+    ...doors.map((/** @type {any} */ entry) => ({ layer: 'objects', kind: ROOM_DRAW_SEQUENCE.doorKind, entry })),
   ], yOf);
   const overlayList = sortByNativeDrawOrder3(
-    overlays.map((entry) => ({ layer: 'overlays', kind: ROOM_DRAW_SEQUENCE.overlayKind, entry })),
+    overlays.map((/** @type {any} */ entry) => ({ layer: 'overlays', kind: ROOM_DRAW_SEQUENCE.overlayKind, entry })),
     yOf,
   );
   return [...objects, ...overlayList];
 }
 
-/**
+/*
  * Native room-object draw ORIGIN — the x/y arguments Map_drawMap passes to
  * Objects_drawObject: the camera delta (showX − camX, showY − camY) is
  * computed ONCE per frame from mapState u16s — ms+8/ms+0xa minus
@@ -642,7 +687,7 @@ export function nativeRoomDrawOrder3({ sprites = [], doors = [], overlays = [] }
  * the field moved. `view` carries showX/showY/camX/camY; `mapStateOffset`
  * is the ms+0x6c/0x6d s8 pair (usually 0,0).
  */
-export function roomObjectDrawOrigin3(worldX, worldY, view, mapStateOffset = { x: 0, y: 0 }) {
+export function roomObjectDrawOrigin3(/** @type {any} */ worldX, /** @type {any} */ worldY, /** @type {any} */ view, /** @type {any} */ mapStateOffset = { x: 0, y: 0 }) {
   return {
     x: s16((worldX & 0xffff) + s8(mapStateOffset.x) + (s16(view.showX) - s16(view.camX))),
     y: s16((worldY & 0xffff) + s8(mapStateOffset.y) + (s16(view.showY) - s16(view.camY))),

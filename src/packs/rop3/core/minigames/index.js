@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) minigame pack — slot registry over the native-parity
+// @ts-check
+/* GAME-PACK 3 (RoP3) minigame pack — slot registry over the native-parity
  *  engine `./native.js` (MiniGame_* of guest3.arm32, proven frame-by-frame
  *  under Unicorn: tests/rop3-parity-minigames.test.js).
  *
@@ -31,7 +32,10 @@ export {
   timerRemaining, gStateBytes, textBase, artRecord, imbRecord,
 };
 export const graspRealImgIdx = nativeGraspRealImgIdx;
-/** CheckSucFail @0x7b394 dial cell: digit d lives at cell (d+9) % 10. */
+/* CheckSucFail @0x7b394 dial cell: digit d lives at cell (d+9) % 10. */
+/**
+ * @param {any} digit
+ */
 export const dialCell = (digit) => ((digit + 9) % 10);
 export * as battle from './battle.js';
 
@@ -59,7 +63,7 @@ export const ROP3_MINIGAME_TABLE = Object.freeze({
   count: 16, maxId: MINIGAME_MAX_ID, successSwitches: SUC_SWITCH, failureSwitches: FAIL_SWITCH, noTimerPause: NO_TIMER_PAUSE_IDS,
 });
 
-/** Metadata for a slot — FAILS CLOSED outside 0..15. */
+/** Metadata for a slot — FAILS CLOSED outside 0..15.  @param {any} slot*/
 export function describeSlot(slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot > MINIGAME_MAX_ID) {
     throw new RangeError(`rop3 minigames: unknown minigame id ${String(slot)} (table @0xa8114 covers 0..${MINIGAME_MAX_ID})`);
@@ -67,7 +71,7 @@ export function describeSlot(slot) {
   return SLOT_TABLE[slot];
 }
 
-/** Deep copy of the plain state (rng/texts function refs are shared). */
+/** Deep copy of the plain state (rng/texts function refs are shared).  @param {any} s*/
 export function cloneMiniState(s) {
   const c = { ...s };
   for (const k of ['cells', 'code', 'units', 'bulbs', 'cmd', 'input', 'tiles', 'answer']) if (Array.isArray(c[k])) c[k] = c[k].slice();
@@ -77,45 +81,65 @@ export function cloneMiniState(s) {
 }
 
 /** MiniGame_LoadRes + MiniGame_Initialize. ctx: { answer, rng, nowMs,
- *  backImgIdx, dpy, showY, touch, texts(bank,idx), start }. */
+ *  backImgIdx, dpy, showY, touch, texts(bank,idx), start }. 
+ * @param {any} slot
+ * @param {any} ctx
+ */
 export function createMiniGame(slot, ctx = {}) {
   const meta = describeSlot(slot);
   validateCreateCtx(slot, ctx);
-  const s = createNative(slot, ctx);
+  const s = /** @type {any} */ (createNative(slot, ctx));
   s.meta = meta;
   s.texts = typeof ctx.texts === 'function' ? ctx.texts : null;
   return s;
 }
 
 /* ------------------------------------------------------- host API -- */
-/** MiniGame_KeyPressed @0x7d720 at the event instant. */
+/* MiniGame_KeyPressed @0x7d720 at the event instant. */
+/**
+ * @param {any} state
+ * @param {any} key
+ * @param {any} nowMs
+ */
 export function miniKeyPressed(state, key, nowMs) {
   const s = cloneMiniState(state);
   if (Number.isFinite(nowMs)) s.nowMs = nowMs;
   nativeKeyPressed(s, key);
   return s;
 }
-/** MiniGame_KeyReleased @0x78ce8. */
+/* MiniGame_KeyReleased @0x78ce8. */
+/**
+ * @param {any} state
+ */
 export function miniKeyReleased(state) {
   const s = cloneMiniState(state);
   nativeKeyReleased(s);
   return s;
 }
-/** A touch (stu act code, −1 = touching outside every zone): consumed by the
+/* A touch (stu act code, −1 = touching outside every zone): consumed by the
  *  next frame's MiniGame_checkTouchPoint @0x7d0f0. */
+/**
+ * @param {any} state
+ * @param {any} act
+ */
 export function miniTouch(state, act) {
   const s = cloneMiniState(state);
   s.pendingAct = Number.isInteger(act) ? act : -1;
   s.pendingTouch = true; // MainFrame_isTouchState: the finger is down
   return s;
 }
-/** Host pause/resume for the minigame clock (ROP3-B23, S18-01). */
+/** Host pause/resume for the minigame clock (ROP3-B23, S18-01).  @param {any} state @param {any} paused @param {any} nowMs*/
 export function miniPauseTimer(state, paused, nowMs) {
   const s = cloneMiniState(state);
   nativePauseTimer(s, paused, nowMs);
   return s;
 }
-/** One MiniGame_Render @0x7dd98 frame at the wall-clock nowMs. */
+/* One MiniGame_Render @0x7dd98 frame at the wall-clock nowMs. */
+/**
+ * @param {any} state
+ * @param {any} nowMs
+ * @param {any} texts
+ */
 export function miniFrame(state, nowMs, texts) {
   const s = cloneMiniState(state);
   const ops = nativeFrame(s, nowMs, texts ?? s.texts);
@@ -123,6 +147,9 @@ export function miniFrame(state, nowMs, texts) {
 }
 
 /* ----------------------------------------------------- compat API -- */
+/**
+ * @param {any} input
+ */
 export function normalizeInput(input) {
   if (typeof input === 'number') return { type: 'key', key: input };
   if (input && typeof input === 'object') {
@@ -139,6 +166,9 @@ export function normalizeInput(input) {
  * Compat stepping: a KEY is KeyPressed plus the KeyProc of the frame that
  * consumes it (run at once); 'keyup' is KeyReleased; 'touch' queues an act
  * code; a TICK runs `frames` MiniGame_Render frames ending at nowMs.
+ 
+ * @param {any} state
+ * @param {any} input
  */
 export function stepMiniGame(state, input) {
   const s = cloneMiniState(state);
@@ -162,14 +192,16 @@ export function stepMiniGame(state, input) {
 }
 
 /** The leaf ops the last native frame drew (a preview frame on a copy when
- *  no frame ran yet). */
+ *  no frame ran yet). 
+ * @param {any} state
+ */
 export function renderMiniGame(state) {
   if (Array.isArray(state.frameOps)) return state.frameOps;
   const c = cloneMiniState(state);
   return nativeFrame(c, c.nowMs, c.texts);
 }
 
-/** MiniGame_Finalize @0x7d444. Idempotent. */
+/* MiniGame_Finalize @0x7d444. Idempotent. */
 export function disposeMiniGame() { return true; }
 
 export { FAMILY_OF };

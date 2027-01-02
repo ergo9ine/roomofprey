@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * [rop3-parity-faces] The pack-3 ARGUMENT BATTLE (언쟁) state machine — ops
  * 44/45/46/47 and the op87/88 battle select — transliterated from
  * guest3.arm32 and replayed against the Unicorn run of the real routines
@@ -16,19 +17,28 @@
  */
 import { rop3FaceLoad, rop3FaceReleaseAllData, ROP3_CENTER_FACE_DX } from './face-state.js';
 
+/**
+ * @param {any} v
+ */
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
+/**
+ * @param {any} v
+ */
 const u8 = (v) => v & 0xff;
 
 const A = 0;
 const B = 9;
 
-/** The battle fields on the shared face state (created on first use). */
+/** The battle fields on the shared face state (created on first use).  @param {any} st*/
 export function rop3BattleState(st) {
   if (!st.bt) st.bt = { e74: 0, e75: 0, e76: -1, e77: 0, e78: 0, e79: 0, e7a: 0, e7b: 0, e7c: 0, mode: 0 };
   return st.bt;
 }
 
-/** EventMgr_battleStart @0x4a0ec. */
+/* EventMgr_battleStart @0x4a0ec. */
+/**
+ * @param {any} st
+ */
 export function rop3BattleStart(st) {
   const bt = rop3BattleState(st);
   rop3FaceReleaseAllData(st);
@@ -36,15 +46,21 @@ export function rop3BattleStart(st) {
   st.slots[16] = 0; st.slots[7] = 0; st.slots[17] = 0; st.slots[8] = 0; // +0xcf +0xc6 +0xd0 +0xc7
 }
 
-/** EventMgr_battleEnd @0x48a78. */
+/* EventMgr_battleEnd @0x48a78. */
+/**
+ * @param {any} st
+ */
 export function rop3BattleEnd(st) {
   const bt = rop3BattleState(st);
   rop3FaceReleaseAllData(st);
   bt.e76 = -1; bt.e75 = 0; bt.e74 = 0;
 }
 
-/** The odd/even motion pair a battle setter stores (@0x4a1c8-0x4a23c):
+/* The odd/even motion pair a battle setter stores (@0x4a1c8-0x4a23c):
  *  [closed, open] = [m odd ? m : m+1, u8 m odd ? m-1 : m]. */
+/**
+ * @param {any} m
+ */
 function motionPair(m) {
   const r3 = u8(m);
   const closed = m % 2 === 1 ? r3 : u8(r3 + 1);
@@ -52,7 +68,11 @@ function motionPair(m) {
   return [s8(closed), s8(open)];
 }
 
-/** setTextBox_BattleSolo @0x4a158 (op45: a b c d e text; s8 a..e). */
+/* setTextBox_BattleSolo @0x4a158 (op45: a b c d e text; s8 a..e). */
+/**
+ * @param {any} st
+ * @param {any} arg1
+ */
 export function rop3BattleSolo(st, { a, b, c, d, e, cx }) {
   const bt = rop3BattleState(st);
   const S = st.slots;
@@ -71,7 +91,11 @@ export function rop3BattleSolo(st, { a, b, c, d, e, cx }) {
   return { mode: 10, lines: 2, narrow: false };
 }
 
-/** setTextBox_BattleTwo @0x4a2c0 (op44: a b c d e f g text; s8 a..g). */
+/* setTextBox_BattleTwo @0x4a2c0 (op44: a b c d e f g text; s8 a..g). */
+/**
+ * @param {any} st
+ * @param {any} arg1
+ */
 export function rop3BattleTwo(st, { a, b, c, d, e, f, g, cx }) {
   const bt = rop3BattleState(st);
   const S = st.slots;
@@ -92,8 +116,12 @@ export function rop3BattleTwo(st, { a, b, c, d, e, f, g, cx }) {
   return { mode: 9, lines: 3, narrow: S[8] !== 0 || S[17] !== 0 };
 }
 
-/** setSelect @0x43118-0x43148 / @0x432e8 for ops 87/88: the battle-select
+/* setSelect @0x43118-0x43148 / @0x432e8 for ops 87/88: the battle-select
  *  latch and the face anchor. */
+/**
+ * @param {any} st
+ * @param {any} arg1
+ */
 export function rop3BattleSelectOpen(st, { cx }) {
   const bt = rop3BattleState(st);
   bt.e75 = 1;

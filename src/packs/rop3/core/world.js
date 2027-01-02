@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) — the native MAP CAMERA + WORLD CURSOR blocks, byte for
+// @ts-check
+/* GAME-PACK 3 (RoP3) — the native MAP CAMERA + WORLD CURSOR blocks, byte for
  *  byte (Map_* / Cursor_* of .analysis/rop3/native/guest3.arm32).
  *
  *  Pure: no DOM, no VM. The state is the native memory itself:
@@ -43,19 +44,31 @@ import { isRoP3PatchEnabled, fireRoP3Patch, applyRoP3Patch } from './patches/pol
 
 /* ------------------------------------------------------------- bytes */
 
+/** @param {any} v */
 const s8v = (v) => ((v & 0xff) << 24) >> 24;
+/** @param {any} v */
 const s16v = (v) => ((v & 0xffff) << 16) >> 16;
+/** @param {any} v */
 const u16v = (v) => v & 0xffff;
+/** @param {any} b @param {any} o */
 const rd8 = (b, o) => b[o];
+/** @param {any} b @param {any} o */
 const rs8 = (b, o) => s8v(b[o]);
+/** @param {any} b @param {any} o */
 const rd16 = (b, o) => b[o] | (b[o + 1] << 8);
+/** @param {any} b @param {any} o */
 const rs16 = (b, o) => s16v(rd16(b, o));
+/** @param {any} b @param {any} o */
 const rd32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+/** @param {any} b @param {any} o @param {any} v */
 const wr8 = (b, o, v) => { b[o] = v & 0xff; };
+/** @param {any} b @param {any} o @param {any} v */
 const wr16 = (b, o, v) => { b[o] = v & 0xff; b[o + 1] = (v >>> 8) & 0xff; };
+/** @param {any} b @param {any} o @param {any} v */
 const wr32 = (b, o, v) => { b[o] = v & 0xff; b[o + 1] = (v >>> 8) & 0xff; b[o + 2] = (v >>> 16) & 0xff; b[o + 3] = (v >>> 24) & 0xff; };
 
-/** __aeabi_idiv @0x9bae8: truncating; a zero divisor returns 0 (Unicorn-run). */
+/* __aeabi_idiv @0x9bae8: truncating; a zero divisor returns 0 (Unicorn-run). */
+/** @param {any} a @param {any} b */
 export function idiv(a, b) {
   a |= 0; b |= 0;
   if (b === 0) return 0;
@@ -90,7 +103,7 @@ export const CUR = Object.freeze({
   EVENT: 0x1e, EDGE: 0x20, MOVING: 0x21, SHOW: 0x22, ARMED: 0x23, MSTEP: 0x24,
 });
 
-/** Map block offsets (`_iIDMap`, Map_loadMap @0x770e4 `MC_knlCalloc(0xbc)` —
+/* Map block offsets (`_iIDMap`, Map_loadMap @0x770e4 `MC_knlCalloc(0xbc)` —
  *  fresh per map): the map image size, the foreground (fgi) and the
  *  background (bgi) image layers. */
 export const MAP = Object.freeze({
@@ -103,12 +116,13 @@ export const MAP = Object.freeze({
 
 export const ROP3_EVENT_NONE = -999;
 export const ROP3_EDGE_NONE = 0x64;
-/** MAP_SHAKE_PATTERN (12 s8 at the GOT slot procCamera @0x769dc reads). */
+/* MAP_SHAKE_PATTERN (12 s8 at the GOT slot procCamera @0x769dc reads). */
 export const ROP3_MAP_SHAKE_PATTERN = Object.freeze([-3, -6, -14, -7, -3, 0, 3, 6, 14, 7, 3, 0]);
 
 const noop = () => {};
 const DEFAULT_ENV = Object.freeze({
   skip: () => false,
+  /** @param {any} lo */
   rand: (lo) => lo,
   canMoveMap: () => false,
   objects: () => null,
@@ -155,15 +169,19 @@ export function createRoP3World({ lcdW = 240, lcdH = 400, env = {} } = {}) {
   };
 }
 
+/** @param {any} w */
 const lcdHalfW = (w) => s16v(w.lcdW) >> 1; // _lcdG+0x48 (DM_Initialize @0x3f664)
+/** @param {any} w */
 const lcdHalfH = (w) => s16v(w.lcdH) >> 1; // _lcdG+0x4a (@0x3f65c)
+/** @param {any} w */
 const skip = (w) => !!w.env.skip();
 
 /* ================================================================ Map */
 
-/** Map_loadMap @0x770c0 camera half: a fresh zeroed `_iIDCamera` block, the
+/* Map_loadMap @0x770c0 camera half: a fresh zeroed `_iIDCamera` block, the
  *  map size, then Map_initVar. `_iCameraState` is a separate global and is
  *  NOT reset here. */
+/** @param {any} w @param {any} mapW @param {any} mapH */
 export function mapLoad(w, mapW, mapH) {
   w.cam.fill(0);
   w.map.fill(0);
@@ -174,7 +192,8 @@ export function mapLoad(w, mapW, mapH) {
   mapInitVar(w);
 }
 
-/** Map_initVar @0x71600. */
+/* Map_initVar @0x71600. */
+/** @param {any} w */
 export function mapInitVar(w) {
   const c = w.cam;
   if (w.map) {
@@ -231,24 +250,31 @@ export function mapInitVar(w) {
   wr8(c, CAM.CAM_MOVING, 0);
 }
 
-/** Map_setCameraState @0x71798. */
+/* Map_setCameraState @0x71798. */
+/** @param {any} w @param {any} s */
 export function mapSetCameraState(w, s) { w.cameraState = s8v(s); }
 
-/** Map_setCameraEffOff @0x717b8. */
+/* Map_setCameraEffOff @0x717b8. */
+/** @param {any} w */
 export function mapSetCameraEffOff(w) {
   wr8(w.cam, CAM.EFF_ON, 0);
   mapSetCameraState(w, 0);
 }
 
-/** Map_getCameraState @0x7254c (s8). */
+/* Map_getCameraState @0x7254c (s8). */
+/** @param {any} w */
 export function mapGetCameraState(w) { return w.cameraState; }
-/** Map_isEffOn @0x72330. */
+/* Map_isEffOn @0x72330. */
+/** @param {any} w */
 export function mapIsEffOn(w) { return rd8(w.cam, CAM.EFF_ON); }
-/** Map_isCameraMoving @0x7271c. */
+/* Map_isCameraMoving @0x7271c. */
+/** @param {any} w */
 export function mapIsCameraMoving(w) { return rd8(w.cam, CAM.CAM_MOVING); }
-/** Map_setEffOn @0x7221c. */
+/* Map_setEffOn @0x7221c. */
+/** @param {any} w @param {any} v */
 export function mapSetEffOn(w, v) { wr8(w.cam, CAM.EFF_ON, v); }
 
+/** @param {any} w @param {any} x @param {any} y @param {any} ox @param {any} oy */
 function setNextXY(w, x, y, ox, oy) {
   const c = w.cam;
   if (rd8(c, CAM.SCROLL_X) !== 0) {
@@ -267,12 +293,15 @@ function setNextXY(w, x, y, ox, oy) {
   }
 }
 
-/** Map_setNextCameraXY @0x717e4. */
+/* Map_setNextCameraXY @0x717e4. */
+/** @param {any} w @param {any} x @param {any} y */
 export function mapSetNextCameraXY(w, x, y) { setNextXY(w, x, y, CAM.NEXT_X, CAM.NEXT_Y); }
-/** Map_setNextMovingCameraXY @0x71870. */
+/* Map_setNextMovingCameraXY @0x71870. */
+/** @param {any} w @param {any} x @param {any} y */
 export function mapSetNextMovingCameraXY(w, x, y) { setNextXY(w, x, y, CAM.MOVE_X, CAM.MOVE_Y); }
 
-/** Map_moveCameraX @0x718fc. */
+/* Map_moveCameraX @0x718fc. */
+/** @param {any} w @param {any} d */
 export function mapMoveCameraX(w, d) {
   const c = w.cam;
   if (rd8(c, CAM.SCROLL_X) === 0) return;
@@ -284,7 +313,8 @@ export function mapMoveCameraX(w, d) {
   else wr16(c, CAM.CAM_X, max);
 }
 
-/** Map_moveCameraY @0x71964. */
+/* Map_moveCameraY @0x71964. */
+/** @param {any} w @param {any} d */
 export function mapMoveCameraY(w, d) {
   const c = w.cam;
   if (rd8(c, CAM.SCROLL_Y) === 0) return;
@@ -296,20 +326,23 @@ export function mapMoveCameraY(w, d) {
   else wr16(c, CAM.CAM_Y, max);
 }
 
-/** Map_setSmoothCamera @0x719cc. */
+/* Map_setSmoothCamera @0x719cc. */
+/** @param {any} w @param {any} x @param {any} y */
 export function mapSetSmoothCamera(w, x, y) {
   mapSetCameraState(w, 1);
   mapSetNextCameraXY(w, x, y);
 }
 
-/** Map_setSmoothCameraPixel @0x719f0. */
+/* Map_setSmoothCameraPixel @0x719f0. */
+/** @param {any} w @param {any} dx @param {any} dy */
 export function mapSetSmoothCameraPixel(w, dx, dy) {
   mapSetCameraState(w, 1);
   const c = w.cam;
   mapSetNextCameraXY(w, s16v(dx + rd16(c, CAM.CAM_X)), s16v(dy + rd16(c, CAM.CAM_Y)));
 }
 
-/** Map_setDirectCamera @0x71a48. */
+/* Map_setDirectCamera @0x71a48. */
+/** @param {any} w @param {any} x @param {any} y */
 export function mapSetDirectCamera(w, x, y) {
   mapSetCameraState(w, 2);
   const c = w.cam;
@@ -317,20 +350,23 @@ export function mapSetDirectCamera(w, x, y) {
   wr16(c, CAM.NEXT_X, x - rd16(c, CAM.CAM_X));
 }
 
-/** Map_setDirectCameraPixel @0x71a94. */
+/* Map_setDirectCameraPixel @0x71a94. */
+/** @param {any} w @param {any} dx @param {any} dy */
 export function mapSetDirectCameraPixel(w, dx, dy) {
   mapSetCameraState(w, 2);
   wr16(w.cam, CAM.NEXT_Y, dy);
   wr16(w.cam, CAM.NEXT_X, dx);
 }
 
-/** Map_setRadius @0x71ad0: 2→50, 5→25, 10→20, 20→10 (+0x7e), else unchanged. */
+/* Map_setRadius @0x71ad0: 2→50, 5→25, 10→20, 20→10 (+0x7e), else unchanged. */
+/** @param {any} w @param {any} n */
 export function mapSetRadius(w, n) {
   const v = { 2: 0x32, 5: 0x19, 10: 0x14, 20: 0x0a }[n | 0];
   if (v !== undefined) wr16(w.cam, CAM.RADIUS, v);
 }
 
-/** Map_setZoomOut @0x71b9c. */
+/* Map_setZoomOut @0x71b9c. */
+/** @param {any} w @param {any} n */
 export function mapSetZoomOut(w, n) {
   const c = w.cam;
   if (skip(w)) { wr8(c, CAM.ZOOM_HOLD, 0); return; }
@@ -342,7 +378,8 @@ export function mapSetZoomOut(w, n) {
   wr8(c, CAM.EFF_ON, 1);
 }
 
-/** Map_setBlind @0x71c18. */
+/* Map_setBlind @0x71c18. */
+/** @param {any} w @param {any} on @param {any} pct */
 export function mapSetBlind(w, on, pct) {
   const c = w.cam;
   if (on !== 0) {
@@ -358,7 +395,8 @@ export function mapSetBlind(w, on, pct) {
   wr8(c, CAM.STEP_6F, p > 0x14 ? 1 : idiv(0x14, pct) & 0xff);
 }
 
-/** Map_SetEffFlash @0x71d04. */
+/* Map_SetEffFlash @0x71d04. */
+/** @param {any} w @param {any} count @param {any} mode */
 export function mapSetEffFlash(w, count, mode) {
   if (skip(w)) return;
   mapSetCameraState(w, 3);
@@ -368,7 +406,8 @@ export function mapSetEffFlash(w, count, mode) {
   wr8(c, CAM.COUNT, count);
 }
 
-/** Map_SetEffShakeMove @0x71d60. */
+/* Map_SetEffShakeMove @0x71d60. */
+/** @param {any} w @param {any} axis @param {any} n */
 export function mapSetEffShakeMove(w, axis, n) {
   if (skip(w)) return;
   mapSetCameraState(w, 20);
@@ -379,7 +418,8 @@ export function mapSetEffShakeMove(w, axis, n) {
   wr8(c, CAM.COUNT, Math.imul(6, n));
 }
 
-/** Map_setCircleOnOff @0x71dc8. */
+/* Map_setCircleOnOff @0x71dc8. */
+/** @param {any} w @param {any} on */
 export function mapSetCircleOnOff(w, on) {
   const c = w.cam;
   if (on === 0) wr8(c, CAM.COVERED, 0);
@@ -399,12 +439,14 @@ export function mapSetCircleOnOff(w, on) {
   }
 }
 
-/** Map_setMapReverse @0x71e84. */
+/* Map_setMapReverse @0x71e84. */
+/** @param {any} w @param {any} v */
 export function mapSetMapReverse(w, v) {
   if (rd8(w.cam, CAM.REVERSE) !== (v & 0xff)) wr8(w.cam, CAM.REVERSE, v);
 }
 
-/** Map_setMapDelete @0x71eb0. */
+/* Map_setMapDelete @0x71eb0. */
+/** @param {any} w @param {any} on @param {any} color */
 export function mapSetMapDelete(w, on, color) {
   const c = w.cam;
   if (rd8(c, CAM.MAP_DELETE) === (on & 0xff)) return;
@@ -412,7 +454,8 @@ export function mapSetMapDelete(w, on, color) {
   wr32(c, CAM.DELETE_COLOR, on === 0 ? 0 : color);
 }
 
-/** Map_setFadeInOUt @0x71eec(on, colorFlag, count, stop). */
+/* Map_setFadeInOUt @0x71eec(on, colorFlag, count, stop). */
+/** @param {any} w @param {any} on @param {any} colorFlag @param {any} count @param {any} stop */
 export function mapSetFadeInOut(w, on, colorFlag, count, stop) {
   const c = w.cam;
   if (on === 0) wr8(c, CAM.MAP_DELETE, 0);
@@ -431,7 +474,8 @@ export function mapSetFadeInOut(w, on, colorFlag, count, stop) {
   wr8(c, CAM.FADE_STOP, stop);
 }
 
-/** Map_setToneAlpha @0x71fb8(on, color, alpha, steps, mode). */
+/* Map_setToneAlpha @0x71fb8(on, color, alpha, steps, mode). */
+/** @param {any} w @param {any} on @param {any} color @param {any} alpha @param {any} steps @param {any} mode */
 export function mapSetToneAlpha(w, on, color, alpha, steps, mode) {
   const c = w.cam;
   if (skip(w)) {
@@ -463,7 +507,8 @@ export function mapSetToneAlpha(w, on, color, alpha, steps, mode) {
   }
 }
 
-/** Map_changeToneAlpha @0x720a0(from, to, steps). */
+/* Map_changeToneAlpha @0x720a0(from, to, steps). */
+/** @param {any} w @param {any} from @param {any} to @param {any} steps */
 export function mapChangeToneAlpha(w, from, to, steps) {
   const c = w.cam;
   if (skip(w)) {
@@ -480,13 +525,15 @@ export function mapChangeToneAlpha(w, from, to, steps) {
   wr8(c, CAM.TONE_STEP, idiv(to - from, steps));
 }
 
-/** Map_setFlashLight @0x72138. */
+/* Map_setFlashLight @0x72138. */
+/** @param {any} w @param {any} on */
 export function mapSetFlashLight(w, on) {
   wr8(w.cam, CAM.FLASHLIGHT, on);
   wr16(w.cam, CAM.FL_RADIUS, 0x3c);
 }
 
-/** Map_setFlashLightZoom @0x72164(on, n). */
+/* Map_setFlashLightZoom @0x72164(on, n). */
+/** @param {any} w @param {any} on @param {any} n */
 export function mapSetFlashLightZoom(w, on, n) {
   const c = w.cam;
   wr8(c, CAM.FLASHLIGHT, 1);
@@ -500,16 +547,19 @@ export function mapSetFlashLightZoom(w, on, n) {
   mapSetCameraState(w, 17);
 }
 
-/** Map_setFireEffect @0x721f8. */
+/* Map_setFireEffect @0x721f8. */
+/** @param {any} w @param {any} v */
 export function mapSetFireEffect(w, v) { wr8(w.cam, CAM.FIRE, v); }
 
-/** Map_reviseCameraX @0x72240(x, off) / Map_reviseCameraY @0x72280. */
+/* Map_reviseCameraX @0x72240(x, off) / Map_reviseCameraY @0x72280. */
+/** @param {any} w @param {any} x @param {any} off */
 export function mapReviseCameraX(w, x, off) {
   const r1 = (off + x) | 0;
   if (r1 < 0) return 0;
   const max = rs16(w.cam, CAM.MAX_CAM_X);
   return r1 <= max ? s16v(r1) : max;
 }
+/** @param {any} w @param {any} y @param {any} off */
 export function mapReviseCameraY(w, y, off) {
   const r1 = (off + y) | 0;
   if (r1 < 0) return 0;
@@ -517,13 +567,15 @@ export function mapReviseCameraY(w, y, off) {
   return r1 <= max ? s16v(r1) : max;
 }
 
+/** @param {any} w @param {any} pct @param {any} kind */
 function coverRatio(w, pct, kind) {
   const c = w.cam;
   const span = (kind >>> 0) > 1 ? rs16(c, CAM.SHOW_W) : rs16(c, CAM.SHOW_H);
   wr8(c, CAM.STEP_6F, idiv(span, pct));
 }
 
-/** Map_SetEffCoverIn @0x7417c(pct, kind). */
+/* Map_SetEffCoverIn @0x7417c(pct, kind). */
+/** @param {any} w @param {any} pct @param {any} kind */
 export function mapSetEffCoverIn(w, pct, kind) {
   const c = w.cam;
   wr8(c, CAM.COVERED, 0);
@@ -537,7 +589,8 @@ export function mapSetEffCoverIn(w, pct, kind) {
   coverRatio(w, pct, kind & 0xff);
 }
 
-/** Map_SetEffCoverOut @0x74238(pct, kind). */
+/* Map_SetEffCoverOut @0x74238(pct, kind). */
+/** @param {any} w @param {any} pct @param {any} kind */
 export function mapSetEffCoverOut(w, pct, kind) {
   const c = w.cam;
   if (skip(w)) { wr8(c, CAM.COVERED, 1); return; }
@@ -550,6 +603,7 @@ export function mapSetEffCoverOut(w, pct, kind) {
   coverRatio(w, pct, kind & 0xff);
 }
 
+/** @param {any} w @param {any} x @param {any} y */
 function reviseTarget(w, x, y) {
   const c = w.cam;
   const X = u16v(mapReviseCameraX(w, x, -(rs16(c, CAM.SHOW_W) >> 1)));
@@ -557,13 +611,15 @@ function reviseTarget(w, x, y) {
   return { X, Y };
 }
 
+/** @param {any} w @param {any} X @param {any} Y */
 function jumpTo(w, X, Y) {
   const c = w.cam;
   mapMoveCameraX(w, s16v(X - rd16(c, CAM.CAM_X)));
   mapMoveCameraY(w, s16v(Y - rd16(c, CAM.CAM_Y)));
 }
 
-/** Map_setEffScroll @0x74470(x, y, dir). */
+/* Map_setEffScroll @0x74470(x, y, dir). */
+/** @param {any} w @param {any} x @param {any} y @param {any} dir */
 export function mapSetEffScroll(w, x, y, dir) {
   const c = w.cam;
   const yy = y === -1 ? rs16(c, CAM.CAM_Y) : y;
@@ -588,7 +644,8 @@ export function mapSetEffScroll(w, x, y, dir) {
   mapSetCameraState(w, 22);
 }
 
-/** Map_setZoomIn @0x745c0(x, y, speed). */
+/* Map_setZoomIn @0x745c0(x, y, speed). */
+/** @param {any} w @param {any} x @param {any} y @param {any} speed */
 export function mapSetZoomIn(w, x, y, speed) {
   const c = w.cam;
   wr16(c, CAM.ZOOM_Y, y);
@@ -610,7 +667,8 @@ export function mapSetZoomIn(w, x, y, speed) {
   mapSetCameraState(w, 11);
 }
 
-/** Map_setEvtDirectCamera @0x746d4(x, y). */
+/* Map_setEvtDirectCamera @0x746d4(x, y). */
+/** @param {any} w @param {any} x @param {any} y */
 export function mapSetEvtDirectCamera(w, x, y) {
   const c = w.cam;
   const { X, Y } = reviseTarget(w, x, y);
@@ -625,7 +683,8 @@ export function mapSetEvtDirectCamera(w, x, y) {
   wr16(c, CAM.NEXT_X, X - rd16(c, CAM.CAM_X));
 }
 
-/** Map_SetEffShake @0x747b4(n). */
+/* Map_SetEffShake @0x747b4(n). */
+/** @param {any} w @param {any} n */
 export function mapSetEffShake(w, n) {
   if (skip(w)) return;
   mapSetCameraState(w, 4);
@@ -634,7 +693,8 @@ export function mapSetEffShake(w, n) {
   wr8(w.cam, CAM.EFF_ON, 1);
 }
 
-/** Map_setEvtSmoothCamera @0x74810(x, y, speed, flag). */
+/* Map_setEvtSmoothCamera @0x74810(x, y, speed, flag). */
+/** @param {any} w @param {any} x @param {any} y @param {any} speed @param {any} flag */
 export function mapSetEvtSmoothCamera(w, x, y, speed, flag) {
   const c = w.cam;
   const { X, Y } = reviseTarget(w, x, y);
@@ -658,7 +718,8 @@ export function mapSetEvtSmoothCamera(w, x, y, speed, flag) {
   }
 }
 
-/** Map_setPinLight @0x72810. */
+/* Map_setPinLight @0x72810. */
+/** @param {any} w */
 export function mapSetPinLight(w) {
   if (skip(w)) return;
   const c = w.cam;
@@ -673,7 +734,8 @@ export function mapSetPinLight(w) {
   mapSetCameraState(w, 21);
 }
 
-/** Map_MoveGapXY @0x76538(dx, dy). */
+/* Map_MoveGapXY @0x76538(dx, dy). */
+/** @param {any} w @param {any} dx @param {any} dy */
 export function mapMoveGapXY(w, dx, dy) {
   let r4 = rd8(w.cam, CAM.SMOOTH_SPEED);
   if (s8v(r4) <= 0) r4 = 5;
@@ -687,7 +749,8 @@ export function mapMoveGapXY(w, dx, dy) {
   else mapMoveCameraY(w, dy > 0 ? step : -step);
 }
 
-/** Map_procMovingCamera @0x76604. */
+/* Map_procMovingCamera @0x76604. */
+/** @param {any} w */
 export function mapProcMovingCamera(w) {
   const c = w.cam;
   if (rd8(c, CAM.CAM_MOVING) === 0) return;
@@ -709,6 +772,7 @@ export function mapProcMovingCamera(w) {
   w.env.curScrCheck();
 }
 
+/** @param {any} w @param {any} c @param {any} caseId */
 function applyToneRampStepEnd(w, c, caseId) {
   let fin = false;
   if (skip(w)) {
@@ -731,6 +795,7 @@ function applyToneRampStepEnd(w, c, caseId) {
   return false;
 }
 
+/** @param {any} w @param {any} c */
 function stepScrollCameraCase(w, c) {
   if (skip(w)) {
     mapMoveCameraX(w, s16v(rd16(c, CAM.NEXT_X) - rd16(c, CAM.CAM_X)));
@@ -773,246 +838,306 @@ function stepScrollCameraCase(w, c) {
   }
 }
 
-/** Map_procCamera @0x766f0 — the per-frame camera/effect state machine. */
+/* Map_procCamera @0x766f0 — the per-frame camera/effect state machine. */
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState1(w, c, _state) {
+  const dx = u16v(rd16(c, CAM.NEXT_X) - rd16(c, CAM.CAM_X));
+  const dy = u16v(rd16(c, CAM.NEXT_Y) - rd16(c, CAM.CAM_Y));
+  if (skip(w)) {
+    mapMoveCameraX(w, s16v(dx));
+    mapMoveCameraY(w, s16v(dy));
+    cursorMoveCenter(w, 1);
+    if (rd8(c, CAM.CAM_MOVING) !== 0) {
+      wr8(c, CAM.CAM_MOVING, 0);
+      w.env.curScrCheck();
+    }
+  } else if ((dy | dx) !== 0) {
+    mapMoveGapXY(w, s16v(dx), s16v(dy));
+    return;
+  }
+  if (rd8(c, CAM.EFF_ON) !== 0) {
+    wr8(c, CAM.EFF_ON, 0);
+    cursorMoveCenter(w, 1);
+  }
+  if (rd8(c, CAM.CAM_MOVING) !== 0) {
+    wr8(c, CAM.CAM_MOVING, 0);
+    w.env.curScrCheck();
+  }
+  mapSetCameraState(w, 0);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState2(w, c, _state) {
+  mapMoveCameraX(w, rs16(c, CAM.NEXT_X));
+  mapMoveCameraY(w, rs16(c, CAM.NEXT_Y));
+  if (rd8(c, CAM.EFF_ON) !== 0) {
+    wr8(c, CAM.EFF_ON, 0);
+    cursorMoveCenter(w, 1);
+  }
+  mapSetCameraState(w, 0);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} state */
+function procCameraState3(w, c, state) {
+  if (skip(w)) {
+    wr8(c, CAM.COUNT, 0xff);
+  } else {
+    const r3 = rd8(c, CAM.COUNT);
+    wr8(c, CAM.COUNT, r3 - 1);
+    if (r3 !== 0) return;
+  }
+  if (state === 6 || state === 8) wr8(c, CAM.COVERED, 0);
+  if (state === 5 || state === 7) wr8(c, CAM.COVERED, 1);
+  mapSetCameraEffOff(w);
+  w.env.releaseSpr(0x28);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState4(w, c, _state) {
+  if (skip(w)) wr8(c, CAM.COUNT, 0);
+  wr8(c, CAM.SHAKE_X, w.env.rand(-5, 0));
+  wr8(c, CAM.SHAKE_Y, w.env.rand(-5, 5));
+  const r3 = rd8(c, CAM.COUNT);
+  wr8(c, CAM.COUNT, r3 - 1);
+  if (r3 !== 0) return;
+  wr8(c, CAM.SHAKE_Y, 0);
+  wr8(c, CAM.SHAKE_X, 0);
+  mapSetCameraEffOff(w);
+  return;
+}
+
+/** @param {any} _w @param {any} _c @param {any} _state */
+function procCameraState9(_w, _c, _state) {
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState11(w, c, _state) {
+  if (skip(w)) {
+    mapMoveCameraX(w, rs16(c, CAM.NEXT_X));
+    mapMoveCameraY(w, rs16(c, CAM.NEXT_Y));
+    wr8(c, CAM.PHASE, 2);
+  }
+  let r5;
+  const r3 = rd8(c, CAM.COUNT);
+  if (r3 === 0) {
+    r5 = rd8(c, CAM.PHASE);
+  } else {
+    const n = (r3 - 1) & 0xff;
+    wr8(c, CAM.COUNT, n);
+    if (n !== 0) {
+      r5 = rd8(c, CAM.PHASE);
+    } else {
+      r5 = rd8(c, CAM.PHASE);
+      wr8(c, CAM.COUNT, r5 === 0 ? rd8(c, CAM.ZOOM_SPEED) : 2);
+      if (r5 <= 1) { r5 = (r5 + 1) & 0xff; wr8(c, CAM.PHASE, r5); }
+    }
+  }
+  if (r5 === 0) {
+    mapMoveCameraX(w, rs16(c, CAM.NEXT_X));
+    mapMoveCameraY(w, rs16(c, CAM.NEXT_Y));
+    wr16(c, CAM.NEXT_Y, 0);
+    wr16(c, CAM.NEXT_X, 0);
+    return;
+  }
+  if (r5 !== 2) return;
+  if (rd8(c, CAM.EFF_ON) === 0) return;
+  wr8(c, CAM.ZOOM_HOLD, 1);
+  cursorMoveCenter(w, 1);
+  mapSetCameraEffOff(w);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState12(w, c, _state) {
+  const r2 = rs8(c, CAM.ZOOM_OUT);
+  let r3;
+  if (skip(w)) { r3 = rd8(c, CAM.ZOOM_OUT); wr8(c, CAM.COUNT, r3); } else r3 = rd8(c, CAM.COUNT);
+  if (r3 < r2) { r3 = (r3 + 1) & 0xff; wr8(c, CAM.COUNT, r3); }
+  if (r3 !== r2) return;
+  wr8(c, CAM.ZOOM_HOLD, 0);
+  mapSetCameraEffOff(w);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState14(w, c, _state) {
+  let r2; let r3;
+  if (skip(w)) { r3 = rd8(c, CAM.COUNT); r2 = r3; wr8(c, CAM.PROGRESS, r3); } else { r2 = rd8(c, CAM.PROGRESS); r3 = rd8(c, CAM.COUNT); }
+  if (r3 <= r2) { wr8(c, CAM.COVERED, 1); mapSetCameraEffOff(w); return; }
+  wr8(c, CAM.PROGRESS, r2 + 1);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState15(w, c, _state) {
+  if (skip(w)) { wr8(c, CAM.COUNT, 0); mapSetCameraEffOff(w); return; }
+  const r3 = rd8(c, CAM.COUNT);
+  if (r3 === 0) { mapSetCameraEffOff(w); return; }
+  wr8(c, CAM.COUNT, r3 - 1);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState16(w, c, _state) {
+  let r3;
+  if (skip(w)) {
+    r3 = rs8(c, CAM.FADE_STEP) > 0 ? 0x64 : 0;
+    wr8(c, CAM.FADE_LEVEL, r3);
+  } else r3 = rd8(c, CAM.FADE_LEVEL);
+  r3 = (r3 + rd8(c, CAM.FADE_STEP)) & 0xff;
+  wr8(c, CAM.FADE_LEVEL, r3);
+  const lvl = s8v(r3);
+  if (lvl > 0x63) {
+    wr8(c, CAM.FADE_LEVEL, 0x64);
+    wr8(c, CAM.FADE_STEP, 0);
+  } else if (rs8(c, CAM.FADE_STOP) > lvl) {
+    wr8(c, CAM.FADE_STEP, 0);
+    wr8(c, CAM.FADE_LEVEL, 0);
+  } else if (rs8(c, CAM.FADE_STEP) !== 0) {
+    return;
+  }
+  wr8(c, CAM.MAP_DELETE, rd8(c, CAM.FADE_ON) !== 0 ? 1 : 0);
+  mapSetCameraEffOff(w);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState17(w, c, _state) {
+  let fin = false;
+  if (skip(w)) { wr8(c, CAM.COUNT, 0); fin = true; } else {
+    const r3 = rd8(c, CAM.COUNT);
+    if (r3 === 0) fin = true; else wr8(c, CAM.COUNT, r3 - 1);
+  }
+  if (fin) {
+    wr16(c, CAM.FL_RADIUS, rs8(c, CAM.FL_STEP) < 0 ? 0x28 : 0x3c);
+    mapSetCameraEffOff(w);
+  }
+  const r1 = rs8(c, CAM.FL_STEP);
+  let r = u16v(r1 + rd16(c, CAM.FL_RADIUS));
+  wr16(c, CAM.FL_RADIUS, r);
+  if (r1 < 0) {
+    if (s16v(r) < 0x28) r = 0x28;
+    wr16(c, CAM.FL_RADIUS, r);
+  } else {
+    if (s16v(r) >= 0x3c) r = 0x3c;
+    wr16(c, CAM.FL_RADIUS, r);
+  }
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} state */
+function procCameraState18(w, c, state) {
+  if (applyToneRampStepEnd(w, c, state)) return;
+  toneStepUp(w);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} state */
+function procCameraState19(w, c, state) {
+  if (applyToneRampStepEnd(w, c, state)) return;
+  const r3 = rd8(c, CAM.TONE_STEP);
+  const r2 = (r3 + rd8(c, CAM.TONE_ALPHA)) & 0xff;
+  wr8(c, CAM.TONE_ALPHA, r2);
+  if (r3 & 0x80) {
+    const t = rd8(c, CAM.TONE_TARGET);
+    if (s8v(r2) >= s8v(t)) return;
+    wr8(c, CAM.TONE_ALPHA, t);
+    return;
+  }
+  toneClampUp(w, r3, r2);
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState20(w, c, _state) {
+  if (skip(w)) wr8(c, CAM.COUNT, 0);
+  const r2 = rd8(c, CAM.PROGRESS);
+  const v = (w.env.shakePattern[r2] ?? 0) & 0xff;
+  if (rs8(c, CAM.SHAKE_AXIS) !== 0) wr8(c, CAM.SHAKE_X, v);
+  else wr8(c, CAM.SHAKE_Y, v);
+  const n = (r2 + 1) & 0xff;
+  wr8(c, CAM.PROGRESS, n);
+  if (n > 0xb) wr8(c, CAM.PROGRESS, 0);
+  const r3 = rd8(c, CAM.COUNT);
+  wr8(c, CAM.COUNT, r3 - 1);
+  if (r3 !== 0) return;
+  wr8(c, CAM.SHAKE_Y, 0);
+  wr8(c, CAM.SHAKE_X, 0);
+  mapSetCameraEffOff(w);
+  void n;
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState21(w, c, _state) {
+  let fin = false;
+  if (skip(w)) { wr8(c, CAM.COUNT, 0); fin = true; } else {
+    const r3 = rd8(c, CAM.COUNT);
+    if (r3 === 0) fin = true; else {
+      const r2 = rd8(c, CAM.PROGRESS);
+      wr8(c, CAM.COUNT, r3 - 1);
+      wr8(c, CAM.PROGRESS, r2 + 1);
+      return;
+    }
+  }
+  if (fin) {
+    w.env.freePinLight();
+    mapSetCameraEffOff(w);
+  }
+  return;
+}
+
+/** @param {any} w @param {any} c @param {any} _state */
+function procCameraState22(w, c, _state) {
+  stepScrollCameraCase(w, c);
+  return;
+}
+
+const MAP_PROC_CAMERA_HANDLERS = Object.freeze({
+  1: procCameraState1,
+  2: procCameraState2,
+  3: procCameraState3,
+  5: procCameraState3,
+  6: procCameraState3,
+  7: procCameraState3,
+  8: procCameraState3,
+  4: procCameraState4,
+  9: procCameraState9,
+  10: procCameraState9,
+  13: procCameraState9,
+  11: procCameraState11,
+  12: procCameraState12,
+  14: procCameraState14,
+  15: procCameraState15,
+  16: procCameraState16,
+  17: procCameraState17,
+  18: procCameraState18,
+  19: procCameraState19,
+  20: procCameraState20,
+  21: procCameraState21,
+  22: procCameraState22,
+});
+/* Map_procCamera @0x766f0 dispatcher: per-state handlers in MAP_PROC_CAMERA_HANDLERS. */
+/** @param {any} w */
 export function mapProcCamera(w) {
-  const c = w.cam;
   const state = w.cameraState;
   if (state === 0) return;
   const idx = (state - 1) >>> 0;
   if (idx > 0x15) return;
-  switch (state) {
-    case 1: { // smooth camera @0x76c68
-      const dx = u16v(rd16(c, CAM.NEXT_X) - rd16(c, CAM.CAM_X));
-      const dy = u16v(rd16(c, CAM.NEXT_Y) - rd16(c, CAM.CAM_Y));
-      if (skip(w)) {
-        mapMoveCameraX(w, s16v(dx));
-        mapMoveCameraY(w, s16v(dy));
-        cursorMoveCenter(w, 1);
-        if (rd8(c, CAM.CAM_MOVING) !== 0) {
-          wr8(c, CAM.CAM_MOVING, 0);
-          w.env.curScrCheck();
-        }
-      } else if ((dy | dx) !== 0) {
-        mapMoveGapXY(w, s16v(dx), s16v(dy));
-        return;
-      }
-      if (rd8(c, CAM.EFF_ON) !== 0) {
-        wr8(c, CAM.EFF_ON, 0);
-        cursorMoveCenter(w, 1);
-      }
-      if (rd8(c, CAM.CAM_MOVING) !== 0) {
-        wr8(c, CAM.CAM_MOVING, 0);
-        w.env.curScrCheck();
-      }
-      mapSetCameraState(w, 0);
-      return;
-    }
-    case 2: // direct camera @0x76c30
-      mapMoveCameraX(w, rs16(c, CAM.NEXT_X));
-      mapMoveCameraY(w, rs16(c, CAM.NEXT_Y));
-      if (rd8(c, CAM.EFF_ON) !== 0) {
-        wr8(c, CAM.EFF_ON, 0);
-        cursorMoveCenter(w, 1);
-      }
-      mapSetCameraState(w, 0);
-      return;
-    case 3: case 5: case 6: case 7: case 8: { // count / cover terminal @0x76954
-      if (skip(w)) {
-        wr8(c, CAM.COUNT, 0xff);
-      } else {
-        const r3 = rd8(c, CAM.COUNT);
-        wr8(c, CAM.COUNT, r3 - 1);
-        if (r3 !== 0) return;
-      }
-      if (state === 6 || state === 8) wr8(c, CAM.COVERED, 0);
-      if (state === 5 || state === 7) wr8(c, CAM.COVERED, 1);
-      mapSetCameraEffOff(w);
-      w.env.releaseSpr(0x28);
-      return;
-    }
-    case 4: { // shake @0x768f8
-      if (skip(w)) wr8(c, CAM.COUNT, 0);
-      wr8(c, CAM.SHAKE_X, w.env.rand(-5, 0));
-      wr8(c, CAM.SHAKE_Y, w.env.rand(-5, 5));
-      const r3 = rd8(c, CAM.COUNT);
-      wr8(c, CAM.COUNT, r3 - 1);
-      if (r3 !== 0) return;
-      wr8(c, CAM.SHAKE_Y, 0);
-      wr8(c, CAM.SHAKE_X, 0);
-      mapSetCameraEffOff(w);
-      return;
-    }
-    case 9: case 10: case 13:
-      return;
-    case 11: { // zoom-in @0x76ad4
-      if (skip(w)) {
-        mapMoveCameraX(w, rs16(c, CAM.NEXT_X));
-        mapMoveCameraY(w, rs16(c, CAM.NEXT_Y));
-        wr8(c, CAM.PHASE, 2);
-      }
-      let r5;
-      const r3 = rd8(c, CAM.COUNT);
-      if (r3 === 0) {
-        r5 = rd8(c, CAM.PHASE);
-      } else {
-        const n = (r3 - 1) & 0xff;
-        wr8(c, CAM.COUNT, n);
-        if (n !== 0) {
-          r5 = rd8(c, CAM.PHASE);
-        } else {
-          r5 = rd8(c, CAM.PHASE);
-          wr8(c, CAM.COUNT, r5 === 0 ? rd8(c, CAM.ZOOM_SPEED) : 2);
-          if (r5 <= 1) { r5 = (r5 + 1) & 0xff; wr8(c, CAM.PHASE, r5); }
-        }
-      }
-      if (r5 === 0) {
-        mapMoveCameraX(w, rs16(c, CAM.NEXT_X));
-        mapMoveCameraY(w, rs16(c, CAM.NEXT_Y));
-        wr16(c, CAM.NEXT_Y, 0);
-        wr16(c, CAM.NEXT_X, 0);
-        return;
-      }
-      if (r5 !== 2) return;
-      if (rd8(c, CAM.EFF_ON) === 0) return;
-      wr8(c, CAM.ZOOM_HOLD, 1);
-      cursorMoveCenter(w, 1);
-      mapSetCameraEffOff(w);
-      return;
-    }
-    case 12: { // zoom-out @0x76a8c
-      const r2 = rs8(c, CAM.ZOOM_OUT);
-      let r3;
-      if (skip(w)) { r3 = rd8(c, CAM.ZOOM_OUT); wr8(c, CAM.COUNT, r3); } else r3 = rd8(c, CAM.COUNT);
-      if (r3 < r2) { r3 = (r3 + 1) & 0xff; wr8(c, CAM.COUNT, r3); }
-      if (r3 !== r2) return;
-      wr8(c, CAM.ZOOM_HOLD, 0);
-      mapSetCameraEffOff(w);
-      return;
-    }
-    case 14: { // circle on @0x76cd4
-      let r2; let r3;
-      if (skip(w)) { r3 = rd8(c, CAM.COUNT); r2 = r3; wr8(c, CAM.PROGRESS, r3); } else { r2 = rd8(c, CAM.PROGRESS); r3 = rd8(c, CAM.COUNT); }
-      if (r3 <= r2) { wr8(c, CAM.COVERED, 1); mapSetCameraEffOff(w); return; }
-      wr8(c, CAM.PROGRESS, r2 + 1);
-      return;
-    }
-    case 15: { // circle off @0x76860
-      if (skip(w)) { wr8(c, CAM.COUNT, 0); mapSetCameraEffOff(w); return; }
-      const r3 = rd8(c, CAM.COUNT);
-      if (r3 === 0) { mapSetCameraEffOff(w); return; }
-      wr8(c, CAM.COUNT, r3 - 1);
-      return;
-    }
-    case 16: { // fade @0x76bb4
-      let r3;
-      if (skip(w)) {
-        r3 = rs8(c, CAM.FADE_STEP) > 0 ? 0x64 : 0;
-        wr8(c, CAM.FADE_LEVEL, r3);
-      } else r3 = rd8(c, CAM.FADE_LEVEL);
-      r3 = (r3 + rd8(c, CAM.FADE_STEP)) & 0xff;
-      wr8(c, CAM.FADE_LEVEL, r3);
-      const lvl = s8v(r3);
-      if (lvl > 0x63) {
-        wr8(c, CAM.FADE_LEVEL, 0x64);
-        wr8(c, CAM.FADE_STEP, 0);
-      } else if (rs8(c, CAM.FADE_STOP) > lvl) {
-        wr8(c, CAM.FADE_STEP, 0);
-        wr8(c, CAM.FADE_LEVEL, 0);
-      } else if (rs8(c, CAM.FADE_STEP) !== 0) {
-        return;
-      }
-      wr8(c, CAM.MAP_DELETE, rd8(c, CAM.FADE_ON) !== 0 ? 1 : 0);
-      mapSetCameraEffOff(w);
-      return;
-    }
-    case 17: { // flash-light zoom @0x76a20
-      let fin = false;
-      if (skip(w)) { wr8(c, CAM.COUNT, 0); fin = true; } else {
-        const r3 = rd8(c, CAM.COUNT);
-        if (r3 === 0) fin = true; else wr8(c, CAM.COUNT, r3 - 1);
-      }
-      if (fin) {
-        wr16(c, CAM.FL_RADIUS, rs8(c, CAM.FL_STEP) < 0 ? 0x28 : 0x3c);
-        mapSetCameraEffOff(w);
-      }
-      const r1 = rs8(c, CAM.FL_STEP);
-      let r = u16v(r1 + rd16(c, CAM.FL_RADIUS));
-      wr16(c, CAM.FL_RADIUS, r);
-      if (r1 < 0) {
-        if (s16v(r) < 0x28) r = 0x28;
-        wr16(c, CAM.FL_RADIUS, r);
-      } else {
-        if (s16v(r) >= 0x3c) r = 0x3c;
-        wr16(c, CAM.FL_RADIUS, r);
-      }
-      return;
-    }
-    case 18: { // tone @0x76b54
-      if (applyToneRampStepEnd(w, c, state)) return;
-      toneStepUp(w);
-      return;
-    }
-    case 19: { // change tone @0x76894
-      if (applyToneRampStepEnd(w, c, state)) return;
-      const r3 = rd8(c, CAM.TONE_STEP);
-      const r2 = (r3 + rd8(c, CAM.TONE_ALPHA)) & 0xff;
-      wr8(c, CAM.TONE_ALPHA, r2);
-      if (r3 & 0x80) {
-        const t = rd8(c, CAM.TONE_TARGET);
-        if (s8v(r2) >= s8v(t)) return;
-        wr8(c, CAM.TONE_ALPHA, t);
-        return;
-      }
-      toneClampUp(w, r3, r2);
-      return;
-    }
-    case 20: { // shake-move @0x769b8
-      if (skip(w)) wr8(c, CAM.COUNT, 0);
-      const r2 = rd8(c, CAM.PROGRESS);
-      const v = (w.env.shakePattern[r2] ?? 0) & 0xff;
-      if (rs8(c, CAM.SHAKE_AXIS) !== 0) wr8(c, CAM.SHAKE_X, v);
-      else wr8(c, CAM.SHAKE_Y, v);
-      let n = (r2 + 1) & 0xff;
-      wr8(c, CAM.PROGRESS, n);
-      if (n > 0xb) wr8(c, CAM.PROGRESS, 0);
-      const r3 = rd8(c, CAM.COUNT);
-      wr8(c, CAM.COUNT, r3 - 1);
-      if (r3 !== 0) return;
-      wr8(c, CAM.SHAKE_Y, 0);
-      wr8(c, CAM.SHAKE_X, 0);
-      mapSetCameraEffOff(w);
-      void n;
-      return;
-    }
-    case 21: { // pin light @0x76838
-      let fin = false;
-      if (skip(w)) { wr8(c, CAM.COUNT, 0); fin = true; } else {
-        const r3 = rd8(c, CAM.COUNT);
-        if (r3 === 0) fin = true; else {
-          const r2 = rd8(c, CAM.PROGRESS);
-          wr8(c, CAM.COUNT, r3 - 1);
-          wr8(c, CAM.PROGRESS, r2 + 1);
-          return;
-        }
-      }
-      if (fin) {
-        w.env.freePinLight();
-        mapSetCameraEffOff(w);
-      }
-      return;
-    }
-    case 22: { // scroll @0x767b4
-      stepScrollCameraCase(w, c);
-      return;
-    }
-    default: break;
-  }
+  const handler = (/** @type {any} */ (MAP_PROC_CAMERA_HANDLERS))[state];
+  if (handler) handler(w, w.cam, state);
 }
 
+/** @param {any} w */
 function scrollStep(w) { // @0x76d7c
   mapMoveCameraX(w, rs8(w.cam, CAM.SCROLL_DIR) === 2 ? -1 : 1);
 }
 
+/** @param {any} w @param {any} step @param {any} value */
 function toneClampUp(w, step, value) { // @0x768d8
   if (step === 0) return;
   const t = rd8(w.cam, CAM.TONE_TARGET);
@@ -1020,6 +1145,7 @@ function toneClampUp(w, step, value) { // @0x768d8
   wr8(w.cam, CAM.TONE_ALPHA, t);
 }
 
+/** @param {any} w */
 function toneStepUp(w) { // @0x76b84
   const c = w.cam;
   const r3 = rd8(c, CAM.TONE_STEP);
@@ -1032,17 +1158,22 @@ function toneStepUp(w) { // @0x76b84
 
 /* ============================================================= Cursor */
 
+/** @param {any} w */
 const curType = (w) => rd8(w.cur, CUR.TYPE);
+/** @param {any} w */
 const curMot = (w) => rd8(w.cur, CUR.MOT);
+/** @param {any} type */
 const bankOf = (type) => (type === 2 ? 1 : type);
 
-/** Cursor_setStandbyMot @0x34df4. */
+/* Cursor_setStandbyMot @0x34df4. */
+/** @param {any} w */
 export function cursorSetStandbyMot(w) {
   wr8(w.cur, CUR.DIR, 0);
   wr8(w.cur, CUR.MOT, 0);
 }
 
-/** Cursor_setCursorMot @0x34e20(type, mot, dir) — type 0x64 keeps the type. */
+/* Cursor_setCursorMot @0x34e20(type, mot, dir) — type 0x64 keeps the type. */
+/** @param {any} w @param {any} type @param {any} mot @param {any} dir */
 export function cursorSetCursorMot(w, type, mot, dir) {
   let t = type & 0xff;
   if (t === 0x64) t = curType(w);
@@ -1053,7 +1184,8 @@ export function cursorSetCursorMot(w, type, mot, dir) {
   wr8(w.cur, CUR.MOT, mot);
 }
 
-/** Cursor_changeFootCursor @0x34e94. */
+/* Cursor_changeFootCursor @0x34e94. */
+/** @param {any} w */
 export function cursorChangeFootCursor(w) {
   const k = w.cur;
   if (rd8(k, CUR.SAVED_TYPE) !== 0x64) return;
@@ -1067,7 +1199,8 @@ export function cursorChangeFootCursor(w) {
   if (w.isFastMotionSet !== 0) w.isFastMotionSet = 0;
 }
 
-/** Cursor_changeCursor @0x34f24(dir). */
+/* Cursor_changeCursor @0x34f24(dir). */
+/** @param {any} w @param {any} dir */
 export function cursorChangeCursor(w, dir) {
   const k = w.cur;
   if (rd8(k, CUR.SHOW) === 0) return;
@@ -1083,18 +1216,24 @@ export function cursorChangeCursor(w, dir) {
   cursorSetCursorMot(w, rd8(k, CUR.TYPE), 0, 0);
 }
 
-/** Cursor_isCursorMoving @0x34fb8. */
+/* Cursor_isCursorMoving @0x34fb8. */
+/** @param {any} w */
 export function cursorIsCursorMoving(w) { return rd8(w.cur, CUR.MOVING) === 1 ? 1 : 0; }
-/** Cursor_setShow @0x34fe8. */
+/* Cursor_setShow @0x34fe8. */
+/** @param {any} w @param {any} v */
 export function cursorSetShow(w, v) { wr8(w.cur, CUR.SHOW, v); }
-/** Cursor_defTypeBefCursor @0x3500c. */
+/* Cursor_defTypeBefCursor @0x3500c. */
+/** @param {any} w */
 export function cursorDefTypeBefCursor(w) { wr8(w.cur, CUR.SAVED_MOT, 0x64); wr8(w.cur, CUR.SAVED_TYPE, 0x64); }
-/** Cursor_defMotBefCursor @0x35038. */
+/* Cursor_defMotBefCursor @0x35038. */
+/** @param {any} w */
 export function cursorDefMotBefCursor(w) { wr8(w.cur, CUR.SAVED_MOT, 0); }
-/** Cursor_getCurCanMoveEdge @0x3514c. */
+/* Cursor_getCurCanMoveEdge @0x3514c. */
+/** @param {any} w */
 export function cursorGetCurCanMoveEdge(w) { return rd8(w.cur, CUR.EDGE) !== 0x64 ? 1 : 0; }
 
-/** Cursor_setBeforeCursor @0x35178. */
+/* Cursor_setBeforeCursor @0x35178. */
+/** @param {any} w */
 export function cursorSetBeforeCursor(w) {
   if (cursorGetCurCanMoveEdge(w)) return;
   const k = w.cur;
@@ -1112,7 +1251,8 @@ export function cursorSetBeforeCursor(w) {
   wr8(k, CUR.SAVED_TYPE, 0x64);
 }
 
-/** Cursor_checkCollision @0x3507c(ax, ay, aw, ah, bx, by, bw, bh). */
+/* Cursor_checkCollision @0x3507c(ax, ay, aw, ah, bx, by, bw, bh). */
+/** @param {any} ax @param {any} ay @param {any} aw @param {any} ah @param {any} bx @param {any} by @param {any} bw @param {any} bh */
 export function cursorCheckCollision(ax, ay, aw, ah, bx, by, bw, bh) {
   if (bw === 0 || bh === 0) return 0;
   if (bh + by < ay) return 0;
@@ -1121,7 +1261,8 @@ export function cursorCheckCollision(ax, ay, aw, ah, bx, by, bw, bh) {
   return aw + ax >= bx ? 1 : 0;
 }
 
-/** Cursor_checkCursorInsideMap @0x35388. */
+/* Cursor_checkCursorInsideMap @0x35388. */
+/** @param {any} w */
 export function cursorCheckCursorInsideMap(w) {
   const c = w.cam;
   const k = w.cur;
@@ -1137,12 +1278,13 @@ export function cursorCheckCursorInsideMap(w) {
   return (y <= hy + camY && y >= ly + camY) ? 1 : 0;
 }
 
-/** Cursor_checkObject @0x354c8 over `env.objects()` = { doors, nors, zones }:
+/* Cursor_checkObject @0x354c8 over `env.objects()` = { doors, nors, zones }:
  *  door  { col:[x,y,w,h], exist (+0x1a), img (s16 +4), state (+0xa), event (+0x14) }
  *  nor   { col, show (+0xa), event (u16 +0x14) }
  *  zone  { col, show (+0xa), event (u16 +0x14) }
  *  `col` is Objects_getEvtObjCol(0..3, kind, i). A null list skips the scan
  *  (no map objects loaded). */
+/** @param {any} w */
 export function cursorCheckObject(w) {
   const k = w.cur;
   const ax = s16v(rd16(k, CUR.X) - 8);
@@ -1187,7 +1329,8 @@ export function cursorCheckObject(w) {
   wr16(k, CUR.EVENT, ROP3_EVENT_NONE);
 }
 
-/** Cursor_setItemCursor @0x35a68(id, slot). */
+/* Cursor_setItemCursor @0x35a68(id, slot). */
+/** @param {any} w @param {any} id @param {any} slot */
 export function cursorSetItemCursor(w, id, slot) {
   const k = w.cur;
   wr16(k, CUR.ITEM, id);
@@ -1201,7 +1344,8 @@ export function cursorSetItemCursor(w, id, slot) {
   else if (t === 2 && rd8(k, CUR.SAVED_TYPE) === 1) wr8(k, CUR.SAVED_TYPE, 0);
 }
 
-/** Cursor_pressOkKey @0x35afc. */
+/* Cursor_pressOkKey @0x35afc. */
+/** @param {any} w */
 export function cursorPressOkKey(w) {
   const k = w.cur;
   if (rd8(k, CUR.ARMED) !== 0) return;
@@ -1219,9 +1363,11 @@ export function cursorPressOkKey(w) {
   w.env.particle(x, y);
 }
 
-/** Cursor_checkMapEdge @0x35c04. */
+/* Cursor_checkMapEdge @0x35c04. */
+/** @param {any} w */
 export function cursorCheckMapEdge(w) {
   const k = w.cur;
+  /** @param {any} d */
   const can = (d) => !!w.env.canMoveMap(d);
   const x = () => rs16(k, CUR.X);
   const y = () => rs16(k, CUR.Y);
@@ -1243,14 +1389,16 @@ export function cursorCheckMapEdge(w) {
   cursorSetBeforeCursor(w);
 }
 
-/** Cursor_changeMapCursorDir @0x35d30. */
+/* Cursor_changeMapCursorDir @0x35d30. */
+/** @param {any} w */
 export function cursorChangeMapCursorDir(w) {
   const d = rd8(w.cur, CUR.EDGE);
   if (d === 0x64) return;
   w.env.moveEdge(d);
 }
 
-/** Cursor_doingOkKey @0x35d5c. */
+/* Cursor_doingOkKey @0x35d5c. */
+/** @param {any} w */
 export function cursorDoingOkKey(w) {
   const k = w.cur;
   if (cursorGetCurCanMoveEdge(w)) {
@@ -1268,20 +1416,22 @@ export function cursorDoingOkKey(w) {
   wr8(k, CUR.ARMED, 0);
 }
 
-/** SP_drawSprite @0x8af58 frame clamp: a frame past SP_getMaxFrame (or
+/* SP_drawSprite @0x8af58 frame clamp: a frame past SP_getMaxFrame (or
  *  negative) draws (and returns) 0. */
+/** @param {any} w @param {any} bank @param {any} action @param {any} dir @param {any} frame */
 function spriteFrame(w, bank, action, dir, frame) {
   const max = s8v(w.env.cursorMaxFrame(bank, action, dir));
   return (frame > max || frame < 0) ? 0 : frame;
 }
 
-/**
+/*
  * Cursor_drawCursor @0x35e10 — the per-frame cursor paint AND its motion
  * state (the OK-press dispatch fires here, when the press animation has drawn
  * its last frame). `draw(op)` receives each paint the guest makes:
  *   { kind:'sprite', bank, action, dir, frame, x, y }   SP_drawSprite
  *   { kind:'gbm', bank:'item', child, x, y, ... }        Item_drawCursorItem / Item_drawBullet
  */
+/** @param {any} w @param {any} draw */
 export function cursorDrawCursor(w, draw = noop) {
   const k = w.cur;
   if (rd8(k, CUR.SHOW) === 0) return;
@@ -1328,13 +1478,15 @@ export function cursorDrawCursor(w, draw = noop) {
   w.sprFrame[bank] = (w.sprFrame[bank] + 1) & 0xff;
 }
 
-/** Item_drawCursorItem @0x699ec(x, y, item, pct): nothing for item < 0; the
+/* Item_drawCursorItem @0x699ec(x, y, item, pct): nothing for item < 0; the
  *  four bullet items 0x36/0x3b/0x3c/0x3d draw _cItemImage child 0xab (blend
  *  3) and child 0x47 (blend 4) at the cursor, then Item_drawBullet; every
  *  other item draws its own child at DM_change255Alpha(pct). All are
  *  GM_DrawEffect, flip 0x10, angle 0, scale 100/100, mode 5, anchor 0x12. */
+/** @param {any} w @param {any} draw @param {any} x @param {any} y @param {any} item @param {any} pct */
 export function itemDrawCursorItem(w, draw, x, y, item, pct) {
   if (item < 0) return;
+  /** @param {any} child @param {any} blend @param {any} alpha */
   const gbm = (child, blend, alpha) => draw({
     kind: 'gbm', bank: 'item', child, x, y, flip: 0x10, angle: 0, scaleX: 100, scaleY: 100, blend, alpha, mode: 5, anchor: 0x12,
   });
@@ -1347,12 +1499,13 @@ export function itemDrawCursorItem(w, draw, x, y, item, pct) {
   gbm(item, 0, w.env.change255Alpha ? w.env.change255Alpha(pct) : pct);
 }
 
-/** Item_drawBullet @0x69860(item): the remaining-ammo pips — 4/3/2/1 for
+/* Item_drawBullet @0x69860(item): the remaining-ammo pips — 4/3/2/1 for
  *  0x36/0x3b/0x3c/0x3d (jump table @0x69884) — _cGUIImage child 4 (GOT
  *  0x5a4 -> 0xbcba8 @0x698b8; Gbm_getGbm @0x69928) at showX+3+9i, showY+3
  *  (anchor 9), the last at 100 % and the others at 60 %. */
+/** @param {any} w @param {any} draw @param {any} item */
 export function itemDrawBullet(w, draw, item) {
-  const n = { 0x36: 4, 0x3b: 3, 0x3c: 2, 0x3d: 1 }[item] ?? 0;
+  const n = (/** @type {any} */ ({ 0x36: 4, 0x3b: 3, 0x3c: 2, 0x3d: 1 }))[item] ?? 0;
   const c = w.cam;
   let x = u16v(rs16(c, CAM.SHOW_X) + 3);
   for (let i = 0; i < n; i += 1) {
@@ -1365,21 +1518,24 @@ export function itemDrawBullet(w, draw, item) {
   }
 }
 
-/** Cursor_changeItem @0x36174. */
+/* Cursor_changeItem @0x36174. */
+/** @param {any} w @param {any} id */
 export function cursorChangeItem(w, id) {
   if (id === -1) return;
   w.env.changeUseItem(id);
   wr8(w.cur, CUR.TYPE, 1);
 }
 
-/** Cursor_changeHandCursor @0x361ac. */
+/* Cursor_changeHandCursor @0x361ac. */
+/** @param {any} w */
 export function cursorChangeHandCursor(w) {
   w.env.initUseChar();
   wr16(w.cur, CUR.ITEM, -1);
   cursorSetCursorMot(w, 0, 0, 0);
 }
 
-/** Cursor_moveCenter @0x361ec(force). */
+/* Cursor_moveCenter @0x361ec(force). */
+/** @param {any} w @param {any} force */
 export function cursorMoveCenter(w, force) {
   if (force !== 0 && cursorCheckCursorInsideMap(w)) return;
   const c = w.cam;
@@ -1400,12 +1556,14 @@ export function cursorMoveCenter(w, force) {
   cursorCheckObject(w);
 }
 
+/** @param {any} w */
 function moveTail(w) {
   cursorCheckMapEdge(w);
   cursorCheckObject(w);
 }
 
-/** Cursor_moveY @0x36288(dy). */
+/* Cursor_moveY @0x36288(dy). */
+/** @param {any} w @param {any} dy */
 export function cursorMoveY(w, dy) {
   const k = w.cur;
   const c = w.cam;
@@ -1447,7 +1605,8 @@ export function cursorMoveY(w, dy) {
   moveTail(w);
 }
 
-/** Cursor_moveX @0x365d4(dx). */
+/* Cursor_moveX @0x365d4(dx). */
+/** @param {any} w @param {any} dx */
 export function cursorMoveX(w, dx) {
   const k = w.cur;
   const c = w.cam;
@@ -1489,10 +1648,13 @@ export function cursorMoveX(w, dx) {
   moveTail(w);
 }
 
-/** Cursor_moveDirectY @0x364f0 / Cursor_moveDirectX @0x3711c. */
+/* Cursor_moveDirectY @0x364f0 / Cursor_moveDirectX @0x3711c. */
+/** @param {any} w @param {any} y */
 export function cursorMoveDirectY(w, y) { cursorMoveY(w, s16v(y - rd16(w.cur, CUR.Y))); }
+/** @param {any} w @param {any} x */
 export function cursorMoveDirectX(w, x) { cursorMoveX(w, s16v(x - rd16(w.cur, CUR.X))); }
 
+/** @param {any} w */
 function touchArmGate(w) {
   const k = w.cur;
   if (rd8(k, CUR.ARMED) !== 0) {
@@ -1502,7 +1664,8 @@ function touchArmGate(w) {
   return true;
 }
 
-/** Cursor_forTouchMoveY @0x36520(ty) → 1 when the point is inside the show box. */
+/* Cursor_forTouchMoveY @0x36520(ty) → 1 when the point is inside the show box. */
+/** @param {any} w @param {any} ty */
 export function cursorForTouchMoveY(w, ty) {
   if (!touchArmGate(w)) return 0;
   const c = w.cam;
@@ -1513,7 +1676,8 @@ export function cursorForTouchMoveY(w, ty) {
   return 1;
 }
 
-/** Cursor_forTouchMoveX @0x3714c(tx). */
+/* Cursor_forTouchMoveX @0x3714c(tx). */
+/** @param {any} w @param {any} tx */
 export function cursorForTouchMoveX(w, tx) {
   if (!touchArmGate(w)) return 0;
   const c = w.cam;
@@ -1524,7 +1688,8 @@ export function cursorForTouchMoveX(w, tx) {
   return 1;
 }
 
-/** Cursor_procCursor @0x3683c. */
+/* Cursor_procCursor @0x3683c. */
+/** @param {any} w */
 export function cursorProcCursor(w) {
   const k = w.cur;
   if (rd8(k, CUR.MOVING) !== 1) return;
@@ -1557,7 +1722,8 @@ export function cursorProcCursor(w) {
   wr8(w.cam, CAM.EFF_ON, 0);
 }
 
-/** Cursor_setNextMove @0x369cc(mode, x, y, speed). */
+/* Cursor_setNextMove @0x369cc(mode, x, y, speed). */
+/** @param {any} w @param {any} mode @param {any} x @param {any} y @param {any} speed */
 export function cursorSetNextMove(w, mode, x, y, speed) {
   const k = w.cur;
   wr8(k, CUR.MOVING, mode);
@@ -1592,7 +1758,8 @@ export function cursorSetNextMove(w, mode, x, y, speed) {
   mapSetEffOn(w, 0);
 }
 
-/** Cursor_moveAndCheck @0x36c3c(dir 0 up / 1 down / 2 left / 3 right). */
+/* Cursor_moveAndCheck @0x36c3c(dir 0 up / 1 down / 2 left / 3 right). */
+/** @param {any} w @param {any} dir */
 export function cursorMoveAndCheck(w, dir) {
   const k = w.cur;
   if (rd8(k, CUR.SHOW) === 0) return;
@@ -1603,6 +1770,7 @@ export function cursorMoveAndCheck(w, dir) {
   if (dir < 0 || dir > 3) return;
   const vertical = dir === 0 || dir === 1;
   const sign = dir === 1 || dir === 3 ? 1 : -1;
+  /** @param {any} d */
   const move = (d) => (vertical ? cursorMoveY(w, d) : cursorMoveX(w, d));
   const lastDirPatched = applyRoP3Patch(w.policy ?? null, 'ROP3-B26', 'cursorMoveAndCheck:lastDirOrder', { dir });
   if (lastDirPatched) wr8(k, CUR.LAST_DIR, dir);
@@ -1629,7 +1797,8 @@ export function cursorMoveAndCheck(w, dir) {
   if (!lastDirPatched) wr8(k, CUR.LAST_DIR, dir);
 }
 
-/** Cursor_initValue @0x37200 (Cursor_loadRes callocs the block first). */
+/* Cursor_initValue @0x37200 (Cursor_loadRes callocs the block first). */
+/** @param {any} w @param {any} bannerByte @param {any} cashSwitch0 */
 export function cursorInitValue(w, bannerByte, cashSwitch0 = 0) {
   const k = w.cur;
   wr8(k, CUR.STEP0, 5);
@@ -1655,7 +1824,7 @@ export function cursorInitValue(w, bannerByte, cashSwitch0 = 0) {
 
 /* ---------------------------------------------------------- readers */
 
-/** A plain-number view of both blocks for the painter / host / snapshot. */
+/** A plain-number view of both blocks for the painter / host / snapshot.  @param {any} w */
 export function rop3WorldView(w) {
   const c = w.cam;
   const k = w.cur;
@@ -1694,13 +1863,14 @@ export const __bytes = { rd8, rs8, rd16, rs16, rd32, wr8, wr16, wr32 };
 
 /* ------------------------------------------------- tickMovie map classes */
 
-/** EventMgr_tickMovie @0x49d48 jump table, the map/cursor classes only:
+/* EventMgr_tickMovie @0x49d48 jump table, the map/cursor classes only:
  *  'eff'    @0x49fc4  Map_isEffOn -> Map_procCamera, BUSY (ops 0,1,3,4,5,7,
  *                     63,65,68,70,72,73,79,82,84,85,86);
  *  'move2'  @0x49fb8  op 2: Map_isCameraMoving -> Map_procMovingCamera and NOT
  *                     busy, else the 'eff' arm;
  *  'cursor' @0x4a0c0  ops 8/9: Cursor_isCursorMoving -> Cursor_procCursor, BUSY.
  *  Any other opcode is not a map class (null). */
+/** @param {any} op */
 export function rop3MapWaitClass(op) {
   if (op === 2) return 'move2';
   if (op === 8 || op === 9) return 'cursor';
@@ -1708,10 +1878,11 @@ export function rop3MapWaitClass(op) {
   return null;
 }
 
-/** One tickMovie (or, while skipping, EventMgr_movieSkip @0x49964) poll of a
+/* One tickMovie (or, while skipping, EventMgr_movieSkip @0x49964) poll of a
  *  map class. Returns true while the script stays parked (BUSY). Under skip
  *  movieSkip runs the same callee once (the setters' and procCamera's own
  *  skip arms land the terminal) and always releases. */
+/** @param {any} w @param {any} op @param {any} skipping */
 export function rop3MapWaitPoll(w, op, skipping) {
   const cls = rop3MapWaitClass(op);
   if (cls === null) return false;
@@ -1735,6 +1906,7 @@ export function rop3MapWaitPoll(w, op, skipping) {
 
 /* ============================================================ Map_drawMap */
 
+/** @param {any} w @param {any} ops @param {any} opts */
 function emitMapParticles(w, ops, opts) {
   if (!opts.particles) return;
   const miscOff = opts.parObjects === 0 || opts.miscFx === 0;
@@ -1742,12 +1914,12 @@ function emitMapParticles(w, ops, opts) {
   const envAllow = hasMiscHook ? w.env.miscFxEnabled() : true;
   const gated = miscOff && (!hasMiscHook || !envAllow);
   if (!gated || !applyRoP3Patch(w.policy ?? null, 'ROP3-B30', 'mapDrawMap:miscFxGate', { miscFx: opts.miscFx, parObjects: opts.parObjects })) {
-    if (w.env.particleIdle) w.env.particleIdle((op) => ops.push(op));
+    if (w.env.particleIdle) w.env.particleIdle(/** @param {any} op */ (op) => ops.push(op));
     else ops.push({ op: 'particles' });
   }
 }
 
-/**
+/*
  * Map_drawMap @0x751f4(drawCursor) — the per-frame map paint as an ORDERED op
  * list, plus the draw-side state it mutates (cover sprite frame +0x68, the
  * blind/cover-out progress +0x72, the scroll sprite frame +0xc8, the cursor
@@ -1770,26 +1942,9 @@ function emitMapParticles(w, ops, opts) {
  *      { op:'parParticle', idx, definition, container, frame, x, y, alpha, effect }  env.parObject (Objects_drawParticle)
  */
 
-export function mapDrawMap(w, drawCursor, lists = {}, opts = {}) {
-  const c = w.cam;
-  const out = [];
-  const ops = { push(o) { out.push(o); if (opts.emit) opts.emit(o); } };
-  const lcdW = s16v(w.lcdW);
-  const lcdH = s16v(w.lcdH);
-  const md = rd8(c, CAM.MAP_DELETE);
-  ops.push({ op: 'fill', x: 0, y: 0, w: lcdW, h: lcdH, color: md !== 0 ? rd32(c, CAM.DELETE_COLOR) : 0 });
-  if (rd8(c, CAM.COVERED) !== 0 || rd8(c, CAM.MAP_DELETE) !== 0) return out;
-  const camX = rd16(c, CAM.CAM_X);
-  const camY = rd16(c, CAM.CAM_Y);
-  const ox = s16v(rd16(c, CAM.SHOW_X) - camX);
-  const oy = s16v(rd16(c, CAM.SHOW_Y) - camY);
-  const vr = s16v(camX + rd16(c, CAM.SHOW_W));
-  const vb = s16v(camY + rd16(c, CAM.SHOW_H));
-  const cx = s16v(camX);
-  const cy = s16v(camY);
-  mapDrawBgi(w, ops, opts);
-  mapDrawMapImg(w, ops);
-  const col = lists.col ?? (() => [0, 0, 0, 0]);
+/** @param {any} w @param {any} ops @param {any} lists @param {any} ctx */
+function drawMapDefList(w, ops, lists, ctx) {
+  const { c, ox, oy, vr, vb, col } = ctx;
   const rev = () => rd8(c, CAM.REVERSE) !== 0;
   // def list @0x75340 (kinds 2/3/4 cull on their collision box; any other
   // kind reuses the previous node's box — the registers simply persist)
@@ -1814,6 +1969,12 @@ export function mapDrawMap(w, drawCursor, lists = {}, opts = {}) {
       effect: rev() ? 0x11 : -1, alpha: 0xff,
     });
   }
+}
+
+/** @param {any} w @param {any} ops @param {any} lists @param {any} opts @param {any} ctx */
+function drawMapTopList(w, ops, lists, opts, ctx) {
+  const { c, ox, oy, vr, vb, col } = ctx;
+  const rev = () => rd8(c, CAM.REVERSE) !== 0;
   // top list @0x75604 (kind-1 overlays, culled on their kind-1 box).
   // [rop3-parity-title-menu] Objects_drawObject @0x83b04 returns before the
   // _cTObj draw while _iOptionSel[3] (전경효과) == 0 — `opts.topObjects === 0`.
@@ -1834,6 +1995,12 @@ export function mapDrawMap(w, drawCursor, lists = {}, opts = {}) {
       effect: rev() ? 0x11 : -1, alpha: 0xff,
     });
   }
+}
+
+/** @param {any} w @param {any} ops @param {any} lists @param {any} opts @param {any} ctx */
+function drawMapParList(w, ops, lists, opts, ctx) {
+  const { c, ox, oy } = ctx;
+  const rev = () => rd8(c, CAM.REVERSE) !== 0;
   // particle list @0x75800 (no cull, no shake)
   // [rop3-parity-title-menu] Objects_drawObject @0x83e18 returns before the
   // _cParObj draw while _iOptionSel[5] (기타효과) == 0 — `opts.parObjects === 0`.
@@ -1843,23 +2010,14 @@ export function mapDrawMap(w, drawCursor, lists = {}, opts = {}) {
   for (let i = 0; i < (opts.parObjects === 0 ? 0 : lists.par ?? 0); i += 1) {
     const effect = rev() ? 0x11 : -1; // @0x75844 (+0x80 set) / @0x758a4: alpha 0xff, hold 0
     ops.push({ op: 'object', kind: 5, idx: i, x: ox, y: oy, effect, alpha: 0xff });
-    if (w.env.parObject) w.env.parObject(i, ox, oy, effect, (o) => ops.push(o));
+    if (w.env.parObject) w.env.parObject(i, ox, oy, effect, /** @param {any} o */ (o) => ops.push(o));
   }
-  if (opts.fgiOption) mapDrawFgi(w, ops, opts);
-  if (rd8(c, CAM.FIRE) !== 0) mapDrawFireEffect(w, ops);
-  if (rd8(c, CAM.FLASHLIGHT) !== 0) {
-    ops.push({ op: 'mask', x: s16v(ox + rs16(w.cur, CUR.X)), y: s16v(oy + rs16(w.cur, CUR.Y)), shape: 0, radius: rs16(c, CAM.FL_RADIUS) });
-  }
-  if (drawCursor) cursorDrawCursor(w, (p) => ops.push({ op: 'cursor', ...p }));
-  // ParticleOnIdle(_pSetIDCursor) @0x763cc: env.particleIdle runs the set and
-  // pushes one { op:'particle' } per Cursor_drawParticle (particle3.js).
-  emitMapParticles(w, ops, opts);
-  mapDrawTape(w, ops);
-  drawMapState(w, ops, ox, oy, cx, cy);
-  if (rd8(c, CAM.ZOOM_HOLD) !== 0) {
-    ops.push({ op: 'mask', x: s16v(rs16(c, CAM.ZOOM_X) + ox), y: s16v(rs16(c, CAM.ZOOM_Y) + oy), shape: 0, radius: 0x3c });
-  }
-  if (rd8(c, CAM.TONE_ON) === 0) return out;
+}
+
+/** @param {any} w @param {any} ops @param {any} lcdW @param {any} lcdH */
+function drawMapToneTail(w, ops, lcdW, lcdH) {
+  const c = w.cam;
+  if (rd8(c, CAM.TONE_ON) === 0) return;
   const mode = rd8(c, CAM.TONE_MODE);
   if (mode === 0) {
     ops.push({ op: 'fillAlpha', x: 0, y: 0, w: lcdW, h: lcdH, pct: rd8(c, CAM.TONE_ALPHA), color: rd32(c, CAM.TONE_COLOR) });
@@ -1868,24 +2026,66 @@ export function mapDrawMap(w, drawCursor, lists = {}, opts = {}) {
   } else {
     ops.push({ op: 'fillBlendAlpha', x: 0, y: 0, w: lcdW, h: lcdH, mode, alphaPct: rs8(c, CAM.TONE_ALPHA), color: rd32(c, CAM.TONE_COLOR) });
   }
+}
+
+/** @param {any} w @param {any} drawCursor @param {any} lists @param {any} opts */
+export function mapDrawMap(w, drawCursor, lists = {}, opts = {}) {
+  const c = w.cam;
+  /** @type {any[]} */ const out = [];
+  /** @type {any} */ const ops = { push: /** @param {any} o */ (o) => { out.push(o); if (opts.emit) opts.emit(o); } };
+  const lcdW = s16v(w.lcdW);
+  const lcdH = s16v(w.lcdH);
+  const md = rd8(c, CAM.MAP_DELETE);
+  ops.push({ op: 'fill', x: 0, y: 0, w: lcdW, h: lcdH, color: md !== 0 ? rd32(c, CAM.DELETE_COLOR) : 0 });
+  if (rd8(c, CAM.COVERED) !== 0 || rd8(c, CAM.MAP_DELETE) !== 0) return out;
+  const camX = rd16(c, CAM.CAM_X);
+  const camY = rd16(c, CAM.CAM_Y);
+  const ox = s16v(rd16(c, CAM.SHOW_X) - camX);
+  const oy = s16v(rd16(c, CAM.SHOW_Y) - camY);
+  const vr = s16v(camX + rd16(c, CAM.SHOW_W));
+  const vb = s16v(camY + rd16(c, CAM.SHOW_H));
+  const cx = s16v(camX);
+  const cy = s16v(camY);
+  mapDrawBgi(w, ops, opts);
+  mapDrawMapImg(w, ops);
+  const col = lists.col ?? (() => [0, 0, 0, 0]);
+  drawMapDefList(w, ops, lists, { c, ox, oy, vr, vb, col });
+  drawMapTopList(w, ops, lists, opts, { c, ox, oy, vr, vb, col });
+  drawMapParList(w, ops, lists, opts, { c, ox, oy });
+  if (opts.fgiOption) mapDrawFgi(w, ops, opts);
+  if (rd8(c, CAM.FIRE) !== 0) mapDrawFireEffect(w, ops);
+  if (rd8(c, CAM.FLASHLIGHT) !== 0) {
+    ops.push({ op: 'mask', x: s16v(ox + rs16(w.cur, CUR.X)), y: s16v(oy + rs16(w.cur, CUR.Y)), shape: 0, radius: rs16(c, CAM.FL_RADIUS) });
+  }
+  if (drawCursor) cursorDrawCursor(w, /** @param {any} p */ (p) => ops.push({ op: 'cursor', ...p }));
+  // ParticleOnIdle(_pSetIDCursor) @0x763cc: env.particleIdle runs the set and
+  // pushes one { op:'particle' } per Cursor_drawParticle (particle3.js).
+  emitMapParticles(w, ops, opts);
+  mapDrawTape(w, ops);
+  drawMapState(w, ops, ox, oy, cx, cy);
+  if (rd8(c, CAM.ZOOM_HOLD) !== 0) {
+    ops.push({ op: 'mask', x: s16v(rs16(c, CAM.ZOOM_X) + ox), y: s16v(rs16(c, CAM.ZOOM_Y) + oy), shape: 0, radius: 0x3c });
+  }
+  drawMapToneTail(w, ops, lcdW, lcdH);
   return out;
 }
 
+/** @param {any} w @param {any} ops @param {any} lists @param {any} opts @param {any} ctx */
 function emitEffParObjects(w, ops, lists, opts, ctx) {
   const { ox, oy, e, a } = ctx;
   for (let i = 0; i < (opts.parObjects === 0 ? 0 : lists.par ?? 0); i += 1) {
     ops.push({ op: 'effObject', kind: 5, idx: i, x: ox, y: oy, effect: e, alpha: a });
     if (w.env.parObject) {
       if (applyRoP3Patch(w.policy ?? null, 'ROP3-B30', 'mapEffdrawMap:parHold', { par: i })) {
-        w.env.parObject(i, ox, oy, e, (o) => ops.push(o), { hold: true });
+        w.env.parObject(i, ox, oy, e, /** @param {any} o */ (o) => ops.push(o), { hold: true });
       } else {
-        w.env.parObject(i, ox, oy, e, (o) => ops.push(o));
+        w.env.parObject(i, ox, oy, e, /** @param {any} o */ (o) => ops.push(o));
       }
     }
   }
 }
 
-/**
+/*
  * [P3-C08] Map_EffdrawMap @0x74bb0(effect s8, alpha s16) — EventMgr_Render's redraw
  * (bl @0x4c2bc, only on the live-map branch right after Map_drawMap(0) @0x4c294,
  * while [em+0x452] != 0). Guards: covered +0x76 / deleted +0xcc return (@0x74c44 /
@@ -1904,10 +2104,11 @@ function emitEffParObjects(w, ops, lists, opts, ctx) {
  *      { op:'effObject', kind, idx, x, y, effect, alpha }  (+ env.parObject 'parParticle' ops)
  */
 
+/** @param {any} w @param {any} effect @param {any} alpha @param {any} lists @param {any} opts */
 export function mapEffdrawMap(w, effect, alpha, lists = {}, opts = {}) {
   const c = w.cam;
-  const out = [];
-  const ops = { push(o) { out.push(o); if (opts.emit) opts.emit(o); } };
+  /** @type {any[]} */ const out = [];
+  /** @type {any} */ const ops = { push: /** @param {any} o */ (o) => { out.push(o); if (opts.emit) opts.emit(o); } };
   if (rd8(c, CAM.COVERED) !== 0 || rd8(c, CAM.MAP_DELETE) !== 0) return out;
   const e = s8v(effect);
   const a = s16v(alpha);
@@ -1964,15 +2165,16 @@ export function mapEffdrawMap(w, effect, alpha, lists = {}, opts = {}) {
 
 /* ======================================================= bgi / fgi layers */
 
-/** `%s%02d` of the bgi/fgi loaders (sprintf: a negative id keeps its sign). */
+/** `%s%02d` of the bgi/fgi loaders (sprintf: a negative id keeps its sign).  @param {any} id */
 function fmt02(id) {
   const v = id | 0;
   return v < 0 ? `-${String(-v).padStart(1, '0')}` : String(v).padStart(2, '0');
 }
 
-/** GM_LoadImage @0x5c6ec into a 0x18-byte GM image cell: the port keeps the
+/* GM_LoadImage @0x5c6ec into a 0x18-byte GM image cell: the port keeps the
  *  size words (+2 width, +4 height); the rest of the cell is the image
  *  handle (zero here). `env.loadImage(name)` -> {w, h} | null. */
+/** @param {any} w @param {any} off @param {any} name */
 function loadImageCell(w, off, name) {
   const m = w.map;
   const img = w.env.loadImage ? w.env.loadImage(name) : null;
@@ -1981,8 +2183,9 @@ function loadImageCell(w, off, name) {
   wr16(m, off + 4, img?.h ?? 0);
 }
 
-/** Map_setBgiType @0x73704(id, type, color): +0xa0 colour, +0x90 type, +0x9c
+/* Map_setBgiType @0x73704(id, type, color): +0xa0 colour, +0x90 type, +0x9c
  *  id, then the tail call Map_loadBgi(id). */
+/** @param {any} w @param {any} id @param {any} type @param {any} color */
 export function mapSetBgiType(w, id, type, color) {
   const m = w.map;
   wr32(m, MAP.BGI_COLOR, color >>> 0);
@@ -1991,10 +2194,11 @@ export function mapSetBgiType(w, id, type, color) {
   mapLoadBgi(w, id);
 }
 
-/** Map_loadBgi @0x735f8(id): "bgi/IMG_BGI_%02d" into +0xa4, then the scroll
+/* Map_loadBgi @0x735f8(id): "bgi/IMG_BGI_%02d" into +0xa4, then the scroll
  *  seed by type: 1 -> +0x92 = height, 3 -> +0x92 = width (both return at
  *  once); 0 -> the parallax ratios (+0x94/+0x96 x, +0x98/+0x9a y — zero when
  *  the image is shorter than the LCD) and +0x92 = 0; anything else +0x92 = 0. */
+/** @param {any} w @param {any} id */
 export function mapLoadBgi(w, id) {
   const m = w.map;
   const c = w.cam;
@@ -2016,8 +2220,9 @@ export function mapLoadBgi(w, id) {
   wr16(m, MAP.BGI_OFF, 0);
 }
 
-/** Map_setFgiRgbType @0x74134(id, type, blend, pct): +0x2a..+0x2c, +0x2d =
+/* Map_setFgiRgbType @0x74134(id, type, blend, pct): +0x2a..+0x2c, +0x2d =
  *  DM_change255Alpha(pct), then Map_loadFgi(s8 +0x2a). */
+/** @param {any} w @param {any} id @param {any} type @param {any} blend @param {any} pct */
 export function mapSetFgiRgbType(w, id, type, blend, pct) {
   const m = w.map;
   wr8(m, MAP.FGI_ID, id);
@@ -2027,9 +2232,10 @@ export function mapSetFgiRgbType(w, id, type, blend, pct) {
   mapLoadFgi(w, rs8(m, MAP.FGI_ID));
 }
 
-/** Map_loadFgi @0x74054(id): types 1/6 load the "s/SPR_FGI_%02d" sprite
+/* Map_loadFgi @0x74054(id): types 1/6 load the "s/SPR_FGI_%02d" sprite
  *  (SP_loadSpResS into +0x4c), every other type the "fgi/IMG_FGI_%02d" image
  *  into +0x30; then +0x48 = height (type 2) / width (type 4) / 0. */
+/** @param {any} w @param {any} id */
 export function mapLoadFgi(w, id) {
   const m = w.map;
   const name = `fgi/IMG_FGI_${fmt02(id)}`;
@@ -2044,13 +2250,26 @@ export function mapLoadFgi(w, id) {
 }
 
 /** The constant GM_DrawEffect(Clip) tail every bgi/fgi blit passes:
- *  flip 0x10, angle 0, scale 100/100, mode 5, anchor 9. */
+ *  flip 0x10, angle 0, scale 100/100, mode 5, anchor 9. 
+ * @param {any} ops
+ * @param {any} layer
+ * @param {any} img
+ * @param {any} x
+ * @param {any} y
+ * @param {any} cw
+ * @param {any} ch
+ * @param {any} sx
+ * @param {any} sy
+ * @param {any} blend
+ * @param {any} alpha
+ */
 function gmClip(ops, layer, img, x, y, cw, ch, sx, sy, blend, alpha) {
   ops.push({
     op: 'clip', layer, x, y, w: cw, h: ch, imgW: img[0], imgH: img[1], sx, sy,
     flip: 0x10, angle: 0, scaleX: 100, scaleY: 100, blend, alpha, mode: 5, anchor: 9,
   });
 }
+/** @param {any} ops @param {any} layer @param {any} img @param {any} x @param {any} y @param {any} blend @param {any} alpha */
 function gmEffect(ops, layer, img, x, y, blend, alpha) {
   ops.push({
     op: 'effect', layer, x, y, imgW: img[0], imgH: img[1],
@@ -2058,13 +2277,15 @@ function gmEffect(ops, layer, img, x, y, blend, alpha) {
   });
 }
 
-/** The three-blit ribbon both layers share (Map_drawBgi types 1-4 @0x72de0 /
+/* The three-blit ribbon both layers share (Map_drawBgi types 1-4 @0x72de0 /
  *  @0x730a0, Map_drawFgi types 2-5 @0x73798 / @0x73b0c): the strip tail at
  *  the show origin, then the wrap copies. `vertical` walks y. `off` is the
  *  scroll word (s16 / u16 reads as the guest makes them); `h0` is the first
  *  blit's height operand (the bgi vertical arm subtracts the FGI word +0x48
  *  there — a native quirk, kept). */
-function ribbon(w, ops, layer, img, { vertical, span, acrossCap, offOff, firstSub, blend, alpha }) {
+/** @param {any} w @param {any} ops @param {any} layer @param {any} img @param {any} cfg */
+function ribbon(w, ops, layer, img, cfg) {
+  const { vertical, span, acrossCap, offOff, firstSub, blend, alpha } = cfg;
   const c = w.cam;
   const m = w.map;
   const showX = rs16(c, CAM.SHOW_X); const showY = rs16(c, CAM.SHOW_Y);
@@ -2092,7 +2313,12 @@ function ribbon(w, ops, layer, img, { vertical, span, acrossCap, offOff, firstSu
 
 /** The even-frame scroll walk (MainFrame counter bit 0 clear): `down` types
  *  count the word to 0 then reload `span`; the others count up to `span`
- *  then wrap to 0. */
+ *  then wrap to 0. 
+ * @param {any} w
+ * @param {any} offOff
+ * @param {any} span
+ * @param {any} down
+ */
 function ribbonWalk(w, offOff, span, down) {
   const m = w.map;
   if ((w.env.frameCount ? w.env.frameCount() : 0) & 1) return;
@@ -2103,11 +2329,12 @@ function ribbonWalk(w, offOff, span, down) {
   else wr16(m, offOff, 0);
 }
 
-/** Map_drawBgi @0x72d14: the show box filled with the +0xa0 colour, then —
+/* Map_drawBgi @0x72d14: the show box filled with the +0xa0 colour, then —
  *  while _iOptionSel[4] (`opts.bgiOption`) and an image id (+0x9c != -1) —
  *  the background image by type: 0 the camera parallax (+0x94..+0x9a ratios,
  *  minus the shake), 1/2 the vertical ribbon (1 walks down, 2 up), 3/4 the
  *  horizontal one (3 down, 4 up), 5 one GM_DrawEffect at the show origin. */
+/** @param {any} w @param {any} ops @param {any} opts */
 export function mapDrawBgi(w, ops, opts = {}) {
   const c = w.cam;
   const m = w.map;
@@ -2137,12 +2364,13 @@ export function mapDrawBgi(w, ops, opts = {}) {
   ribbonWalk(w, MAP.BGI_OFF, span, type === 1 || type === 3);
 }
 
-/** Map_drawFgi @0x73730 (Map_drawMap calls it only while _iOptionSel[3];
+/* Map_drawFgi @0x73730 (Map_drawMap calls it only while _iOptionSel[3];
  *  it re-tests the byte): fgi id +0x2a != -1; type 0 one GM_DrawEffect at the
  *  show origin (blend +0x2c, alpha +0x2d), 2/3 the vertical ribbon (2 down),
  *  4/5 the horizontal one (4 down), 1 the "s/SPR_FGI" sprite at the LCD
  *  centre (anchor 0x12, frame +0x8c then +1), 6 the same sprite holding its
  *  last cell 5 frames (+0x48 counts them; the held frames draw nothing). */
+/** @param {any} w @param {any} ops @param {any} opts */
 export function mapDrawFgi(w, ops, opts = {}) {
   const c = w.cam;
   const m = w.map;
@@ -2181,10 +2409,11 @@ export function mapDrawFgi(w, ops, opts = {}) {
   ribbonWalk(w, MAP.FGI_OFF, span, type === 2 || type === 4);
 }
 
-/** Map_drawTape @0x72870: the four black letterbox bars around the show box
+/* Map_drawTape @0x72870: the four black letterbox bars around the show box
  *  (DM_FillRectRGB colour 0): left of showX inside the DP rows, right of
  *  showX+showW to the LCD edge, below showY+showH (DP width), and the whole
  *  band above showY. All operands are s16 cells widened to int. */
+/** @param {any} w @param {any} ops */
 export function mapDrawTape(w, ops) {
   const c = w.cam;
   const dpX = rs16(c, CAM.DPX); const dpY = rs16(c, CAM.DPY);
@@ -2198,7 +2427,7 @@ export function mapDrawTape(w, ops) {
   ops.push({ op: 'fill', x: 0, y: 0, w: lcdW, h: sy, color: 0 });
 }
 
-/** Map_drawFireEffect @0x74300: five DM_FillRectBlendingRGB mode-5 bands
+/* Map_drawFireEffect @0x74300: five DM_FillRectBlendingRGB mode-5 bands
  *  stacked from showY + showH - 81 down to the show box bottom (heights
  *  0x1c/0xd/0xd/0x1b; literal colours @0x7445c-@0x7446c), the first band
  *  covering the box top to that line. y/h are s16-wrapped like the guest's
@@ -2206,6 +2435,7 @@ export function mapDrawTape(w, ops) {
 export const ROP3_FIRE_BANDS = Object.freeze([
   [0x1c, 0xd1af37], [0xd, 0xe9ce3d], [0xd, 0xf0dd3e], [0x1b, 0xfffa4e],
 ]);
+/** @param {any} w @param {any} ops */
 export function mapDrawFireEffect(w, ops) {
   const c = w.cam;
   const sx = rs16(c, CAM.SHOW_X); const sy = rd16(c, CAM.SHOW_Y);
@@ -2219,9 +2449,10 @@ export function mapDrawFireEffect(w, ops) {
   }
 }
 
-/** Map_drawMapImg @0x7295c(0, 0): the background blit from the SHAKEN camera
+/* Map_drawMapImg @0x7295c(0, 0): the background blit from the SHAKEN camera
  *  window, clipped to the show rect (GM_DrawEffectClip @0x5bd60, scale 100);
  *  map reverse (+0x80) first fills the box white and blits with effect 0x11. */
+/** @param {any} w @param {any} ops */
 export function mapDrawMapImg(w, ops) {
   const c = w.cam;
   const shX = rs8(c, CAM.SHAKE_X); const shY = rs8(c, CAM.SHAKE_Y);
@@ -2257,101 +2488,154 @@ export function mapDrawMapImg(w, ops) {
   ops.push({ op: 'mapImg', x: dx, y: dy, w: ww, h: hh, sx, sy, effect: reverse ? 0x11 : 0 });
 }
 
-function drawMapState(w, ops, ox, oy) { // the state switch @0x75908
+/** @param {any} w @param {any} ops @param {any} _state @param {any} _ox @param {any} _oy */
+function drawMapStateCase3(w, ops, _state, _ox, _oy) {
   const c = w.cam;
-  const state = w.cameraState;
   const showX = rs16(c, CAM.SHOW_X); const showY = rs16(c, CAM.SHOW_Y);
   const showW = rs16(c, CAM.SHOW_W); const showH = rs16(c, CAM.SHOW_H);
-  switch (state) {
-    case 3: { // flash @0x75e40
-      if (rd8(c, CAM.COUNT) & 1) return;
-      const m = rd8(c, CAM.FLASH_MODE);
-      const color = m === 0 ? 0 : m === 1 ? 0x00ffffff : 0xff0000;
-      ops.push({ op: 'fill', x: showX, y: showY, w: showW, h: showH, color });
-      return;
-    }
-    case 4: case 20: shakeBars(w, ops); return;
-    case 5: case 6: { // cover @0x75df4
-      const n = state === 5 ? rd8(c, CAM.PROGRESS) : rd8(c, CAM.COUNT);
-      const h = s16v(w.env.coverImgH ? w.env.coverImgH() : 0);
-      const kind = rd8(c, CAM.COVER_KIND);
-      const step = rd8(c, CAM.STEP_6F);
-      const nn = Math.imul(step, n);
-      let fx; let fy; let fw; let fh; let sx; let sy;
-      if (kind === 3) {
-        const r1 = s16v(h + s16v(u16v(rd16(c, CAM.SHOW_W) + rd16(c, CAM.SHOW_X)) - nn));
-        fx = r1; fy = showY; fw = Math.max(0, s16v(nn) - h); fh = showH;
-        sx = r1; sy = s16v(showY + (showH >> 1));
-      } else if (kind === 2) {
-        fx = showX; fy = showY; fw = Math.max(0, s16v(nn) - h); fh = showH;
-        sx = s16v(nn - h); sy = s16v(showY + (showH >> 1));
-      } else if (kind === 1) {
-        const r2 = s16v(h + s16v(u16v(rd16(c, CAM.SHOW_H) + rd16(c, CAM.SHOW_Y)) - nn));
-        fx = showX; fy = r2; fw = showW; fh = Math.max(0, s16v(nn) - h);
-        sx = s16v(showX + (showW >> 1)); sy = r2;
-      } else if (kind === 0) {
-        const ip = Math.max(0, s16v(nn) - h);
-        fx = showX; fy = showY; fw = showW; fh = ip;
-        sx = s16v(showX + (showW >> 1)); sy = s16v(ip + showY);
-      } else {
-        fx = 0; fy = 0; fw = 0; fh = 0; sx = 0; sy = 0;
-      }
-      ops.push({ op: 'fill', x: fx, y: fy, w: fw, h: fh, color: 0 });
-      const frame = rs8(c, 0x68);
-      const drawn = w.env.coverDrawn ? w.env.coverDrawn(rs8(c, CAM.COVER_KIND), frame) : frame; // SP_drawSprite clamp
-      ops.push({ op: 'sprite', slot: 0x28, action: rs8(c, CAM.COVER_KIND), dir: 0, frame: drawn, x: sx, y: sy });
-      wr8(c, 0x68, drawn + 1);
-      if (state === 5) wr8(c, CAM.PROGRESS, rd8(c, CAM.PROGRESS) + 1);
-      return;
-    }
-    case 7: case 8: { // blind @0x75d5c
-      const stripes = idiv(showH, 20) & 0xff;
-      const n = state === 7 ? rd8(c, CAM.PROGRESS) : rd8(c, CAM.COUNT);
-      for (let i = 0; i < stripes; i += 1) {
-        ops.push({ op: 'fill', x: showX, y: s16v(showY + 20 * i), w: showW, h: Math.imul(n, rd8(c, CAM.STEP_6F)), color: 0 });
-      }
-      if (state === 7) wr8(c, CAM.PROGRESS, rd8(c, CAM.PROGRESS) + 1);
-      return;
-    }
-    case 11: if (rd8(c, CAM.PHASE) !== 1) return; // fallthrough @0x75adc
-    case 12: // zoom mask @0x75ae8
-      ops.push({
-        op: 'mask', x: s16v(rs16(c, CAM.ZOOM_X) + ox), y: s16v(rs16(c, CAM.ZOOM_Y) + oy), shape: 0,
-        radius: Math.imul(rd8(c, CAM.COUNT), rs16(c, CAM.RADIUS)) + 0x3c,
-      });
-      return;
-    case 14: case 15: // circle @0x75d24
-      ops.push({ op: 'lcdShape', cx: s16v(w.lcdW) >> 1, cy: s16v(w.lcdH) >> 1, mode: 1, a: rd8(c, CAM.CIRCLE), b: state === 14 ? rd8(c, CAM.PROGRESS) : rd8(c, CAM.COUNT) });
-      return;
-    case 16: { // fade @0x75cdc
-      const lvl = rd8(c, CAM.FADE_LEVEL);
-      if (lvl > 0x64) return;
-      ops.push({ op: 'fillAlpha', x: 0, y: 0, w: s16v(w.lcdW), h: s16v(w.lcdH), pct: (0x64 - lvl) & 0xff, color: rd32(c, CAM.DELETE_COLOR) });
-      return;
-    }
-    case 21: drawPinLight(w, ops); return; // pin light @0x75bb0
-    case 22: { // scroll @0x75b24
-      const ph = rs8(c, CAM.SCROLL_PHASE);
-      if (ph === 1) { ops.push({ op: 'fill', x: showX, y: showY, w: showW, h: showH, color: 0 }); return; }
-      if (ph !== 0 && ph !== 2) return;
-      const action = (rs8(c, CAM.SCROLL_DIR) === 3 ? 0 : 2) + (rd8(c, CAM.SCROLL_PHASE) !== 0 ? 1 : 0);
-      const frame = rs8(c, CAM.SCROLL_FRAME);
-      const x = s16v(showX + (showW >> 1));
-      const y = s16v(showY + (showH >> 1));
-      const drawn = w.env.scrollDrawn ? w.env.scrollDrawn(action, frame) : frame;
-      ops.push({ op: 'sprite', slot: 0x88, action, dir: 0, frame: drawn, x, y });
-      wr8(c, CAM.SCROLL_FRAME, drawn + 1);
-      break;
-    }
-    default: break;
-  }
+  if (rd8(c, CAM.COUNT) & 1) return;
+  const m = rd8(c, CAM.FLASH_MODE);
+  const color = m === 0 ? 0 : m === 1 ? 0x00ffffff : 0xff0000;
+  ops.push({ op: 'fill', x: showX, y: showY, w: showW, h: showH, color });
+  return;
 }
 
-/** The pin-light arms by +0x72 progress (jump table @0x75bd4): null = the
+/** @param {any} w @param {any} ops */
+function drawMapStateCase4(w, ops) {
+  shakeBars(w, ops);
+}
+
+/** @param {any} w @param {any} ops @param {any} state @param {any} _ox @param {any} _oy */
+function drawMapStateCase5(w, ops, state, _ox, _oy) {
+  const c = w.cam;
+  const showX = rs16(c, CAM.SHOW_X); const showY = rs16(c, CAM.SHOW_Y);
+  const showW = rs16(c, CAM.SHOW_W); const showH = rs16(c, CAM.SHOW_H);
+  const n = state === 5 ? rd8(c, CAM.PROGRESS) : rd8(c, CAM.COUNT);
+  const h = s16v(w.env.coverImgH ? w.env.coverImgH() : 0);
+  const kind = rd8(c, CAM.COVER_KIND);
+  const step = rd8(c, CAM.STEP_6F);
+  const nn = Math.imul(step, n);
+  let fx; let fy; let fw; let fh; let sx; let sy;
+  if (kind === 3) {
+    const r1 = s16v(h + s16v(u16v(rd16(c, CAM.SHOW_W) + rd16(c, CAM.SHOW_X)) - nn));
+    fx = r1; fy = showY; fw = Math.max(0, s16v(nn) - h); fh = showH;
+    sx = r1; sy = s16v(showY + (showH >> 1));
+  } else if (kind === 2) {
+    fx = showX; fy = showY; fw = Math.max(0, s16v(nn) - h); fh = showH;
+    sx = s16v(nn - h); sy = s16v(showY + (showH >> 1));
+  } else if (kind === 1) {
+    const r2 = s16v(h + s16v(u16v(rd16(c, CAM.SHOW_H) + rd16(c, CAM.SHOW_Y)) - nn));
+    fx = showX; fy = r2; fw = showW; fh = Math.max(0, s16v(nn) - h);
+    sx = s16v(showX + (showW >> 1)); sy = r2;
+  } else if (kind === 0) {
+    const ip = Math.max(0, s16v(nn) - h);
+    fx = showX; fy = showY; fw = showW; fh = ip;
+    sx = s16v(showX + (showW >> 1)); sy = s16v(ip + showY);
+  } else {
+    fx = 0; fy = 0; fw = 0; fh = 0; sx = 0; sy = 0;
+  }
+  ops.push({ op: 'fill', x: fx, y: fy, w: fw, h: fh, color: 0 });
+  const frame = rs8(c, 0x68);
+  const drawn = w.env.coverDrawn ? w.env.coverDrawn(rs8(c, CAM.COVER_KIND), frame) : frame; // SP_drawSprite clamp
+  ops.push({ op: 'sprite', slot: 0x28, action: rs8(c, CAM.COVER_KIND), dir: 0, frame: drawn, x: sx, y: sy });
+  wr8(c, 0x68, drawn + 1);
+  if (state === 5) wr8(c, CAM.PROGRESS, rd8(c, CAM.PROGRESS) + 1);
+  return;
+}
+
+/** @param {any} w @param {any} ops @param {any} state @param {any} _ox @param {any} _oy */
+function drawMapStateCase7(w, ops, state, _ox, _oy) {
+  const c = w.cam;
+  const showX = rs16(c, CAM.SHOW_X); const showY = rs16(c, CAM.SHOW_Y);
+  const showW = rs16(c, CAM.SHOW_W); const showH = rs16(c, CAM.SHOW_H);
+  const stripes = idiv(showH, 20) & 0xff;
+  const n = state === 7 ? rd8(c, CAM.PROGRESS) : rd8(c, CAM.COUNT);
+  for (let i = 0; i < stripes; i += 1) {
+    ops.push({ op: 'fill', x: showX, y: s16v(showY + 20 * i), w: showW, h: Math.imul(n, rd8(c, CAM.STEP_6F)), color: 0 });
+  }
+  if (state === 7) wr8(c, CAM.PROGRESS, rd8(c, CAM.PROGRESS) + 1);
+  return;
+}
+
+/** @param {any} w @param {any} ops @param {any} state @param {any} ox @param {any} oy */
+function drawMapStateCase11(w, ops, state, ox, oy) {
+  const c = w.cam;
+  if (state === 11 && rd8(c, CAM.PHASE) !== 1) return;
+  ops.push({
+    op: 'mask', x: s16v(rs16(c, CAM.ZOOM_X) + ox), y: s16v(rs16(c, CAM.ZOOM_Y) + oy), shape: 0,
+    radius: Math.imul(rd8(c, CAM.COUNT), rs16(c, CAM.RADIUS)) + 0x3c,
+  });
+  return;
+}
+
+/** @param {any} w @param {any} ops @param {any} state @param {any} _ox @param {any} _oy */
+function drawMapStateCase14(w, ops, state, _ox, _oy) {
+  const c = w.cam;
+  ops.push({ op: 'lcdShape', cx: s16v(w.lcdW) >> 1, cy: s16v(w.lcdH) >> 1, mode: 1, a: rd8(c, CAM.CIRCLE), b: state === 14 ? rd8(c, CAM.PROGRESS) : rd8(c, CAM.COUNT) });
+  return;
+}
+
+/** @param {any} w @param {any} ops @param {any} _state @param {any} _ox @param {any} _oy */
+function drawMapStateCase16(w, ops, _state, _ox, _oy) {
+  const c = w.cam;
+  const lvl = rd8(c, CAM.FADE_LEVEL);
+  if (lvl > 0x64) return;
+  ops.push({ op: 'fillAlpha', x: 0, y: 0, w: s16v(w.lcdW), h: s16v(w.lcdH), pct: (0x64 - lvl) & 0xff, color: rd32(c, CAM.DELETE_COLOR) });
+  return;
+}
+
+/** @param {any} w @param {any} ops */
+function drawMapStateCase21(w, ops) {
+  drawPinLight(w, ops);
+}
+
+/** @param {any} w @param {any} ops @param {any} _state @param {any} _ox @param {any} _oy */
+function drawMapStateCase22(w, ops, _state, _ox, _oy) {
+  const c = w.cam;
+  const showX = rs16(c, CAM.SHOW_X); const showY = rs16(c, CAM.SHOW_Y);
+  const showW = rs16(c, CAM.SHOW_W); const showH = rs16(c, CAM.SHOW_H);
+  const ph = rs8(c, CAM.SCROLL_PHASE);
+  if (ph === 1) { ops.push({ op: 'fill', x: showX, y: showY, w: showW, h: showH, color: 0 }); return; }
+  if (ph !== 0 && ph !== 2) return;
+  const action = (rs8(c, CAM.SCROLL_DIR) === 3 ? 0 : 2) + (rd8(c, CAM.SCROLL_PHASE) !== 0 ? 1 : 0);
+  const frame = rs8(c, CAM.SCROLL_FRAME);
+  const x = s16v(showX + (showW >> 1));
+  const y = s16v(showY + (showH >> 1));
+  const drawn = w.env.scrollDrawn ? w.env.scrollDrawn(action, frame) : frame;
+  ops.push({ op: 'sprite', slot: 0x88, action, dir: 0, frame: drawn, x, y });
+  wr8(c, CAM.SCROLL_FRAME, drawn + 1);
+  return;
+}
+
+const DRAW_MAP_STATE_HANDLERS = Object.freeze({
+  3: drawMapStateCase3,
+  4: drawMapStateCase4,
+  20: drawMapStateCase4,
+  5: drawMapStateCase5,
+  6: drawMapStateCase5,
+  7: drawMapStateCase7,
+  8: drawMapStateCase7,
+  11: drawMapStateCase11,
+  12: drawMapStateCase11,
+  14: drawMapStateCase14,
+  15: drawMapStateCase14,
+  16: drawMapStateCase16,
+  21: drawMapStateCase21,
+  22: drawMapStateCase22,
+});
+
+/** @param {any} w @param {any} ops @param {any} ox @param {any} oy @param {any} _cx @param {any} _cy */
+function drawMapState(w, ops, ox, oy, _cx, _cy) { // the state switch @0x75908
+  const handler = (/** @type {any} */ (DRAW_MAP_STATE_HANDLERS))[w.cameraState];
+  if (handler) handler(w, ops, w.cameraState, ox, oy);
+}
+
+/* The pin-light arms by +0x72 progress (jump table @0x75bd4): null = the
  *  black blend fill @0x76280, else [alpha %, x offset] (@0x762ac-@0x7631c,
  *  @0x76270, @0x76068). */
 const PIN_LIGHT_ARMS = (() => {
-  const t = [];
+  /** @type {any[]} */ const t = [];
+  /** @param {any} lo @param {any} hi @param {any} v */
   const put = (lo, hi, v) => { for (let i = lo; i <= hi; i += 1) t[i] = v; };
   put(0, 2, null); put(3, 6, [0xff, -0x27]); put(7, 8, null); put(9, 0x13, [0xff, -0x27]);
   put(0x14, 0x16, [0xff, -0x22]); put(0x17, 0x18, null); put(0x19, 0x1a, [0xff, -0x22]); put(0x1b, 0x1c, null);
@@ -2362,10 +2646,11 @@ const PIN_LIGHT_ARMS = (() => {
 })();
 export const ROP3_PIN_LIGHT_TINT = 0xa37c66; // literal @0x76064 (DM_FillRectBlendingRGB mode 3)
 
-/** Map_drawMap state 21 @0x75bb0: the "i/IMG_PL" pin light (cam+0xe8 cell)
+/* Map_drawMap state 21 @0x75bb0: the "i/IMG_PL" pin light (cam+0xe8 cell)
  *  opening as two mirrored GM_DrawEffect halves (blend 3) around the LCD
  *  centre, black side bars, a mode-3 tint and a white fade-out; Map_freePinLight
  *  at progress 0x42. */
+/** @param {any} w @param {any} ops */
 function drawPinLight(w, ops) {
   const c = w.cam;
   const p = rd8(c, CAM.PROGRESS);
@@ -2395,6 +2680,7 @@ function drawPinLight(w, ops) {
   if (rd8(c, CAM.PROGRESS) === 0x42) w.env.freePinLight();
 }
 
+/** @param {any} w @param {any} ops */
 function shakeBars(w, ops) { // @0x7597c
   const c = w.cam;
   const showX = rs16(c, CAM.SHOW_X); const showY = rs16(c, CAM.SHOW_Y);
@@ -2424,7 +2710,12 @@ function shakeBars(w, ops) { // @0x7597c
 }
 
 /** A side-effect-free Map_drawMap plan (cloned blocks, no callee effects,
- *  no cursor dispatch) — for a paint before the VM has drawn any frame. */
+ *  no cursor dispatch) — for a paint before the VM has drawn any frame. 
+ * @param {any} w
+ * @param {any} drawCursor
+ * @param {any} lists
+ * @param {any} opts
+ */
 export function peekDrawMap(w, drawCursor = 1, lists = {}, opts = {}) {
   const clone = {
     ...w, cam: Uint8Array.from(w.cam), cur: Uint8Array.from(w.cur), sprFrame: [...w.sprFrame],

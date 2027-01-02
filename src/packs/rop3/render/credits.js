@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) STAFF ROLL (credits) — ~95% BIT-IDENTICAL to
+// @ts-check
+/* GAME-PACK 3 (RoP3) STAFF ROLL (credits) — ~95% BIT-IDENTICAL to
  *  src/render/rop2/credits.js. The scroll model, the 3/15 step + one-frame
  *  impulse + reset, the +5 fast progress, bandHeight = floor(H/15) = 26, the
  *  band Ys/alphas, white 0x00FFFFFF, centred mode-1 at x=120 w=240, and the
@@ -29,7 +30,7 @@ export const ROP3_CREDITS_LCD = Object.freeze({
   W: 240, H: 400, CX: 120, CY: 200,
 });
 
-/** The single staff record (EventMgr_loadStaff @0x4637c). */
+/* The single staff record (EventMgr_loadStaff @0x4637c). */
 export const ROP3_CREDITS_ART = Object.freeze({
   textBank: 't/T_S', // manifest record 1402, 838 bytes
   textSlot: 7, // RoP3 slot 7 (RoP2 used 5)
@@ -64,21 +65,21 @@ export const ROP3_CREDITS_TIMING = Object.freeze({
   u16Fields: true,
 });
 
-const u16 = (v) => v & 0xffff;
-const s16 = (v) => ((v & 0xffff) << 16) >> 16;
+const u16 = (/** @type {any} */ v) => v & 0xffff;
+const s16 = (/** @type {any} */ v) => ((v & 0xffff) << 16) >> 16;
 
-function require(cond, msg) { if (!cond) throw new Error(`rop3 credits: ${msg}`); }
+function require(/** @type {any} */ cond, /** @type {any} */ msg) { if (!cond) throw new Error(`rop3 credits: ${msg}`); }
 
 /** floor((HEIGHT_HAN*L + H + 5*(L-1)) / 3) === floor((16L + 395)/3) for
  *  HEIGHT_HAN=11, H=400. RoP3 keeps the formula; only the inputs' global moved. */
-export function rop3CreditsThreshold(lineCount, { heightHan = ROP3_CREDITS_TIMING.heightHan, H = ROP3_CREDITS_LCD.H } = {}) {
+export function rop3CreditsThreshold(/** @type {any} */ lineCount, /** @type {any} */ { heightHan = ROP3_CREDITS_TIMING.heightHan, H = ROP3_CREDITS_LCD.H } = {}) {
   if (!Number.isInteger(lineCount) || lineCount < 1) throw new RangeError(`rop3 credits: bad line count ${lineCount}`);
   return Math.floor((heightHan * lineCount + H + 5 * (lineCount - 1)) / 3);
 }
 
 /** loadStaff(0x4637c). `text` = the exact t/T_S entry 0 the host supplies (no
  *  I/O here); `heightHan` optional override to prove the global is read. */
-export function createRoP3CreditsState({ text, lineCount, heightHan = ROP3_CREDITS_TIMING.heightHan } = {}) {
+export function createRoP3CreditsState(/** @type {any} */ { text, lineCount, heightHan = ROP3_CREDITS_TIMING.heightHan } = {}) {
   require(typeof text === 'string' && text.length > 0, 'host must supply the exact t/T_S entry 0 string (no I/O here)');
   const t = ROP3_CREDITS_TIMING;
   const L = Number.isInteger(lineCount) ? lineCount : rope3LineCount(text, t.textWidth);
@@ -100,10 +101,10 @@ export function createRoP3CreditsState({ text, lineCount, heightHan = ROP3_CREDI
 
 /** drawStaff(0x46150) bookkeeping half: scrollY -= step; fast -> step=normal +
  *  progress += 5, else progress += 1; free when (s16)progress >= (s16)threshold. */
-export function stepRoP3Credits(prev) {
+export function stepRoP3Credits(/** @type {any} */ prev) {
   if (prev.done) return { state: prev, events: [] };
   const state = { ...prev };
-  const events = [];
+  /** @type {any[]} */ const events = [];
   state.scrollY = u16(state.scrollY - state.step);
   if (state.step === state.fastStep) {
     state.step = state.normalStep;
@@ -120,7 +121,9 @@ export function stepRoP3Credits(prev) {
   return { state, events };
 }
 
-/** keyStaff(0x41858): currentStep := fastStep for EXACTLY one frame. */
+/** keyStaff(0x41858): currentStep := fastStep for EXACTLY one frame.
+ * @param {any} prev
+ */
 export function roP3CreditsKeyPress(prev) {
   if (prev.done) return { state: prev, accepted: false };
   return { state: { ...prev, step: prev.fastStep }, accepted: true };
@@ -128,7 +131,7 @@ export function roP3CreditsKeyPress(prev) {
 
 /** Deterministic state at absolute frame index (0 = first drawn frame, whose y
  *  is already 400-3=397). `keyFrames`: frame indices delivered BEFORE the step. */
-export function rop3CreditsStateAt({ text, lineCount, heightHan }, frame, keyFrames = []) {
+export function rop3CreditsStateAt(/** @type {any} */ { text, lineCount, heightHan }, /** @type {any} */ frame, /** @type {any} */ keyFrames = []) {
   require(Number.isInteger(frame) && frame >= 0, `bad frame ${frame}`);
   let state = createRoP3CreditsState({ text, lineCount, heightHan });
   const keys = new Set(keyFrames);
@@ -141,12 +144,12 @@ export function rop3CreditsStateAt({ text, lineCount, heightHan }, frame, keyFra
 
 /** Ordered ops for the frame the state renders — drawStaff order: black fill ->
  *  centred white roll at s16(scrollY) -> 8 bands TOP/BOTTOM interleaved. */
-export function describeRoP3CreditsDraw(state, opts = {}) {
+export function describeRoP3CreditsDraw(/** @type {any} */ state, /** @type {any} */ opts = {}) {
   require(state && typeof state === 'object' && Number.isInteger(state.scrollY), 'not a rop3 credits state');
   const t = ROP3_CREDITS_TIMING;
   const patchedBottom = applyRoP3Patch(opts?.policy ?? state?.policy ?? null, 'ROP3-B30', 'credits:bottomBands70To100', {});
   const bottomAlphas = patchedBottom ? t.bandTopAlphas.slice().reverse() : t.bandBottomAlphas;
-  const draws = [{ kind: 'fill', x: 0, y: 0, w: ROP3_CREDITS_LCD.W, h: ROP3_CREDITS_LCD.H, color: '#000000' }];
+  /** @type {any[]} */ const draws = [{ kind: 'fill', x: 0, y: 0, w: ROP3_CREDITS_LCD.W, h: ROP3_CREDITS_LCD.H, color: '#000000' }];
   draws.push({
     kind: 'roll-text', x: t.textX, y: s16(state.scrollY), width: t.textWidth,
     text: state.text, color: t.textColor, align: 'center', lineStride: t.lineStride,
@@ -162,26 +165,36 @@ export function describeRoP3CreditsDraw(state, opts = {}) {
   };
 }
 
+/* The roll-text checks of validateRoP3CreditsAssets for one op. */
+function validateCreditsRollOp(/** @type {any} */ d, /** @type {any} */ assets, /** @type {any} */ missing, /** @type {any} */ problems) {
+  if (typeof d.text !== 'string' || d.text.length === 0) problems.push('roll text must be the host t/T_S string');
+  if (d.width !== ROP3_CREDITS_TIMING.textWidth) problems.push(`roll width ${d.width} != 240`);
+  if (d.align !== 'center') problems.push('roll text must be HF centred (mode 1)');
+  if (!assets.font?.font || typeof assets.font.layout !== 'function' || typeof assets.font.drawPage !== 'function') {
+    missing.push('hf-font {font, layout, drawPage}');
+  }
+}
+
+/* The band checks of validateRoP3CreditsAssets for one op. */
+function validateCreditsBandOp(/** @type {any} */ d, /** @type {any} */ problems) {
+  if (d.h !== ROP3_CREDITS_TIMING.bandHeight) problems.push(`band height ${d.h} != 26`);
+  if (!(Number.isInteger(d.alphaPct) && d.alphaPct >= 0 && d.alphaPct <= 100)) problems.push(`band alpha ${d.alphaPct} not a PERCENT 0..100`);
+}
+
 /** Fail closed: validate the plan + a required HF font before any canvas write. */
-export function validateRoP3CreditsAssets(plan, assets = {}) {
+export function validateRoP3CreditsAssets(/** @type {any} */ plan, /** @type {any} */ assets = {}) {
   require(plan && plan.kind === 'rop3-native-credits' && Array.isArray(plan.draws), 'not a rop3 credits plan');
-  const missing = [];
-  const problems = [];
+  /** @type {any[]} */ const missing = [];
+  /** @type {any[]} */ const problems = [];
   let sawText = false;
   let bands = 0;
   for (const d of plan.draws) {
     if (d.kind === 'roll-text') {
       sawText = true;
-      if (typeof d.text !== 'string' || d.text.length === 0) problems.push('roll text must be the host t/T_S string');
-      if (d.width !== ROP3_CREDITS_TIMING.textWidth) problems.push(`roll width ${d.width} != 240`);
-      if (d.align !== 'center') problems.push('roll text must be HF centred (mode 1)');
-      if (!assets.font?.font || typeof assets.font.layout !== 'function' || typeof assets.font.drawPage !== 'function') {
-        missing.push('hf-font {font, layout, drawPage}');
-      }
+      validateCreditsRollOp(d, assets, missing, problems);
     } else if (d.kind === 'band') {
       bands += 1;
-      if (d.h !== ROP3_CREDITS_TIMING.bandHeight) problems.push(`band height ${d.h} != 26`);
-      if (!(Number.isInteger(d.alphaPct) && d.alphaPct >= 0 && d.alphaPct <= 100)) problems.push(`band alpha ${d.alphaPct} not a PERCENT 0..100`);
+      validateCreditsBandOp(d, problems);
     } else if (d.kind !== 'fill') problems.push(`unknown op ${d.kind}`);
   }
   if (!sawText) problems.push('credits plan needs its roll text op');
@@ -194,7 +207,7 @@ export function validateRoP3CreditsAssets(plan, assets = {}) {
 }
 
 /** Paint a frozen plan (validation precedes every canvas write). */
-export function paintRoP3CreditsPlan(ctx, plan, assets = {}) {
+export function paintRoP3CreditsPlan(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets = {}) {
   validateRoP3CreditsAssets(plan, assets);
   const audit = { kind: plan.kind, frame: plan.frame, scrollY: plan.scrollY, lines: 0, bands: 0 };
   ctx.save();

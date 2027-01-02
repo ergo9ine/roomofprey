@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pure-Node Pack 3 renderer (`Rop3Renderer`): the `Renderer` host API
  * used by `src/packs/rop3/` backed by the RGB565 framebuffer, the
@@ -6,23 +7,24 @@
  * paint lands in `this.fb` (240x400), so Pack-3 painters run headlessly
  * under plain Node.
  *
- * Asset decoding mirrors Pack 2 exactly: `rgb565-indexed` art keeps its
- * extracted tRNS alpha (`preserveAlpha`), while the rare plain-`png`
- * art is keyed opaque like the original decoder.
- *
- * Pack-3 presentation differs in two ways. First, the framebuffer
- * carries an `onMutate` hook that drives `schedulePresent()`: any
- * number of mutations within one turn coalesce into a single
- * microtask `present()`. Second, presents upload the bit-replicated
- * working RGBA (`useWorkingRgba: true`, Pack-3 raster parity) rather
- * than the display-truncated expansion Pack 2 uses.
+ * Implementation lives in the Classic platform core
+ * (`../../../platform/classic/classic-surface-renderer.js`); this
+ * subclass only injects the Pack-3 factories (framebuffer, context
+ * shim, presenter, PNG decoder, canvas registry), forwards the
+ * asset/policy options, and enables microtask present coalescing, so
+ * the Pack-3 behaviour stays identical. Asset decoding mirrors Pack 2
+ * exactly: `rgb565-indexed` art keeps its extracted tRNS alpha
+ * (`preserveAlpha`), while the rare plain-`png` art is keyed opaque
+ * like the original decoder. Pack-3 presentation differs in two ways:
+ * the framebuffer carries an `onMutate` hook that drives
+ * `schedulePresent()` (any number of mutations within one turn
+ * coalesce into a single microtask `present()`), and presents upload
+ * the bit-replicated working RGBA (`useWorkingRgba: true`, Pack-3
+ * raster parity) rather than the display-truncated expansion Pack 2
+ * uses.
  */
-
-import {
-  AssetStore565,
-  decodePngToImage565,
-  executeDrawList as platformExecuteDrawList,
-} from '../../../platform/render565/index.js';
+import { ClassicSurfaceRenderer } from '../../../platform/classic/classic-surface-renderer.js';
+import { decodePngToImage565 } from '../../../platform/render565/index.js';
 import {
   ROP3_FB_HEIGHT,
   ROP3_FB_WIDTH,
@@ -31,7 +33,13 @@ import {
   createRop3Fb565ContextShim,
 } from './rop3-fb565.js';
 
-/** Pack-3 PNG decode policy (see the module header). */
+/**
+ * Pack-3 PNG decode policy (see the module header).
+ *
+ * @param {any} bytes
+ * @param {{ format?: string, url?: string }} options
+ * @returns {any}
+ */
 function decodeRop3Png(bytes, { format, url }) {
   return decodePngToImage565(bytes, {
     format,
@@ -42,36 +50,56 @@ function decodeRop3Png(bytes, { format, url }) {
   });
 }
 
-/** Clamp a float alpha to 0..1 (non-finite reads as 0). */
-function clamp01(value) {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(1, Math.max(0, value));
-}
+/**
+ * Live `Rop3Renderer` per canvas object.
+ *
+ * @type {WeakMap<any, any>}
+ */
+const RENDERERS_BY_CANVAS = new WeakMap();
 
-/** Renderer float alpha (0..1) -> framebuffer byte alpha (0..255). */
-function alphaByte(alpha) {
-  return Math.round(clamp01(alpha) * 255);
+/**
+ * Look up the live `Rop3Renderer` bound to `canvas`, or `null`.
+ *
+ * @param {any} canvas
+ * @returns {any}
+ */
+export function getRop3RendererForCanvas(canvas) {
+  return canvas && typeof canvas === 'object' ? (RENDERERS_BY_CANVAS.get(canvas) ?? null) : null;
 }
 
 /**
  * True for a display layout (`sampleDpr` / `stage`, as attached by the
- * Pack-3 display lane) that carries no presenter of its own yet.
+ * Pack-3 display lane) that carries no presenter of its own yet. This
+ * is the original Pack-3 test (only a `presentFb` function marks a
+ * presenter): an `attachRop3Display`-shaped layout carries `present`
+ * but must still be wrapped in the Pack-3 fb presenter.
+ *
+ * @param {any} value
+ * @returns {boolean}
  */
-function isDisplayLayout(value) {
+function isRop3DisplayLayout(value) {
   if (!value || typeof value !== 'object') return false;
   if (typeof value.presentFb === 'function') return false;
   return typeof value.sampleDpr === 'function' || value.stage !== undefined;
 }
 
-const RENDERERS_BY_CANVAS = new WeakMap();
-
-/** Look up the live `Rop3Renderer` bound to `canvas`, or `null`. */
-export function getRop3RendererForCanvas(canvas) {
-  return canvas && typeof canvas === 'object' ? (RENDERERS_BY_CANVAS.get(canvas) ?? null) : null;
-}
-
-/** Pack-3 `Renderer` host API over the RGB565 software framebuffer. */
-export class Rop3Renderer {
+/**
+ * Pack-3 `Renderer` host API over the RGB565 software framebuffer, on
+ * the Classic surface-renderer core with Pack-3 factories injected.
+ * `clearCache`, `beginPresentBatch`, `endPresentBatch`, and
+ * `schedulePresent` (including the exact microtask coalescing
+ * semantics) are inherited from `ClassicSurfaceRenderer` here with
+ * `coalescePresents: true`; `present`, `installPresentation`, and
+ * `dispose` are overridden only to preserve the Pack-3 fallback
+ * presenter (`_fallbackPresenter`, created lazily by `present()` and
+ * disposed by `installPresentation`/`dispose`) and the Pack-3
+ * display-layout wrapping rule above.
+ */
+export class Rop3Renderer extends ClassicSurfaceRenderer {
+  /**
+   * @param {any} [canvas]
+   * @param {{ assetLoadTimeoutMs?: number, maxCacheBytes?: number, fetchBytes?: any, policy?: any, doc?: any }} [options]
+   */
   constructor(canvas = null, {
     assetLoadTimeoutMs = 0,
     maxCacheBytes = 0,
@@ -79,66 +107,41 @@ export class Rop3Renderer {
     policy = null,
     doc = null,
   } = {}) {
-    this.canvas = canvas;
-    if (canvas && typeof canvas === 'object') RENDERERS_BY_CANVAS.set(canvas, this);
-    this._disposed = false;
-    this._presentScheduled = false;
-    this._presentBatchDepth = 0;
-    this._presentDirty = false;
-    this.fb = new Rop3Fb565(ROP3_FB_WIDTH, ROP3_FB_HEIGHT, {
-      onMutate: canvas ? () => this.schedulePresent() : null,
-    });
-    this.ctx = createRop3Fb565ContextShim(this.fb);
-    this.paintPolicy = policy ?? null;
-    this.assetStore = new AssetStore565({
-      fetchBytes,
+    super(canvas, {
+      width: ROP3_FB_WIDTH,
+      height: ROP3_FB_HEIGHT,
+      createFb: Rop3Fb565,
+      createContextShim: createRop3Fb565ContextShim,
+      createPresenter: createRop3FbPresenter,
       decodePng: decodeRop3Png,
-      timeoutMs: assetLoadTimeoutMs,
-      maxBytes: maxCacheBytes > 0 ? maxCacheBytes : undefined,
-      resolvePolicy: () => this.paintPolicy,
+      registry: RENDERERS_BY_CANVAS,
+      assetLoadTimeoutMs,
+      maxCacheBytes,
+      fetchBytes,
+      policy,
+      doc,
+      coalescePresents: true,
     });
-    this.cache = this.assetStore.cache;
-    this.presentation = null;
-    this._fallbackPresenter = null;
-    this.host = null;
-    this.doc = doc;
-    this.font = null;
-    this.lastDrawList = null;
   }
 
-  /** Install the effects host (mirrors `Renderer.setEffectsHost`). */
-  setEffectsHost(host) {
-    this.host = host;
-  }
+  /** @type {any} */
+  _fallbackPresenter = null;
 
-  /** Drop every cached decoded image (mirrors `Renderer.clearImageCache`). */
-  clearImageCache() {
-    this.assetStore.clear();
-  }
-
-  /** Alias of `clearImageCache` (the Pack-3 host stack calls either). */
-  clearCache() {
-    this.assetStore.clear();
-  }
-
-  /** Load and cache one decoded Image565 through the asset store. */
-  loadImage(url, format, opts) {
-    return this.assetStore.loadImage(url, format, opts);
-  }
-
-  /** Context shim bound to a framebuffer (defaults to the live one). */
-  createContextShim(fb = this.fb) {
-    return createRop3Fb565ContextShim(fb);
-  }
+  /** @type {boolean} */
+  _rop3Disposed = false;
 
   /**
    * Install a physical presenter once (mirrors
-   * `Renderer.installPresentation`). A bare display layout is wrapped
-   * in the Pack-3 fb presenter bound to this renderer's canvas.
+   * `Renderer.installPresentation`). A bare Pack-3 display layout is
+   * wrapped in the Pack-3 fb presenter bound to this renderer's
+   * canvas; installing disposes the lazy fallback presenter.
+   *
+   * @param {any} layoutOrPresenter
+   * @returns {boolean}
    */
   installPresentation(layoutOrPresenter) {
     if (this.presentation || !layoutOrPresenter) return false;
-    const presenter = isDisplayLayout(layoutOrPresenter)
+    const presenter = isRop3DisplayLayout(layoutOrPresenter)
       ? createRop3FbPresenter(this.canvas, layoutOrPresenter)
       : layoutOrPresenter;
     if (!presenter) return false;
@@ -147,55 +150,18 @@ export class Rop3Renderer {
       this._fallbackPresenter = null;
       if (typeof fallback.dispose === 'function') fallback.dispose();
     }
-    this.presentation = presenter;
-    return true;
-  }
-
-  /** Hold scheduled presents across async frame steps (re-entrant). */
-  beginPresentBatch() {
-    this._presentBatchDepth += 1;
-  }
-
-  /** Release one batch level; flush once when the outermost batch closes. */
-  endPresentBatch() {
-    if (this._presentBatchDepth > 0) this._presentBatchDepth -= 1;
-    if (this._presentBatchDepth === 0 && this._presentDirty && !this._disposed) {
-      this._presentDirty = false;
-      this.schedulePresent();
-    }
-  }
-
-  /**
-   * Coalesce framebuffer mutations into one microtask present: repeat
-   * `onMutate` calls before the microtask runs schedule nothing extra,
-   * and a mutation after `dispose()` never presents.
-   */
-  schedulePresent() {
-    if (!this.canvas || this._disposed) return;
-    if (this._presentBatchDepth > 0) {
-      this._presentDirty = true;
-      return;
-    }
-    if (this._presentScheduled) return;
-    this._presentScheduled = true;
-    queueMicrotask(() => {
-      this._presentScheduled = false;
-      if (this._disposed) return;
-      if (this._presentBatchDepth > 0) {
-        this._presentDirty = true;
-        return;
-      }
-      this.present();
-    });
+    return super.installPresentation(presenter);
   }
 
   /**
    * Present the live framebuffer: through the installed presenter's
-   * `presentFb` / `present`, else as a one-shot working-RGBA blit to
-   * the canvas. Returns `false` once disposed.
+   * `presentFb` / `present`, else through the lazily created reusable
+   * fallback presenter. Returns `false` once disposed.
+   *
+   * @returns {any}
    */
   present() {
-    if (this._disposed) return false;
+    if (this._rop3Disposed) return false;
     const presentation = this.presentation;
     if (presentation && typeof presentation.presentFb === 'function') {
       return presentation.presentFb(this.fb);
@@ -210,74 +176,18 @@ export class Rop3Renderer {
     return this._fallbackPresenter ? this._fallbackPresenter.presentFb(this.fb) : false;
   }
 
-  /** Idempotent teardown: dispose the presenter, drop the image cache. */
+  /**
+   * Idempotent teardown: dispose the presenter and the fallback
+   * presenter, drop the image cache (via the Classic core).
+   *
+   * @returns {any}
+   */
   dispose() {
-    if (this._disposed) return;
-    this._disposed = true;
-    this._presentBatchDepth = 0;
-    this._presentDirty = false;
-    const presentation = this.presentation;
-    this.presentation = null;
-    if (presentation && typeof presentation.dispose === 'function') presentation.dispose();
+    if (this._rop3Disposed) return;
+    this._rop3Disposed = true;
     const fallback = this._fallbackPresenter;
     this._fallbackPresenter = null;
+    super.dispose();
     if (fallback && typeof fallback.dispose === 'function') fallback.dispose();
-    this.assetStore.clear();
-  }
-
-  /** Install the font used by draw-list text ops (null clears it). */
-  setFont(font) {
-    this.font = font ?? null;
-  }
-
-  /**
-   * Replay a draw-list IR (ops array or `{ ops }` envelope) on `fb`
-   * (the live framebuffer by default) with `font` (the installed font
-   * by default). Live-framebuffer runs are remembered as
-   * `this.lastDrawList`.
-   */
-  executeDrawList(drawList, { font = this.font, fb = this.fb } = {}) {
-    const res = platformExecuteDrawList(fb, drawList, { font });
-    if (fb === this.fb) this.lastDrawList = drawList;
-    return res;
-  }
-
-  /** Execute a draw list, then present unless `opts.present === false`. */
-  renderDrawList(drawList, opts = {}) {
-    const res = this.executeDrawList(drawList, opts);
-    if (opts.present !== false) this.present();
-    return res;
-  }
-
-  /** Clear the live framebuffer to black (mirrors `Renderer.clear`). */
-  clear() {
-    this.fb.clear(0);
-  }
-
-  /** Draw sprite parts with a float alpha (0..1); offsets apply directly. */
-  drawSpriteParts(images, parts, originX, originY, alpha = 1) {
-    const byteAlpha = alphaByte(alpha);
-    for (const part of parts) {
-      const source = images[part.image];
-      if (!source) throw new Error(`renderer: sprite part images[${part.image}] missing`);
-      this.fb.blitImage(source, Math.round(originX + part.x), Math.round(originY + part.y), {
-        alpha: byteAlpha,
-      });
-    }
-  }
-
-  /** Independent copy of the live framebuffer words/clip state. */
-  snapshotFb() {
-    return this.fb.clone();
-  }
-
-  /** Overwrite the live framebuffer words from a same-size snapshot/stage. */
-  restoreFb(snap) {
-    this.fb.copyFrom(snap);
-  }
-
-  /** Little-endian RGB565 bytes for the live framebuffer (or into `out`). */
-  toRgb565Bytes(out) {
-    return this.fb.toRgb565LeBytes(out);
   }
 }

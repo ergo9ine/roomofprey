@@ -79,8 +79,8 @@ function createHostWindowFacade(win) {
     localStorage: readHostStorage(win) ?? null,
     location: readHostValue(win, 'location'),
     get fetch() {
-      if (typeof win?.fetch === 'function') return (...args) => win.fetch(...args);
-      if (typeof globalThis.fetch === 'function') return (...args) => /** @type {any} */ (globalThis.fetch)(...args);
+      if (typeof win?.fetch === 'function') return (/** @param {...any} args */ (...args) => win.fetch(...args));
+      if (typeof globalThis.fetch === 'function') return (/** @param {...any} args */ (...args) => /** @type {any} */ (globalThis.fetch)(...args));
       return undefined;
     },
     Audio: readHostValue(win, 'Audio'),

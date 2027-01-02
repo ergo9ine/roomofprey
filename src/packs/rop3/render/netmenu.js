@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) NetMenu — the 44-state network menu element + the
+// @ts-check
+/* GAME-PACK 3 (RoP3) NetMenu — the 44-state network menu element + the
  *  deterministic offline connect/error/timeout/denied machine.
  *
  *  Pure (no DOM, no I/O, no timers): every function below is a hand-decoded
@@ -58,11 +59,11 @@ import { rop3NetErrorOutcome } from '../core/net-errors.js';
 
 /* ============================== constants =============================== */
 
-/** NetMenu state domain: 0..43 (`cmp r5,#0x2b` @0x8262c). */
+/* NetMenu state domain: 0..43 (`cmp r5,#0x2b` @0x8262c). */
 export const ROP3_NET_STATE_COUNT = 44;
 export const ROP3_NET_STATE_MAX = 0x2b;
 
-/** Text banks NetMenu_init @0x82574 loads (bank -> record @0x8f49c). */
+/* Text banks NetMenu_init @0x82574 loads (bank -> record @0x8f49c). */
 export const ROP3_NET_TEXT_BANKS = Object.freeze({ 8: 't/T_NET', 10: 't/T_CASH', 6: 't/T_SKL' });
 /** t/T_NET record identity (VFS manifest idx 1401, 342 B, 12 entries). */
 export const ROP3_NET_T_NET = Object.freeze({
@@ -73,53 +74,53 @@ export const ROP3_NET_T_NET = Object.freeze({
   sha256: 'f5c75ae986a90a2242ae2b332f4604589f0888871b5629a8044702b4483a6747',
   count: 12,
 });
-/** Image NetMenu_init loads (GM_LoadImage @0x5c6ec, name @0xa0818). */
+/* Image NetMenu_init loads (GM_LoadImage @0x5c6ec, name @0xa0818). */
 export const ROP3_NET_IMAGE = 'i/IMG_WON';
 
-/** The 10 stuSetPage @0x90154 sites: state -> td page (20 takes page 0). */
+/* The 10 stuSetPage @0x90154 sites: state -> td page (20 takes page 0). */
 export const ROP3_NET_PAGE_BY_STATE = Object.freeze({
   0: 0x1e, 5: 0x26, 6: 0x29, 7: 0x2a, 9: 0x21, 10: 0x22, 11: 0x23,
   20: 0, 30: 0x2d, 31: 0x2e, 33: 0x2e, 37: 0x2e,
 });
 
-/** Offline machine states + the 50 s timeout (0xc300+0x50 @0x7fd14). */
+/* Offline machine states + the 50 s timeout (0xc300+0x50 @0x7fd14). */
 export const ROP3_NET_DENIED_STATE = 24;
 export const ROP3_NET_TIMEOUT_STATE = 43;
 export const ROP3_NET_TIMEOUT_MS = 50000;
-/** checkConnTime idle sentinel: the 64-bit start word is -1/-1 (Close writes
+/* checkConnTime idle sentinel: the 64-bit start word is -1/-1 (Close writes
  *  it via `strd r0=-1,r1=-1` @0x7f6ec; the reader tests `cmn #1` @0x7fcb8). */
 export const ROP3_NET_TIMER_IDLE = 0xffffffff;
 
-/** State-gated KeyPressed sub-tests (r2 = state<<24 @0x82e34; see header):
+/* State-gated KeyPressed sub-tests (r2 = state<<24 @0x82e34; see header):
  *  the 21/22/23 arm bumps the SMS counter only in state 23 (@0x831e8), and
  *  the 31/33 arm applies the dspFlag busy gate only in state 33 (@0x83250). */
 export const ROP3_NET_SMS_COUNTER_STATE = 23;
 export const ROP3_NET_DSP_BUSY_STATE = 33;
 
-/** Touch act window (checkTouchPoint @0x80aa4 arms). */
+/* Touch act window (checkTouchPoint @0x80aa4 arms). */
 export const ROP3_NET_ACT = Object.freeze({ cancel: 0x3a98, row0: 0x3a99, rowLast: 0x3a9e });
 
-/** KeyPressed ignore states (pop-pc @0x82f04; every other state acts). */
+/* KeyPressed ignore states (pop-pc @0x82f04; every other state acts). */
 export const ROP3_NET_KEY_IGNORE = Object.freeze([1, 15, 17, 18, 19, 25, 26, 27, 28, 29, 34, 36, 39]);
-/** Touch ignore states (initTouchPoint tail @0x80bd0). */
+/* Touch ignore states (initTouchPoint tail @0x80bd0). */
 export const ROP3_NET_TOUCH_IGNORE = Object.freeze([1, 15, 17, 18, 19, 25, 26, 27, 28, 29, 34, 36, 39]);
-/** Touch states that synthesize OK (-5) on ANY tap (@0x80c00). */
+/* Touch states that synthesize OK (-5) on ANY tap (@0x80c00). */
 export const ROP3_NET_TOUCH_OK = Object.freeze([2, 8, 12, 13, 14, 16, 21, 22, 23, 24, 32, 35, 38, 40, 41, 42, 43]);
-/** Touch states with the menu toggle/OK mirror (@0x80c68 + @0x80ba8/@0x80ca4). */
+/* Touch states with the menu toggle/OK mirror (@0x80c68 + @0x80ba8/@0x80ca4). */
 export const ROP3_NET_TOUCH_MENU = Object.freeze([0, 6, 7, 9, 10, 11, 31, 33, 37]);
 
-const s8 = (v) => ((v << 24) >> 24);
-const u8 = (v) => (v & 0xff);
-const u16 = (v) => (v & 0xffff);
-const isOk = (key) => key === ROP3_KEYS.OK || key === ROP3_KEYS.OK_ALT; // -5 / 0x35
-const isCancel = (key) => key === ROP3_KEYS.CANCEL; // -16
+const s8 = (/** @type {any} */ v) => ((v << 24) >> 24);
+const u8 = (/** @type {any} */ v) => (v & 0xff);
+const u16 = (/** @type {any} */ v) => (v & 0xffff);
+const isOk = (/** @type {any} */ key) => key === ROP3_KEYS.OK || key === ROP3_KEYS.OK_ALT; // -5 / 0x35
+const isCancel = (/** @type {any} */ key) => key === ROP3_KEYS.CANCEL; // -16
 
 /* ================================ state ================================= */
 
 /** The NetMenu-relevant guest globals. menuSel/dspFlag/surveyRow/surveyAnswer/
  *  smsCounter are the menu bytes the key/touch arms read; deniedBack routes
  *  keyClearDenied; loadFlag is goMainMenu's [0xC40] deferral byte. */
-export function createNetMenu({
+export function createNetMenu(/** @type {any} */ {
   state = 0, connType = 0, menuSel = 0, dspFlag = 0,
   surveyAnswer = 0, surveyRow = 0, smsCounter = 0, deniedBack = 0, loadFlag = 0,
 } = {}) {
@@ -136,11 +137,44 @@ export function createNetMenu({
 const PAGE_ARM = new Set([0, 6, 7, 9, 10, 11, 31, 33, 37]); // -> @0x827bc
 const POINT_ARM = new Set([3, 4, 32, 35, 38, 40, 41, 42, 43]); // -> @0x8272c
 
-/** NetMenu_changeNetState @0x825f4 as a host call trace. Mutates `st.state`
+/* The state arms of rop3NetChangeState as flat early returns (the arms are
+ *  mutually exclusive, so no else-if ladder is needed); returns the page. */
+function netStateArm(/** @type {any} */ st, /** @type {any} */ state, /** @type {any} */ calls) {
+  if (state === 1) { // @0x82700: MainFrame_Get word-zero + [0xB20]=0
+    calls.push(['MainFrame_GetZero'], ['NetMenu_ClearConnWord']);
+    return null;
+  }
+  if (state === 5) { // @0x8273c
+    calls.push(['MenuFrame_changeCMCursorEff', 0, 0x0f], ['MenuFrame_changeCMCursorEff', 1, 0x11]);
+    return 0x26;
+  }
+  if (state === 20) { // @0x82760
+    calls.push(['GameMenu_setPaperClrState', 1], ['GameMenu_changePaperState', 0x0f],
+      ['MenuFrame_changeCMCursorEff', 0, 1]);
+    st.menuSel = 1; // strb r2=1,[[0xB30]] @0x8278c
+    return 0;
+  }
+  if (state === 30) return 0x2d; // @0x82798
+  if (state === 36) { // @0x827a4
+    calls.push(['GameMenu_changePaperState', 0x0f], ['DSP_setType', 1], ['DSP_Connect']);
+    return null;
+  }
+  if (PAGE_ARM.has(state)) { // @0x827bc + second dispatch @0x827d8
+    calls.push(['MenuFrame_changeCMCursorEff', 0, 1]);
+    st.menuSel = 1; // strb r2=1,[[0xB30]] @0x827d4
+    return (/** @type {any} */ (ROP3_NET_PAGE_BY_STATE))[state];
+  }
+  if (POINT_ARM.has(state)) { // @0x8272c
+    calls.push(['MainFrame_ElementPointXY']);
+  }
+  return null;
+}
+
+/* NetMenu_changeNetState @0x825f4 as a host call trace. Mutates `st.state`
  *  (strb @0x82720) plus the documented menu bytes; returns the frozen
  *  `{ page|null, calls }` descriptor. `init` = the r0!=0 NetMenu_init arm. */
-export function rop3NetChangeState(st, to, { init = false } = {}) {
-  const calls = [];
+export function rop3NetChangeState(/** @type {any} */ st, /** @type {any} */ to, /** @type {any} */ { init = false } = {}) {
+  /** @type {any[]} */ const calls = [];
   const state = s8(to);
   if (init) {
     calls.push(['Text_loadText', 8, 't/T_NET'], ['Text_loadText', 10, 't/T_CASH'],
@@ -150,40 +184,19 @@ export function rop3NetChangeState(st, to, { init = false } = {}) {
   // Prologue: paper 0x12 for state 1, 0x11 otherwise; menuB[0]=0 always.
   calls.push(['GameMenu_changePaperState', state === 1 ? 0x12 : 0x11]);
   st.dspFlag = 0; // strb r2=0,[[0x96C]] @0x82628/@0x826fc
-  let page = null;
-  if (state === 1) { // @0x82700: MainFrame_Get word-zero + [0xB20]=0
-    calls.push(['MainFrame_GetZero'], ['NetMenu_ClearConnWord']);
-  } else if (state === 5) { // @0x8273c
-    calls.push(['MenuFrame_changeCMCursorEff', 0, 0x0f], ['MenuFrame_changeCMCursorEff', 1, 0x11]);
-    page = 0x26;
-  } else if (state === 20) { // @0x82760
-    calls.push(['GameMenu_setPaperClrState', 1], ['GameMenu_changePaperState', 0x0f],
-      ['MenuFrame_changeCMCursorEff', 0, 1]);
-    st.menuSel = 1; // strb r2=1,[[0xB30]] @0x8278c
-    page = 0;
-  } else if (state === 30) { // @0x82798
-    page = 0x2d;
-  } else if (state === 36) { // @0x827a4
-    calls.push(['GameMenu_changePaperState', 0x0f], ['DSP_setType', 1], ['DSP_Connect']);
-  } else if (PAGE_ARM.has(state)) { // @0x827bc + second dispatch @0x827d8
-    calls.push(['MenuFrame_changeCMCursorEff', 0, 1]);
-    st.menuSel = 1; // strb r2=1,[[0xB30]] @0x827d4
-    page = ROP3_NET_PAGE_BY_STATE[state];
-  } else if (POINT_ARM.has(state)) { // @0x8272c
-    calls.push(['MainFrame_ElementPointXY']);
-  }
+  const page = netStateArm(st, state, calls);
   if (page !== null) calls.push(['stuSetPage', page]);
   st.state = state; // strb r5 @0x82720 (also for out-of-range states)
   calls.push(['NetMenu_SetElementFunc']); // b @0x80d10 via the @0x82728 tail
-  return Object.freeze({ page, calls: Object.freeze(calls.map((c) => Object.freeze(c))) });
+  return Object.freeze({ page, calls: Object.freeze(calls.map((/** @type {any} */ c) => Object.freeze(c))) });
 }
 
 /* ============================ KeyYesNo gate ============================== */
 
-/** MainMenu_KeyYesNoLR @0x6f4a0 verbatim: -4/-3/0x34/0x36 toggle menu[0]
+/* MainMenu_KeyYesNoLR @0x6f4a0 verbatim: -4/-3/0x34/0x36 toggle menu[0]
  *  (0->1, anything else->0) + changeCMCursorEff(0,0) and consume (return 1);
  *  every other key returns 0. Mutates `st.menuSel` when consumed. */
-export function rop3NetKeyYesNoLR(st, key) {
+export function rop3NetKeyYesNoLR(/** @type {any} */ st, /** @type {any} */ key) {
   const lr = key === -4 || key === -3 || key === 0x34 || key === 0x36;
   if (!lr) return Object.freeze({ consumed: false, menuSel: st.menuSel, calls: Object.freeze([]) });
   st.menuSel = st.menuSel === 0 ? 1 : 0; // ldrb/cmp/movne/moveq/strb @0x6f4d0
@@ -193,35 +206,35 @@ export function rop3NetKeyYesNoLR(st, key) {
 
 /* ============================ KeyPressed ================================= */
 
-const freezeCalls = (calls) => Object.freeze(calls.map((c) => Object.freeze(c)));
+const freezeCalls = (/** @type {any} */ calls) => Object.freeze(calls.map((/** @type {any} */ c) => Object.freeze(c)));
 const BGM_RELOAD = [['SM_getPlayBgIdx'], ['SM_loadBgSoundClip'], ['SM_PlayBg', 1]];
 const ignore = () => Object.freeze({ kind: 'ignore', calls: Object.freeze([]) });
 
-function gotoOutcome(target, arg, calls) {
+function gotoOutcome(/** @type {any} */ target, /** @type {any} */ arg, /** @type {any} */ calls) {
   return Object.freeze({ kind: 'goto', target, arg, calls: freezeCalls(calls) });
 }
-function stateOutcome(to, calls) {
+function stateOutcome(/** @type {any} */ to, /** @type {any} */ calls) {
   return Object.freeze({ kind: 'state', to, calls: freezeCalls(calls) });
 }
 
-/** Shared goMainMenu(r0) @0x824a4: loadFlag!=0 -> setLoadWhat(5), else
+/* Shared goMainMenu(r0) @0x824a4: loadFlag!=0 -> setLoadWhat(5), else
  *  freeRes + MainMenu_OnMsgOpen(r0). */
-function goMainMenu(st, arg) {
+function goMainMenu(/** @type {any} */ st, /** @type {any} */ arg) {
   if (st.loadFlag !== 0) return gotoOutcome('LoadFrame_setLoadWhat', 5, []);
   return gotoOutcome('MainMenu', arg, [['NetMenu_freeRes']]);
 }
 const goCashMenu = () => gotoOutcome('CashMain', 0, [['NetMenu_freeRes']]); // @0x82490
 const goCommMenu = () => gotoOutcome('CommMenu', 0, [['NetMenu_freeRes']]); // @0x824ec
-const dspClear = (st, policy = null) => {
+const dspClear = (/** @type {any} */ st, /** @type {any} */ policy = null) => {
   if (applyRoP3Patch(policy, 'ROP3-B25', 'netmenu:dspClearBgmReload', { state: st.state })) {
     return gotoOutcome('OptMainMenu', 0, [...BGM_RELOAD, ['NetMenu_freeRes']]); // @0x82468
   }
   return gotoOutcome('OptMainMenu', 0, [['NetMenu_freeRes']]); // @0x82468
 };
 
-/** NetMenu_KeyClear @0x82d00: dispatch on STATE. Mutates nothing; the
+/* NetMenu_KeyClear @0x82d00: dispatch on STATE. Mutates nothing; the
  *  state-24 arm delegates to keyClearDenied (which frees). */
-export function rop3NetKeyClear(st) {
+export function rop3NetKeyClear(/** @type {any} */ st) {
   const state = s8(st.state);
   if (state === 24) return rop3NetKeyClearDenied(st);
   if (state === 0 || state === 2 || state === 16) {
@@ -236,9 +249,9 @@ export function rop3NetKeyClear(st) {
   return ignore(); // every other state (incl. 32/38/40-43) falls to @0x82d20
 }
 
-/** NetMenu_keyClearDenied @0x82500: freeRes ALWAYS, then the deniedBack
+/* NetMenu_keyClearDenied @0x82500: freeRes ALWAYS, then the deniedBack
  *  table (exactly-3 -> OptMain; anything else incl. >3 -> ignore). */
-export function rop3NetKeyClearDenied(st) {
+export function rop3NetKeyClearDenied(/** @type {any} */ st) {
   const calls = [['NetMenu_freeRes']]; // bl @0x82434, before the dispatch
   const v = s8(st.deniedBack);
   if (v === 0) return gotoOutcome('StartMenu', 0, calls);
@@ -256,8 +269,8 @@ const ROP3_NET_RESULT_KEY_STATES = new Set([9, 10, 11, 12, 13, 14]);
 const ROP3_NET_SMS_KEY_STATES = new Set([20, 21, 22, 23, 24]);
 const ROP3_NET_SHOP_KEY_STATES = new Set([30, 31, 33]);
 
-function rop3NetKeyEarlyStates(st, key, state) {
-  const out = (kind, extra = {}) => Object.freeze({ kind, ...extra });
+function rop3NetKeyEarlyStates(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ state) {
+  const out = (/** @type {any} */ kind, /** @type {any} */ extra = {}) => Object.freeze({ kind, ...extra });
   switch (state) {
     case 0: { // @0x82f14
       const g = rop3NetKeyYesNoLR(st, key);
@@ -303,8 +316,8 @@ function rop3NetKeyEarlyStates(st, key, state) {
   }
 }
 
-function rop3NetKeySurveyStates(st, key, state) {
-  const out = (kind, extra = {}) => Object.freeze({ kind, ...extra });
+function rop3NetKeySurveyStates(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ state) {
+  const out = (/** @type {any} */ kind, /** @type {any} */ extra = {}) => Object.freeze({ kind, ...extra });
   switch (state) {
     case 5: { // @0x83018: SurveyQ answer select
       if (isCancel(key)) {
@@ -356,8 +369,8 @@ function rop3NetKeySurveyStates(st, key, state) {
   }
 }
 
-function rop3NetKeyResultAndPromptStates(st, key, state, selIdx) {
-  const out = (kind, extra = {}) => Object.freeze({ kind, ...extra });
+function rop3NetKeyResultAndPromptStates(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ state, /** @type {any} */ selIdx) {
+  const out = (/** @type {any} */ kind, /** @type {any} */ extra = {}) => Object.freeze({ kind, ...extra });
   switch (state) {
     case 9: // @0x830fc (shared with 10/11)
     case 10:
@@ -391,8 +404,8 @@ function rop3NetKeyResultAndPromptStates(st, key, state, selIdx) {
   }
 }
 
-function rop3NetKeySmsStates(st, key, state) {
-  const out = (kind, extra = {}) => Object.freeze({ kind, ...extra });
+function rop3NetKeySmsStates(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ state) {
+  const out = (/** @type {any} */ kind, /** @type {any} */ extra = {}) => Object.freeze({ kind, ...extra });
   switch (state) {
     case 20: { // @0x831a4: SMS consent confirm (OK only — no cancel arm)
       const g = rop3NetKeyYesNoLR(st, key);
@@ -420,8 +433,8 @@ function rop3NetKeySmsStates(st, key, state) {
   }
 }
 
-function rop3NetKeyShopStates(st, key, state, kgExists, policy) {
-  const out = (kind, extra = {}) => Object.freeze({ kind, ...extra });
+function rop3NetKeyShopStates(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ state, /** @type {any} */ kgExists, /** @type {any} */ policy) {
+  const out = (/** @type {any} */ kind, /** @type {any} */ extra = {}) => Object.freeze({ kind, ...extra });
   switch (state) {
     case 30: { // @0x83234: OK={-5,0x31} — 0x35 is NOT OK here
       if (key === ROP3_KEYS.OK || key === 0x31) {
@@ -456,8 +469,8 @@ function rop3NetKeyShopStates(st, key, state, kgExists, policy) {
   }
 }
 
-function rop3NetKeyDspNoteStates(st, key, state) {
-  const out = (kind, extra = {}) => Object.freeze({ kind, ...extra });
+function rop3NetKeyDspNoteStates(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ state) {
+  const out = (/** @type {any} */ kind, /** @type {any} */ extra = {}) => Object.freeze({ kind, ...extra });
   switch (state) {
     case 32: // @0x832d0 (shared with 38/41/42/43)
     case 38:
@@ -491,10 +504,10 @@ function rop3NetKeyDspNoteStates(st, key, state) {
   }
 }
 
-/** NetMenu_KeyPressed @0x82e1c. `selIdx`/`kgExists` feed the
+/* NetMenu_KeyPressed @0x82e1c. `selIdx`/`kgExists` feed the
  *  purchase/state-30 arms. Mutates dspFlag/smsCounter/connType/menuSel exactly
  *  where the native arms store. Returns a frozen outcome descriptor. */
-export function rop3NetKey(st, key, { selIdx = 0, kgExists = false, policy = null } = {}) {
+export function rop3NetKey(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ { selIdx = 0, kgExists = false, policy = null } = {}) {
   const state = s8(st.state);
   if (ROP3_NET_KEY_IGNORE.includes(state)) return ignore();
   if (ROP3_NET_EARLY_KEY_STATES.has(state)) return rop3NetKeyEarlyStates(st, key, state);
@@ -509,7 +522,7 @@ export function rop3NetKey(st, key, { selIdx = 0, kgExists = false, policy = nul
 
 // The mirrored Yes/No tap pair (@0x80ba8 vs @0x80ca4): the 0x3a99-side OKs on
 // menuSel==0, the 0x3a98-side toggles on menuSel==0 (and OKs on >=1).
-function toggleOrOk(st, primaryIsOk) {
+function toggleOrOk(/** @type {any} */ st, /** @type {any} */ primaryIsOk) {
   if (primaryIsOk) {
     if (st.menuSel === 0) return Object.freeze({ kind: 'key', key: ROP3_KEYS.OK });
   } else if (st.menuSel !== 0) {
@@ -519,11 +532,11 @@ function toggleOrOk(st, primaryIsOk) {
   return Object.freeze({ kind: 'yesno', menuSel: st.menuSel, calls: g.calls });
 }
 
-/** NetMenu_checkTouchPoint @0x80aa4. `act` is the u16 stuGetActCode value.
+/* NetMenu_checkTouchPoint @0x80aa4. `act` is the u16 stuGetActCode value.
  *  Returns `{kind:'key',key}` for synthesized keys (-5/-16, dispatched via
  *  MainFrame_KeyPressed), `{kind:'yesno'}` for the toggle (menuSel mutated),
  *  `{kind:'touch-init'}` for the MainFrame_initTouchPoint tail. */
-export function rop3NetTouch(st, act) {
+export function rop3NetTouch(/** @type {any} */ st, /** @type {any} */ act) {
   const state = s8(st.state);
   const code = u16(act);
   const touchInit = () => Object.freeze({ kind: 'touch-init', calls: freezeCalls([['MainFrame_initTouchPoint']]) });
@@ -560,7 +573,7 @@ export function rop3NetTouch(st, act) {
 
 /* ================================ Render ================================ */
 
-/** ConnType header texts (bank,id) drawn after MainMenu_drawTitle in the
+/* ConnType header texts (bank,id) drawn after MainMenu_drawTitle in the
  *  non-3/6/7 path (@0x819c4/@0x819dc/@0x819d0/@0x819b8/@0x818c0). */
 export const ROP3_NET_CONN_HEADER_TEXT = Object.freeze({
   0: Object.freeze([5, 0x19]), // T_MAINM[25]
@@ -570,7 +583,7 @@ export const ROP3_NET_CONN_HEADER_TEXT = Object.freeze({
   5: Object.freeze([6, 3]), // T_SKL[3]
 });
 
-/** Static native strings the render arms draw (decoded CP949, verbatim).
+/* Static native strings the render arms draw (decoded CP949, verbatim).
  *  0xA07D0 feeds state 16's OkPop main text (@0x81dd0); 0x9F3E8 is state 11's
  *  sprintf format (@0x81ea0). */
 export const ROP3_NET_STR_SHORTAGE = Object.freeze({
@@ -580,18 +593,18 @@ export const ROP3_NET_STR_SHORTAGE = Object.freeze({
 // state 11's sprintf format (literal @0x822cc = 0xffff8a48 + GOT 0xa6900)
 export const ROP3_NET_STR_CASH_FMT = Object.freeze({ addr: 0x9f348, text: '%s' });
 
-const cy = (off) => Object.freeze({ cy: off });
-const cx = (off) => Object.freeze({ cx: off });
-const okPop = (y1, main, sub = [0, 0x19]) => Object.freeze({
+const cy = (/** @type {any} */ off) => Object.freeze({ cy: off });
+const cx = (/** @type {any} */ off) => Object.freeze({ cx: off });
+const okPop = (/** @type {any} */ y1, /** @type {any} */ main, /** @type {any} */ sub = [0, 0x19]) => Object.freeze({
   call: 'MainMenu_drawOkPop', y1: cy(y1), y2: cy(0x54),
   main: Object.freeze(main), sub: Object.freeze(sub),
 });
-const yesNoPop = (y1, main) => Object.freeze({
+const yesNoPop = (/** @type {any} */ y1, /** @type {any} */ main) => Object.freeze({
   call: 'MainMenu_drawYesNoPop', y1: cy(y1), y2: cy(0x54), opt: 0x29,
   main: Object.freeze(main), yes: Object.freeze([0, 0]), no: Object.freeze([0, 1]), sel: 'menuSel',
 });
 
-/** 44-state draw dispatch @0x81900: state -> drawable descriptor. `addr` is
+/* 44-state draw dispatch @0x81900: state -> drawable descriptor. `addr` is
  *  the arm address; `texts` lists the (bank,id) pairs the arm provably loads
  *  (in order); `draw` is the leaf draw call with center-relative geometry
  *  (`{cx:n}`/`{cy:n}` = LCD-center + n); `pre` names an exact sub-draw the
@@ -678,7 +691,7 @@ export const ROP3_NET_DRAW_BY_STATE = Object.freeze({
   43: Object.freeze({ addr: 0x819e8, tag: 'dsp-note', texts: Object.freeze([[6, 16], [0, 0x19]]), draw: okPop(9, [6, 16]) }),
 });
 
-/** CollMain_drawEvtAllertCash @0x8d244 drawing data (its only caller is the
+/* CollMain_drawEvtAllertCash @0x8d244 drawing data (its only caller is the
  *  state-12 render sub-dispatch @0x82150): popup frame at CY-h, a filled bg
  *  rect, and two TextSize-measured centered outlined lines — T_CASH[0] in
  *  white then T_CASH[38] in 0xC6BEAF. */
@@ -694,7 +707,7 @@ export const ROP3_NET_ALLERT_CASH = Object.freeze({
   measure: 'Text_getTextSize',
 });
 
-/** Purchase pre-draws (@0x81df4 arm + sub-dispatches), resolved from selIdx:
+/* Purchase pre-draws (@0x81df4 arm + sub-dispatches), resolved from selIdx:
  *  - state 12: selIdx 0/4 -> AllertCash @0x82150; selIdx {1,3} -> drawPopup
  *    0xa6, selIdx 2 -> drawPopup 0xa7 (@0x82138); else nothing.
  *  - state 13: selIdx 3 -> drawPopup 0xa7, selIdx 4 -> drawPopup 0xa6,
@@ -702,7 +715,7 @@ export const ROP3_NET_ALLERT_CASH = Object.freeze({
  *    sel-3 @0x82288; the else arm yields -1 directly @0x821a8).
  *  - state 14: selIdx 4 -> drawPopup 0xa7 (@0x8227c); else nothing.
  *  Every arm then falls into the shared OkPop tail @0x81e54. */
-function rop3NetPurchasePre(state, selIdx) {
+function rop3NetPurchasePre(/** @type {any} */ state, /** @type {any} */ selIdx) {
   const sel = s8(selIdx);
   if (state === 12) {
     if (sel === 0 || sel === 4) return Object.freeze({ alert: true, alertDraw: ROP3_NET_ALLERT_CASH });
@@ -715,16 +728,16 @@ function rop3NetPurchasePre(state, selIdx) {
   return null;
 }
 
-/** NetMenu_Render @0x81808 as a draw descriptor. `paperMot` feeds the
+/* NetMenu_Render @0x81808 as a draw descriptor. `paperMot` feeds the
  *  (mot-0x11)<=1 gate; `selIdx` feeds the purchase pre-draws (incl. the
  *  state-12 AllertCash @0x8d244, whose only caller this is); `curSel` +
  *  `cashFlag` feed state 9's main-text rule; `actPending`/`touchState` feed
  *  the default arm's repaint tail. */
-export function rop3NetRender(st, { paperMot = 0, selIdx = 0, curSel = 0, cashFlag = 0, actPending = false, touchState = false } = {}) {
+export function rop3NetRender(/** @type {any} */ st, /** @type {any} */ { paperMot = 0, selIdx = 0, curSel = 0, cashFlag = 0, actPending = false, touchState = false } = {}) {
   const bg = Object.freeze({ kind: 'default-bg', calls: freezeCalls([['GameMenu_drawDefaultBg']]) });
   if (!(((u8(paperMot) - 0x11) & 0xff) <= 1)) return Object.freeze({ bg, gated: true }); // @0x81828
   const ct = s8(st.connType);
-  let header;
+  /** @type {any} */ let header;
   if (ct === 3 || ct === 7) {
     // @0x8188c: no mainTitle; draws the title GBM then rejoins @0x81860.
     header = Object.freeze({
@@ -734,13 +747,13 @@ export function rop3NetRender(st, { paperMot = 0, selIdx = 0, curSel = 0, cashFl
   } else if (ct === 6) {
     header = Object.freeze({ kind: 'survey-title', title: true }); // @0x81a8c + rejoin
   } else {
-    const text = ROP3_NET_CONN_HEADER_TEXT[ct] ?? null;
+    const text = (/** @type {any} */ (ROP3_NET_CONN_HEADER_TEXT))[ct] ?? null;
     header = Object.freeze({ kind: 'title', title: true, text });
   }
   const state = s8(st.state);
-  const draw = (state >= 0 && state <= ROP3_NET_STATE_MAX) ? ROP3_NET_DRAW_BY_STATE[state]
+  const draw = (state >= 0 && state <= ROP3_NET_STATE_MAX) ? (/** @type {any} */ (ROP3_NET_DRAW_BY_STATE))[state]
     : ROP3_NET_DRAW_BY_STATE[15]; // >0x2b/<0 falls to @0x81904 = default arm
-  const out = { bg, gated: false, header, draw };
+  /** @type {any} */ const out = { bg, gated: false, header, draw };
   if (state === 9) {
     // Main id: flag!=0 && curSel==0 -> 31, else s8(curSel)+0x1a (@0x81f88).
     out.mainId = (u8(cashFlag) !== 0 && s8(curSel) === 0) ? 31 : s8(curSel) + 0x1a;
@@ -760,32 +773,32 @@ export function rop3NetRender(st, { paperMot = 0, selIdx = 0, curSel = 0, cashFl
 
 /* ============================ offline machine ============================ */
 
-/** MX return codes Network_Connect @0x7fe1c tolerates (0/-10/-0x13/-7 @0x7febc;
+/* MX return codes Network_Connect @0x7fe1c tolerates (0/-10/-0x13/-7 @0x7febc;
  *  anything else tails into Network_Close). */
 export const ROP3_NET_CONNECT_OK = Object.freeze([0, -7, -10, -0x13]);
 
-/** The Connect return check @0x7febc as an outcome. */
-export function rop3NetConnectOutcome(mxRet) {
+/* The Connect return check @0x7febc as an outcome. */
+export function rop3NetConnectOutcome(/** @type {any} */ mxRet) {
   if (ROP3_NET_CONNECT_OK.includes(mxRet)) return Object.freeze({ kind: 'connected', close: false });
   return Object.freeze({ kind: 'connected', close: true, calls: freezeCalls([['Network_Close']]) });
 }
 
-/** Network_netConnectCB @0x7f970: entry r0!=0 -> Error; else the
+/* Network_netConnectCB @0x7f970: entry r0!=0 -> Error; else the
  *  MX_netSocketConnect return (>=0, or -7/-0x13 tolerated @0x7f9b0) decides.
  *  Both Error tails re-read the live server type, so the host passes it
  *  through (`serverType`, default 0). */
-export function rop3NetConnectCB(entryR0, mxRet, { serverType = 0 } = {}) {
+export function rop3NetConnectCB(/** @type {any} */ entryR0, /** @type {any} */ mxRet, /** @type {any} */ { serverType = 0 } = {}) {
   if (entryR0 !== 0) return rop3NetErrorOutcome(serverType, true); // bne @0x7f980
   if (mxRet >= 0 || mxRet === -7 || mxRet === -0x13) return Object.freeze({ kind: 'net-cb-ok' });
   return rop3NetErrorOutcome(serverType, true); // b Error @0x7f9c4
 }
 
-/** Network_checkConnTime @0x7fca0. `startHi/startLo` = the armed 64-bit start
+/* Network_checkConnTime @0x7fca0. `startHi/startLo` = the armed 64-bit start
  *  (u32 words; -1/-1 = idle @0x7fcb8); `elapsedMs` = now-start in ms (the
  *  host's u64 subtraction; negative = clock skew -> none @0x7fd10).
  *  The state-1 timeout tails into Error, which re-reads the live server
  *  type — the host passes it through (`serverType`, default 0). */
-export function rop3NetCheckConnTime(st, { startHi = ROP3_NET_TIMER_IDLE, startLo = ROP3_NET_TIMER_IDLE, elapsedMs = 0, serverType = 0 } = {}) {
+export function rop3NetCheckConnTime(/** @type {any} */ st, /** @type {any} */ { startHi = ROP3_NET_TIMER_IDLE, startLo = ROP3_NET_TIMER_IDLE, elapsedMs = 0, serverType = 0 } = {}) {
   if ((startLo >>> 0) === ROP3_NET_TIMER_IDLE && (startHi >>> 0) === ROP3_NET_TIMER_IDLE) {
     return Object.freeze({ kind: 'conn-time', armed: false }); // @0x7fd0c
   }
@@ -797,7 +810,7 @@ export function rop3NetCheckConnTime(st, { startHi = ROP3_NET_TIMER_IDLE, startL
   });
 }
 
-/** Network_Close @0x7f6c8: MX_netClose + disarm the 64-bit timer + flag=0. */
+/* Network_Close @0x7f6c8: MX_netClose + disarm the 64-bit timer + flag=0. */
 export function rop3NetClose() {
   return Object.freeze({
     kind: 'close',
@@ -805,24 +818,24 @@ export function rop3NetClose() {
   });
 }
 
-/** NetMenu_HideNotify @0x80ccc: connType 4/5 -> none; notifyFlag==0 -> none;
+/* NetMenu_HideNotify @0x80ccc: connType 4/5 -> none; notifyFlag==0 -> none;
  *  else Network_Error (which re-reads the live server type — passed through
  *  as `serverType`, default 0). */
-export function rop3NetHideNotify(st, notifyFlag = 0, { serverType = 0 } = {}) {
+export function rop3NetHideNotify(/** @type {any} */ st, /** @type {any} */ notifyFlag = 0, /** @type {any} */ { serverType = 0 } = {}) {
   const ct = s8(st.connType);
   if (ct === 4 || ct === 5) return Object.freeze({ kind: 'hide-notify', error: false }); // bxls @0x80ce8
   if (u8(notifyFlag) === 0) return Object.freeze({ kind: 'hide-notify', error: false }); // bxeq @0x80cfc
   return Object.freeze({ kind: 'hide-notify', error: true, errorOutcome: rop3NetErrorOutcome(serverType) });
 }
 
-/** Network_Connect entry @0x7fe1c (everything before the MX return check):
+/* Network_Connect entry @0x7fe1c (everything before the MX return check):
  *  setServerType(t); the type arm (0 -> setMyData @0x7fee8; 1 -> setCashValue
  *  of s16[cashTable+selIdx], resolved by the host from `selIdx`/`cashTable`);
  *  memset(phoneBuf,0,0x100); setMyPhoneNum; changeNetState(0,1) (r0=0: NO
  *  init @0x7fe5c); flag!=0 -> Close-first then re-arm (@0x7fee0); else arm
  *  the 64-bit timer (flag=1, start=now @0x7fe78). Mutates `st` through the
  *  changeNetState(0,1) step; the host arms its own timer from `armTimer`. */
-export function rop3NetConnectBegin(st, serverType, { flag = 0, selIdx = 0, cashTable = null } = {}) {
+export function rop3NetConnectBegin(/** @type {any} */ st, /** @type {any} */ serverType, /** @type {any} */ { flag = 0, selIdx = 0, cashTable = null } = {}) {
   const calls = [['Network_setServerType', serverType]];
   if (serverType === 0) calls.push(['Network_setMyData']);
   else if (serverType === 1) {

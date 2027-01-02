@@ -17,6 +17,7 @@ import {
   executeDrawList as platformExecuteDrawList,
   presentFbToCanvas,
 } from '../render565/index.js';
+import { clamp01 } from '../primitives/int-math.js';
 import {
   ClassicFb565,
   FB565_HEIGHT,
@@ -28,6 +29,11 @@ import {
 
 /**
  * @typedef {object} ClassicSurfaceRendererOptions
+ * @property {number} [width]
+ * @property {number} [height]
+ * @property {boolean} [useAssetStore]
+ * @property {boolean} [coalescePresents]
+ * @property {boolean} [useNamedSnapshots]
  * @property {any} [createFb]
  * @property {any} [createContextShim]
  * @property {any} [createPresenter]
@@ -39,16 +45,6 @@ import {
  * @property {any} [policy]
  * @property {any} [doc]
  */
-
-/** Clamp a float alpha to 0..1 (non-finite reads as 0). */
-/**
- * @param {any} value
- * @returns {number}
- */
-function clamp01(value) {
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(1, Math.max(0, value));
-}
 
 /** Renderer float alpha (0..1) -> framebuffer byte alpha (0..255). */
 /**
@@ -94,13 +90,50 @@ function resolveFactory(factory, fallback) {
   return typeof factory === 'function' ? factory : fallback;
 }
 
+/**
+ * Create the live framebuffer through the renderer's injected factory.
+ * Coalesce mode passes the `onMutate` present hook as a third argument;
+ * the plain 2-arg call keeps Pack 2 factory signatures untouched.
+ *
+ * @param {any} renderer
+ * @param {number} width
+ * @param {number} height
+ * @param {boolean} coalescePresents
+ * @returns {any}
+ */
+function createSurfaceFb(renderer, width, height, coalescePresents) {
+  if (coalescePresents !== true) return callFactory(renderer._createFb, width, height);
+  const onMutate = renderer.canvas ? () => renderer.schedulePresent() : null;
+  return callFactory(renderer._createFb, width, height, { onMutate });
+}
+
 /** Classic `Renderer` surface over the RGB565 software framebuffer. */
 export class ClassicSurfaceRenderer {
+  #disposed = false;
+
+  #presentScheduled = false;
+
+  #presentBatchDepth = 0;
+
+  #presentDirty = false;
+
+  /** @type {any} */
+  #fallbackPresenter = null;
+
+  #snapshots = new Map();
+
+  #coalescePresents = false;
+
   /**
    * @param {any} [canvas]
    * @param {ClassicSurfaceRendererOptions} [options]
    */
   constructor(canvas = null, {
+    width = FB565_WIDTH,
+    height = FB565_HEIGHT,
+    useAssetStore = true,
+    coalescePresents = false,
+    useNamedSnapshots = false,
     createFb = null,
     createContextShim = null,
     createPresenter = null,
@@ -114,23 +147,30 @@ export class ClassicSurfaceRenderer {
   } = {}) {
     const defaultCreatePresenter = (/** @type {any} */ presenterCanvas, /** @type {any} */ layout) =>
       createClassicLatchedFbPresenter(presenterCanvas, { layout, policy, doc });
-    this._createFb = resolveFactory(createFb, (/** @type {any} */ w, /** @type {any} */ h) => new ClassicFb565(w, h));
+    this._createFb = resolveFactory(createFb, (/** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ opts) => new ClassicFb565(w, h, opts));
     this._createContextShim = resolveFactory(createContextShim, createClassicFb565ContextShim);
     this._createPresenter = resolveFactory(createPresenter, defaultCreatePresenter);
     this._decodePng = resolveFactory(decodePng, decodeClassicPngToImage565);
     this.canvas = canvas;
+    this.#coalescePresents = coalescePresents === true;
+    this.useNamedSnapshots = useNamedSnapshots === true;
     if (canvas && typeof canvas === 'object' && registry) registry.set(canvas, this);
-    this.fb = callFactory(this._createFb, FB565_WIDTH, FB565_HEIGHT);
+    this.fb = createSurfaceFb(this, width, height, coalescePresents);
     this.ctx = this.createContextShim(this.fb);
     this.paintPolicy = policy ?? null;
-    this.assetStore = new AssetStore565({
-      fetchBytes,
-      decodePng: this._decodePng,
-      timeoutMs: assetLoadTimeoutMs,
-      maxBytes: maxCacheBytes > 0 ? maxCacheBytes : undefined,
-      resolvePolicy: () => this.paintPolicy,
-    });
-    this.cache = this.assetStore.cache;
+    if (useAssetStore === false) {
+      this.assetStore = null;
+      this.cache = null;
+    } else {
+      this.assetStore = new AssetStore565({
+        fetchBytes,
+        decodePng: this._decodePng,
+        timeoutMs: assetLoadTimeoutMs,
+        maxBytes: maxCacheBytes > 0 ? maxCacheBytes : undefined,
+        resolvePolicy: () => this.paintPolicy,
+      });
+      this.cache = this.assetStore.cache;
+    }
     this.presentation = null;
     this.host = null;
     this.doc = doc;
@@ -154,11 +194,18 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   clearImageCache() {
-    this.assetStore.clear();
+    if (this.assetStore && typeof this.assetStore.clear === 'function') this.assetStore.clear();
+  }
+
+  /** Alias of `clearImageCache` (host stacks call either name). */
+  clearCache() {
+    this.clearImageCache();
   }
 
   /**
    * Load and cache one decoded Image565 through the asset store.
+   * Rejects when the renderer was built without an asset store
+   * (`useAssetStore === false`) instead of dereferencing `null`.
    *
    * @param {any} url
    * @param {any} format
@@ -166,6 +213,7 @@ export class ClassicSurfaceRenderer {
    * @returns {any}
    */
   loadImage(url, format, opts) {
+    if (!this.assetStore) return Promise.reject(new Error('renderer: asset store unavailable'));
     return this.assetStore.loadImage(url, format, opts);
   }
 
@@ -193,17 +241,65 @@ export class ClassicSurfaceRenderer {
       ? callFactory(this._createPresenter, this.canvas, layoutOrPresenter)
       : layoutOrPresenter;
     if (!presenter) return false;
+    if (this.#fallbackPresenter) {
+      const fallback = this.#fallbackPresenter;
+      this.#fallbackPresenter = null;
+      if (typeof fallback.dispose === 'function') fallback.dispose();
+    }
     this.presentation = presenter;
     return true;
+  }
+
+  /** Hold scheduled presents across async frame steps (re-entrant). */
+  beginPresentBatch() {
+    this.#presentBatchDepth += 1;
+  }
+
+  /** Release one batch level; flush once when the outermost batch closes. */
+  endPresentBatch() {
+    if (this.#presentBatchDepth > 0) this.#presentBatchDepth -= 1;
+    if (this.#presentBatchDepth === 0 && this.#presentDirty && !this.#disposed) {
+      this.#presentDirty = false;
+      this.schedulePresent();
+    }
+  }
+
+  /**
+   * Coalesce framebuffer mutations into one microtask present: repeat
+   * `onMutate` calls before the microtask runs schedule nothing extra,
+   * and a mutation after `dispose()` never presents.
+   */
+  schedulePresent() {
+    if (!this.canvas || this.#disposed) return;
+    if (this.#presentBatchDepth > 0) {
+      this.#presentDirty = true;
+      return;
+    }
+    if (this.#presentScheduled) return;
+    this.#presentScheduled = true;
+    queueMicrotask(() => {
+      this.#presentScheduled = false;
+      if (this.#disposed) return;
+      if (this.#presentBatchDepth > 0) {
+        this.#presentDirty = true;
+        return;
+      }
+      this.present();
+    });
   }
 
   /**
    * Present the live framebuffer: through the installed presenter's
    * `presentFb` / `present`, else as a one-shot blit to the canvas.
+   * In coalesce mode (`coalescePresents === true`) the fallback is a
+   * reusable presenter created lazily once via
+   * `this._createPresenter(this.canvas, null)` instead of a one-shot
+   * blit. Returns `false` once disposed.
    *
    * @returns {any}
    */
   present() {
+    if (this.#disposed) return false;
     const presentation = this.presentation;
     if (presentation && typeof presentation.presentFb === 'function') {
       return presentation.presentFb(this.fb);
@@ -211,7 +307,95 @@ export class ClassicSurfaceRenderer {
     if (presentation && typeof presentation.present === 'function') {
       return presentation.present() ?? false;
     }
-    return this.canvas ? presentFbToCanvas(this.fb, this.canvas) : false;
+    if (!this.canvas) return false;
+    if (this.#coalescePresents) {
+      if (!this.#fallbackPresenter) {
+        this.#fallbackPresenter = callFactory(this._createPresenter, this.canvas, null);
+      }
+      return this.#fallbackPresenter ? this.#fallbackPresenter.presentFb(this.fb) : false;
+    }
+    return presentFbToCanvas(this.fb, this.canvas);
+  }
+
+  /** Idempotent teardown: dispose presenters, drop cache and snapshots. */
+  dispose() {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#presentBatchDepth = 0;
+    this.#presentDirty = false;
+    const presentation = this.presentation;
+    this.presentation = null;
+    if (presentation && typeof presentation.dispose === 'function') presentation.dispose();
+    const fallback = this.#fallbackPresenter;
+    this.#fallbackPresenter = null;
+    if (fallback && typeof fallback.dispose === 'function') fallback.dispose();
+    if (this.assetStore && typeof this.assetStore.clear === 'function') this.assetStore.clear();
+    this.#snapshots.clear();
+  }
+
+  /**
+   * Capture the live framebuffer words under `key`, delegating to
+   * `fb.snapshotWords()` when the framebuffer provides it and falling
+   * back to a copy of `fb.words` otherwise.
+   *
+   * @param {any} key
+   * @returns {any}
+   */
+  captureSnapshot(key) {
+    let snap = null;
+    if (typeof this.fb?.snapshotWords === 'function') snap = this.fb.snapshotWords();
+    else if (this.fb?.words && typeof this.fb.words.slice === 'function') snap = this.fb.words.slice();
+    else return null;
+    this.#snapshots.set(key, snap);
+    return snap;
+  }
+
+  /**
+   * Restore the snapshot stored under `key`; `false` when missing or
+   * when the framebuffer cannot restore it. Delegates to
+   * `fb.restoreWords(snap)` when available.
+   *
+   * @param {any} key
+   * @returns {boolean}
+   */
+  restoreSnapshot(key) {
+    const snap = this.#snapshots.get(key);
+    if (!snap) return false;
+    if (typeof this.fb?.restoreWords === 'function') {
+      this.fb.restoreWords(snap);
+      return true;
+    }
+    if (this.fb?.words && typeof this.fb.words.set === 'function') {
+      this.fb.words.set(snap);
+      if (typeof this.fb.markDirty === 'function') this.fb.markDirty();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * True when a snapshot is stored under `key`.
+   *
+   * @param {any} key
+   * @returns {boolean}
+   */
+  hasSnapshot(key) {
+    return this.#snapshots.has(key);
+  }
+
+  /**
+   * Drop the snapshot stored under `key`.
+   *
+   * @param {any} key
+   * @returns {boolean}
+   */
+  clearSnapshot(key) {
+    return this.#snapshots.delete(key);
+  }
+
+  /** Drop every named snapshot. */
+  clearAllSnapshots() {
+    this.#snapshots.clear();
   }
 
   /**

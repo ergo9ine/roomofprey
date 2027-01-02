@@ -29,7 +29,7 @@ import {
   isMystFttHeader,
   validateMystOpcodeSpec,
 } from '../../../src/platform/myst/index.js';
-import { runArchCanary } from '../../../scripts/lib/qa-static-arch.mjs';
+import { findLayerInversionsForFile, runArchCanary } from '../../../scripts/lib/qa-static-arch.mjs';
 
 const espree = createRequire(import.meta.resolve('eslint'))('espree');
 
@@ -158,4 +158,44 @@ test('runArchCanary catches the synthetic pack-core inversion and unreachable no
   assert.equal(canary.inversionCaught, true, 'pack-core -> render inversion must be caught');
   assert.equal(canary.unreachableCaught, true, 'unreachable src node must be caught');
   assert.equal(canary.ok, true);
+});
+
+function layerInversionsFor(fromRel, spec) {
+  return findLayerInversionsForFile(fromRel, [{ spec, line: 1, kind: 'static' }]);
+}
+
+test('pack domain/application/presentation layer inversions are caught fail-closed', () => {
+  const cases = [
+    ['src/packs/rop1/domain/example.js', '../application/example.js', 'domain-layer-inversion'],
+    ['src/packs/rop1/domain/example.js', '../presentation/example.js', 'domain-layer-inversion'],
+    ['src/packs/rop1/domain/example.js', '../adapters/example.js', 'domain-layer-inversion'],
+    ['src/packs/rop1/domain/example.js', '../render/example.js', 'domain-layer-inversion'],
+    ['src/packs/rop1/domain/example.js', '../host/example.js', 'domain-layer-inversion'],
+    ['src/packs/rop2/application/example.js', '../presentation/example.js', 'application-layer-inversion'],
+    ['src/packs/rop2/application/example.js', '../adapters/example.js', 'application-layer-inversion'],
+    ['src/packs/rop2/application/example.js', '../host/example.js', 'application-layer-inversion'],
+    ['src/packs/rop3/presentation/example.js', '../adapters/example.js', 'presentation-layer-inversion'],
+    ['src/packs/rop3/presentation/example.js', '../host/example.js', 'presentation-layer-inversion'],
+  ];
+  for (const [fromRel, spec, kind] of cases) {
+    const inversions = layerInversionsFor(fromRel, spec);
+    assert.equal(inversions.length, 1, `${fromRel} -> ${spec} must be caught`);
+    assert.equal(inversions[0].kind, kind);
+    assert.equal(inversions[0].from, fromRel);
+    assert.equal(inversions[0].spec, spec);
+  }
+});
+
+test('valid pack layer inward edges produce no inversions', () => {
+  const cases = [
+    ['src/packs/rop1/adapters/example.js', '../presentation/example.js'],
+    ['src/packs/rop1/adapters/example.js', '../application/example.js'],
+    ['src/packs/rop1/adapters/example.js', '../domain/example.js'],
+    ['src/packs/rop1/presentation/example.js', '../application/example.js'],
+    ['src/packs/rop1/presentation/example.js', '../domain/example.js'],
+    ['src/packs/rop1/application/example.js', '../domain/example.js'],
+  ];
+  for (const [fromRel, spec] of cases) {
+    assert.deepEqual(layerInversionsFor(fromRel, spec), [], `${fromRel} -> ${spec} must pass cleanly`);
+  }
 });

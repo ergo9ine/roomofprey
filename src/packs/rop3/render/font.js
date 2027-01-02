@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) HNF font-pack decoder + native CP949 glyph mapping.
+// @ts-check
+/* GAME-PACK 3 (RoP3) HNF font-pack decoder + native CP949 glyph mapping.
  *
  *  Fork of src/render/rop2/font.js — REUSABLE AS-IS for every RoP3 shell string
  *  (RoP3 keeps the same HNF container + the shared `createBitmapFont` and the
@@ -80,7 +81,7 @@ export const HFK_BANKS = Object.freeze({
   final: { cells: 140, base: 9724, variantStride: 28 },
 });
 
-/** Final-vowel row LUT (the int32 row table at the font-struct GOT area
+/* Final-vowel row LUT (the int32 row table at the font-struct GOT area
  *  GOT 0xa6900 + 0xffff9720 = 0xa0020, +0xa0 / +0xf0 / +0x140 for the three drawers
  *  — 0xa00c0 (PanicR @0x66dc8), 0xa0110 (Item @0x67674), 0xa0160 (AnchorH2
  *  @0x68390), three identical copies). Indexed by (jong - 8), 0..19. The
@@ -95,7 +96,7 @@ export const HFK_PAYLOAD_BYTES = 12804;
  *  matching extractorVersion + recomputed inputsSha256 is STALE). */
 export const ROP3_GLYPHS_EXTRACTOR_VERSION = 'rop3-glyphs-v2';
 
-/** Native RoP3 pen geometry (HF_Initialize @0x63a5c args + t/HFE/t/HFK headers):
+/* Native RoP3 pen geometry (HF_Initialize @0x63a5c args + t/HFE/t/HFK headers):
  *  Korean advance 11 / rows 11 / cols 16 (HEIGHT_HAN still 11); ASCII RoP3
  *  advance 7 / extent 6 / baseline shift 1 (HF_DrawTextAnchorH2 @0x6861c
  *  add sb,r3,#1; HF_DrawTextAnchorH2ForPanicR @0x68758 family).
@@ -112,13 +113,13 @@ export const ROP3_NATIVE_METRICS = Object.freeze({
 });
 
 /** Swap the two column-half bytes of every 16-bit row of a raw t/HFK cell. */
-export function rop3NormalizeHfkRows(payload) {
+export function rop3NormalizeHfkRows(/** @type {any} */ payload) {
   return normalizeHfkRows(payload, 'rop3 font');
 }
 
 /** Validate a RoP3 font.json AUDIT table (headers + SHA-256, no glyph bytes). */
-export function decodeRoP3Font(fontJson) {
-  const { tables, ascii, korean } = parseHnfAuditTables(fontJson, 'rop3 font');
+export function decodeRoP3Font(/** @type {any} */ fontJson) {
+  /** @type {any} */ const { tables, ascii, korean } = parseHnfAuditTables(fontJson, 'rop3 font');
   return {
     format: fontJson.format ?? 'roomofprey3-font-audit-v1',
     tables,
@@ -132,17 +133,17 @@ export function decodeRoP3Font(fontJson) {
 }
 
 /** True when a table is a payload-bearing RoP3 glyph font (font-glyphs.json). */
-export function isRoP3GlyphPayload(value) {
+export function isRoP3GlyphPayload(/** @type {any} */ value) {
   return isHnfGlyphPayload(value, { expectedPack: 3, ksCount: KS_COUNT });
 }
 
 /** True only when a table is consumable by the HF_* drawer. */
-export function isRoP3FontRenderable(font) {
+export function isRoP3FontRenderable(/** @type {any} */ font) {
   return isHnfFontRenderable(font, 3, KS_COUNT);
 }
 
 /** True for the OOB pair a6 69 ('쫒'). */
-function isOobJjochPair(lead, trail) {
+function isOobJjochPair(/** @type {any} */ lead, /** @type {any} */ trail) {
   return lead === ROP3_OOB_JJOCH_LEAD && trail === ROP3_OOB_JJOCH_TRAIL;
 }
 function oobJjochRawCopy() {
@@ -153,14 +154,14 @@ function oobJjochNormalizedCopy() {
 }
 
 /** Native CP949 lead/trail -> glyph index (identical to ksIndexForPair). */
-export function rop3Cp949GlyphIndex(lead, trail, policy = null) {
+export function rop3Cp949GlyphIndex(/** @type {any} */ lead, /** @type {any} */ trail, /** @type {any} */ policy = null) {
   if (isOobJjochPair(lead, trail) && applyRoP3Patch(policy, 'ROP3-B31', 'font:oobGlyphJjoch', { char: ROP3_OOB_JJOCH_CHAR, lead, trail })) {
     return ROP3_OOB_JJOCH_IDX;
   }
   return ksIndexForPair(lead, trail);
 }
 
-function requireTables(tables) {
+function requireTables(/** @type {any} */ tables) {
   const { hfk, hit, hct, t } = tables || {};
   if (!(hfk instanceof Uint8Array) || hfk.length !== HFK_PAYLOAD_BYTES) {
     throw new RangeError(`rop3 font: tables.hfk must be the ${HFK_PAYLOAD_BYTES}B raw t/HFK payload`);
@@ -177,9 +178,9 @@ function requireTables(tables) {
   return { hfk, hit, hct, t, g4: tables.g4 || ROP3_G4 };
 }
 
-/** RAW (pre-swap) 22-byte cell for one glyph INDEX via the @0x682cc..0x684f0
+/* RAW (pre-swap) 22-byte cell for one glyph INDEX via the @0x682cc..0x684f0
  *  fetch, straight from the raw HNF tables. Pure. */
-export function rop3NativeGlyphBytesRaw(tables, idx, policy = null) {
+export function rop3NativeGlyphBytesRaw(/** @type {any} */ tables, /** @type {any} */ idx, /** @type {any} */ policy = null) {
   const { hfk, hit, hct, t, g4 } = requireTables(tables);
   if (idx === ROP3_OOB_JJOCH_IDX && applyRoP3Patch(policy, 'ROP3-B31', 'font:oobGlyphJjoch', { char: ROP3_OOB_JJOCH_CHAR, index: idx })) {
     return oobJjochRawCopy();
@@ -213,7 +214,7 @@ export function rop3NativeGlyphBytesRaw(tables, idx, policy = null) {
 }
 
 /** The NATIVE (normalized, MSB-first) 22-byte cell for a CP949 pair. Pure. */
-export function rop3NativeGlyphBytes(tables, lead, trail, policy = null) {
+export function rop3NativeGlyphBytes(/** @type {any} */ tables, /** @type {any} */ lead, /** @type {any} */ trail, /** @type {any} */ policy = null) {
   if (isOobJjochPair(lead, trail) && applyRoP3Patch(policy, 'ROP3-B31', 'font:oobGlyphJjoch', { char: ROP3_OOB_JJOCH_CHAR, lead, trail })) {
     return oobJjochNormalizedCopy();
   }
@@ -221,7 +222,7 @@ export function rop3NativeGlyphBytes(tables, lead, trail, policy = null) {
 }
 
 /** The glyph the SERVED payload table would blit for one CP949 code, with desync guard. */
-export function rop3Cp949GlyphBytes(payload, lead, trail, policy = null) {
+export function rop3Cp949GlyphBytes(/** @type {any} */ payload, /** @type {any} */ lead, /** @type {any} */ trail, /** @type {any} */ policy = null) {
   const patched = isOobJjochPair(lead, trail) && isRoP3GlyphPayload(payload);
   if (patched && applyRoP3Patch(policy, 'ROP3-B31', 'font:oobGlyphJjoch', { char: ROP3_OOB_JJOCH_CHAR, lead, trail })) {
     return { index: ROP3_OOB_JJOCH_IDX, char: ROP3_OOB_JJOCH_CHAR, bytes: oobJjochNormalizedCopy() };

@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 3 (RoP3) runtime OPERAND-SOURCE GUARD (conditions.md guard
  *  parts B/C/D/E). This is the deliverable that makes the mislabel class
  *  impossible to ship again:
@@ -30,7 +31,9 @@ import { COND_SOURCES } from './cond-sources.js';
 import { PackError } from '../../../platform/primitives/errors.js';
 
 /** Fail-closed guard error. Carries the full evaluation context so a route
- *  baseline can never be built on a silently wrong predicate. */
+ *  baseline can never be built on a silently wrong predicate. 
+ * @param {any} arg1
+ */
 function condSourceMismatchError({ mapId = null, chunkId = null, byteOffset = null, code = null, operands = null, reason, detail = null } = {}) {
   return new PackError(
     'ROP3_COND_SOURCE_MISMATCH',
@@ -58,6 +61,10 @@ function condSourceMismatchError({ mapId = null, chunkId = null, byteOffset = nu
  * access carries the same absolute address the frozen table names.
  */
 export class OperandSource {
+  /**
+   * @param {any} bindings
+   * @param {any} arg1
+   */
   constructor(bindings, { record = true } = {}) {
     this.bindings = bindings;
     this.record = record === true;
@@ -65,6 +72,9 @@ export class OperandSource {
     this.trace = null; // set by startTrace() — array of JSONL-ready lines
   }
 
+  /**
+   * @param {any} sink
+   */
   startTrace(sink = []) {
     this.trace = sink;
     return sink;
@@ -76,21 +86,30 @@ export class OperandSource {
     return sink;
   }
 
+  /**
+   * @param {any} ctx
+   */
   beginEval(ctx) {
     if (!this.record && this.trace === null) return;
-    this.current = {
+    this.current = /** @type {any} */ ({
       mapId: ctx.mapId, chunkId: ctx.chunkId, byteOffset: ctx.byteOffset,
       code: ctx.code, operands: Array.from(ctx.operands ?? []),
       reads: [], writes: [], guardRejects: [],
-    };
+    });
   }
 
   /** Out-of-range port guard (native would read/write neighbouring bytes):
-   *  records WHY declared reads may legitimately be missing. */
+   *  records WHY declared reads may legitimately be missing. 
+ * @param {any} reason
+ */
   guardReject(reason) {
     if (this.current) this.current.guardRejects.push(reason);
   }
 
+  /**
+   * @param {any} sym
+   * @param {any} arg1
+   */
   read(sym, { index = null, elemSize, signed = false } = {}) {
     const b = this.bindings[sym];
     if (b === undefined) {
@@ -106,6 +125,11 @@ export class OperandSource {
     return value;
   }
 
+  /**
+   * @param {any} sym
+   * @param {any} arg1
+   * @param {any} value
+   */
   write(sym, { index = null, elemSize = 1, signed = false } = {}, value) {
     const b = this.bindings[sym];
     if (b === undefined || typeof b.write !== 'function') {
@@ -121,7 +145,9 @@ export class OperandSource {
   }
 
   /** Guard part C — per-evaluation assertion against the frozen table.
-   *  Throws (never warns); also appends the trace line when tracing. */
+   *  Throws (never warns); also appends the trace line when tracing. 
+ * @param {any} result
+ */
   endEval(result) {
     const ev = this.current;
     this.current = null;
@@ -131,49 +157,52 @@ export class OperandSource {
       this.trace.push({
         mapId: ev.mapId, chunkId: ev.chunkId, byteOffset: ev.byteOffset,
         code: ev.code, operands: ev.operands, result: result === true,
-        reads: ev.reads.map((r) => ({ sym: r.sym, addr: r.addr, elemSize: r.elemSize, signed: r.signed, index: r.index, value: r.value })),
-        writes: ev.writes.map((w) => ({ sym: w.sym, addr: w.addr, elemSize: w.elemSize, signed: w.signed, index: w.index, value: w.value })),
+        reads: ev.reads.map(/** @param {any} r */ (r) => ({ sym: r.sym, addr: r.addr, elemSize: r.elemSize, signed: r.signed, index: r.index, value: r.value })),
+        writes: ev.writes.map(/** @param {any} w */ (w) => ({ sym: w.sym, addr: w.addr, elemSize: w.elemSize, signed: w.signed, index: w.index, value: w.value })),
       });
     }
   }
 }
 
+/**
+ * @param {any} entry
+ * @param {any} index
+ */
 function indexOutOfWeek(entry, index) {
   if (entry.indexed !== true) return false;
   const [lo, hi] = entry.range ?? [0, -1];
   return !(Number.isInteger(index) && index >= lo && index <= hi);
 }
 
-/** The frozen-table assertion itself (guard part C, checks (a)..(e)). */
-export function assertSources(ev, result) {
-  const declared = COND_SOURCES[ev.code];
-  if (declared === undefined) {
-    throw condSourceMismatchError({ ...ev, reason: `no frozen source entry for code ${ev.code}` });
+/** @param {any} d @param {any} r @param {any} ctx @param {any} declared */
+function assertDeclaredRead(d, r, ctx, declared) {
+  if (d === undefined) {
+    // THE mislabel canary: the predicate read a base symbol this code is
+    // not declared to touch (e.g. code 7 reading a room id instead of
+    // _useData+3, code 11 reading heroChar instead of _eventManager+0).
+    throw condSourceMismatchError({ ...ctx, reason: `undeclared READ of ${r.sym}@${r.addr}`, detail: `code ${ctx.code} declares [${declared.reads.map(/** @param {any} x */ (x) => x.sym).join('|') || 'none'}]` });
   }
-  const ctx = { mapId: ev.mapId, chunkId: ev.chunkId, byteOffset: ev.byteOffset, code: ev.code, operands: ev.operands };
-  const declaredReadSyms = new Map(declared.reads.map((r) => [r.sym, r]));
-  const declaredWriteSyms = new Map(declared.writes.map((w) => [w.sym, w]));
+  if (d.elemSize !== r.elemSize || d.signed !== r.signed) {
+    throw condSourceMismatchError({ ...ctx, reason: `READ ${r.sym} width/signedness mismatch`, detail: `observed elemSize=${r.elemSize} signed=${r.signed}, declared elemSize=${d.elemSize} signed=${d.signed}` });
+  }
+  if (d.addr !== r.addr) {
+    // The frozen ADDRESS is the assertion: a predicate that reads the
+    // right symbol name from the wrong absolute guest address (or a
+    // re-pointed binding) is the mislabel class itself.
+    throw condSourceMismatchError({ ...ctx, reason: `READ ${r.sym} from undeclared address`, detail: `observed ${r.addr}, frozen table ${d.addr}` });
+  }
+  if (indexOutOfWeek(d, r.index)) {
+    throw condSourceMismatchError({ ...ctx, reason: `indexed READ ${r.sym}[${r.index}] outside declared range`, detail: `${JSON.stringify(d.range)}` });
+  }
+}
+
+/** @param {any} ev @param {any} declared @param {any} ctx @returns {Map<string, boolean>} */
+function assertEvReads(ev, declared, ctx) {
+  const declaredReadSyms = new Map(declared.reads.map(/** @param {any} r */ (r) => [r.sym, r]));
+  /** @type {Map<string, boolean>} */
   const seenReads = new Map();
   for (const r of ev.reads) {
-    const d = declaredReadSyms.get(r.sym);
-    if (d === undefined) {
-      // THE mislabel canary: the predicate read a base symbol this code is
-      // not declared to touch (e.g. code 7 reading a room id instead of
-      // _useData+3, code 11 reading heroChar instead of _eventManager+0).
-      throw condSourceMismatchError({ ...ctx, reason: `undeclared READ of ${r.sym}@${r.addr}`, detail: `code ${ev.code} declares [${declared.reads.map((x) => x.sym).join('|') || 'none'}]` });
-    }
-    if (d.elemSize !== r.elemSize || d.signed !== r.signed) {
-      throw condSourceMismatchError({ ...ctx, reason: `READ ${r.sym} width/signedness mismatch`, detail: `observed elemSize=${r.elemSize} signed=${r.signed}, declared elemSize=${d.elemSize} signed=${d.signed}` });
-    }
-    if (d.addr !== r.addr) {
-      // The frozen ADDRESS is the assertion: a predicate that reads the
-      // right symbol name from the wrong absolute guest address (or a
-      // re-pointed binding) is the mislabel class itself.
-      throw condSourceMismatchError({ ...ctx, reason: `READ ${r.sym} from undeclared address`, detail: `observed ${r.addr}, frozen table ${d.addr}` });
-    }
-    if (indexOutOfWeek(d, r.index)) {
-      throw condSourceMismatchError({ ...ctx, reason: `indexed READ ${r.sym}[${r.index}] outside declared range`, detail: `${JSON.stringify(d.range)}` });
-    }
+    assertDeclaredRead(declaredReadSyms.get(r.sym), r, ctx, declared);
     seenReads.set(r.sym, true);
   }
   for (const d of declared.reads) {
@@ -182,21 +211,32 @@ export function assertSources(ev, result) {
       throw condSourceMismatchError({ ...ctx, reason: `declared non-conditional READ ${d.sym}@${d.addr} never happened`, detail: `guardRejects=${JSON.stringify(ev.guardRejects)}` });
     }
   }
+  return seenReads;
+}
+
+/** @param {any} d @param {any} w @param {any} ctx */
+function assertDeclaredWrite(d, w, ctx) {
+  if (d === undefined) {
+    throw condSourceMismatchError({ ...ctx, reason: `undeclared WRITE of ${w.sym}@${w.addr}` });
+  }
+  if (d.elemSize !== w.elemSize) {
+    throw condSourceMismatchError({ ...ctx, reason: `WRITE ${w.sym} elemSize mismatch`, detail: `observed ${w.elemSize}, declared ${d.elemSize}` });
+  }
+  if (d.addr !== w.addr) {
+    throw condSourceMismatchError({ ...ctx, reason: `WRITE ${w.sym} to undeclared address`, detail: `observed ${w.addr}, frozen table ${d.addr}` });
+  }
+  if (indexOutOfWeek(d, w.index)) {
+    throw condSourceMismatchError({ ...ctx, reason: `indexed WRITE ${w.sym}[${w.index}] outside declared range`, detail: `${JSON.stringify(d.range)}` });
+  }
+}
+
+/** @param {any} ev @param {any} declared @param {any} ctx */
+function assertEvWrites(ev, declared, ctx) {
+  const declaredWriteSyms = new Map(declared.writes.map(/** @param {any} w */ (w) => [w.sym, w]));
+  /** @type {Map<string, boolean>} */
   const seenWrites = new Map();
   for (const w of ev.writes) {
-    const d = declaredWriteSyms.get(w.sym);
-    if (d === undefined) {
-      throw condSourceMismatchError({ ...ctx, reason: `undeclared WRITE of ${w.sym}@${w.addr}` });
-    }
-    if (d.elemSize !== w.elemSize) {
-      throw condSourceMismatchError({ ...ctx, reason: `WRITE ${w.sym} elemSize mismatch`, detail: `observed ${w.elemSize}, declared ${d.elemSize}` });
-    }
-    if (d.addr !== w.addr) {
-      throw condSourceMismatchError({ ...ctx, reason: `WRITE ${w.sym} to undeclared address`, detail: `observed ${w.addr}, frozen table ${d.addr}` });
-    }
-    if (indexOutOfWeek(d, w.index)) {
-      throw condSourceMismatchError({ ...ctx, reason: `indexed WRITE ${w.sym}[${w.index}] outside declared range`, detail: `${JSON.stringify(d.range)}` });
-    }
+    assertDeclaredWrite(declaredWriteSyms.get(w.sym), w, ctx);
     seenWrites.set(w.sym, true);
   }
   for (const d of declared.writes) {
@@ -209,6 +249,10 @@ export function assertSources(ev, result) {
       throw condSourceMismatchError({ ...ctx, reason: `declared WRITE ${d.sym}@${d.addr} never happened` });
     }
   }
+}
+
+/** @param {any} declared @param {any} result @param {any} ctx */
+function assertEvResult(declared, result, ctx) {
   if (declared.alwaysTrue === true && result !== true) {
     throw condSourceMismatchError({ ...ctx, reason: 'alwaysTrue side-effect code returned false' });
   }
@@ -217,36 +261,123 @@ export function assertSources(ev, result) {
   }
 }
 
+/** The frozen-table assertion itself (guard part C, checks (a)..(e)). @param {any} ev @param {any} result */
+export function assertSources(ev, result) {
+  const declared = COND_SOURCES[ev.code];
+  if (declared === undefined) {
+    throw condSourceMismatchError({ ...ev, reason: `no frozen source entry for code ${ev.code}` });
+  }
+  const ctx = { mapId: ev.mapId, chunkId: ev.chunkId, byteOffset: ev.byteOffset, code: ev.code, operands: ev.operands };
+  assertEvReads(ev, declared, ctx);
+  assertEvWrites(ev, declared, ctx);
+  assertEvResult(declared, result, ctx);
+}
+
 /** Parse-time operand DOMAIN guard (guard part D). Pure data interpreter over
  *  the `operandDomain` descriptors of COND_SOURCES; throws ScriptDecodeError
  *  (via the caller) on a violation. `ctxLimits` optionally supplies
  *  { itemCount, poCount } for the catalog-shaped kinds — without them those
  *  checks are SKIPPED (never silently passes a range the port cannot see). */
-export function checkOperandDomain(code, operands, ctxLimits = null) {
-  const declared = COND_SOURCES[code];
-  if (declared === undefined) return []; // unknown code: parser rejects elsewhere
+/**
+ * Domain-kind predicates: return true when the operand VIOLATES `pred`.
+ * A kind absent from this table is an unknown descriptor (a violation
+ * with a `reason`), exactly as the old switch default behaved.
+ * @type {Record<string, (u: number, s: number, pred: any, limits: any) => boolean>}
+ */
+const DOMAIN_VIOLATIONS = {
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   */
+  u8range: (u, s, pred) => !(u >= 0 && u <= pred.max),
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   */
+  u8lt: (u, s, pred) => !(u < pred.value),
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   */
+  s8le: (u, s, pred) => !(s <= pred.value),
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   */
+  s8range: (u, s, pred) => !(s >= pred.min && s <= pred.max),
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   */
+  enum: (u, s, pred) => !pred.values.includes(u),
+  /**
+   * @param {any} u
+   * @param {any} s
+   */
+  doorIdx: (u, s) => {
+    const m = s - 100 * Math.trunc(s / 100);
+    return !(m >= 0 && m <= 9);
+  },
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   * @param {any} limits
+   */
+  itemCatalog: (u, s, pred, limits) => limits?.itemCount !== undefined && !(u < limits.itemCount),
+  /**
+   * @param {any} u
+   * @param {any} s
+   * @param {any} pred
+   * @param {any} limits
+   */
+  poCatalog: (u, s, pred, limits) => limits?.poCount !== undefined && !(u < limits.poCount),
+};
+/**
+ * @param {any} pred
+ * @param {number} slot
+ * @param {number} u
+ * @param {number} s
+ * @param {any} ctxLimits
+ * @param {any[]} violations
+ */
+function collectDomainViolation(pred, slot, u, s, ctxLimits, violations) {
+  const check = DOMAIN_VIOLATIONS[pred.kind];
+  if (check === undefined) {
+    violations.push({ slot, pred, u, s, reason: 'unknown domain descriptor' });
+    return;
+  }
+  if (check(u, s, pred, ctxLimits)) violations.push({ slot, pred, u, s });
+}
+
+/**
+ * @param {any} operands
+ * @param {any} declared
+ * @param {any} ctxLimits
+ * @returns {any[]}
+ */
+function collectDomainViolations(operands, declared, ctxLimits) {
+  /** @type {any[]} */
   const violations = [];
-  declared.operandDomain.forEach((pred, slot) => {
+  declared.operandDomain.forEach(/** @param {any} pred @param {any} slot */ (pred, slot) => {
     if (pred === null || pred === undefined) return;
     const u = operands[slot] & 0xff;
     const s = u > 127 ? u - 256 : u;
-    switch (pred.kind) {
-      case 'u8range': if (!(u >= 0 && u <= pred.max)) violations.push({ slot, pred, u, s }); break;
-      case 'u8lt': if (!(u < pred.value)) violations.push({ slot, pred, u, s }); break;
-      case 's8le': if (!(s <= pred.value)) violations.push({ slot, pred, u, s }); break;
-      case 's8range': if (!(s >= pred.min && s <= pred.max)) violations.push({ slot, pred, u, s }); break;
-      case 'enum': if (!pred.values.includes(u)) violations.push({ slot, pred, u, s }); break;
-      case 'doorIdx': {
-        const m = s - 100 * Math.trunc(s / 100);
-        if (!(m >= 0 && m <= 9)) violations.push({ slot, pred, u, s });
-        break;
-      }
-      case 'itemCatalog': if (ctxLimits?.itemCount !== undefined && !(u < ctxLimits.itemCount)) violations.push({ slot, pred, u, s }); break;
-      case 'poCatalog': if (ctxLimits?.poCount !== undefined && !(u < ctxLimits.poCount)) violations.push({ slot, pred, u, s }); break;
-      default: violations.push({ slot, pred, u, s, reason: 'unknown domain descriptor' });
-    }
+    collectDomainViolation(pred, slot, u, s, ctxLimits, violations);
   });
   return violations;
+}
+
+/** @param {any} code @param {any} operands @param {any} [ctxLimits] @returns {any[]}  @param {any} ctxLimits*/
+export function checkOperandDomain(code, operands, ctxLimits = null) {
+  const declared = COND_SOURCES[code];
+  if (declared === undefined) return []; // unknown code: parser rejects elsewhere
+  return collectDomainViolations(operands, declared, ctxLimits);
 }
 
 /**
@@ -254,6 +385,8 @@ export function checkOperandDomain(code, operands, ctxLimits = null) {
  * cond nodes collect per-code { sites, distinctTuples, per-slot u8 min/max/
  * distinct }. Compare against COND_FINGERPRINT_BASELINE; a drift means a
  * label (or a width — a wrong width shifts the whole stream) is wrong.
+ 
+ * @param {any} nodes
  */
 export function computeCondFingerprints(nodes) {
   const agg = new Map();
@@ -267,19 +400,19 @@ export function computeCondFingerprints(nodes) {
     const ops = Array.from(node.operands);
     a.sites += 1;
     a.tuples.add(ops.join(','));
-    ops.forEach((v, i) => {
+    ops.forEach(/** @param {any} v @param {any} i */ (v, i) => {
       const s = a.slots[i] ?? (a.slots[i] = { min: v, max: v, set: new Set() });
       s.min = Math.min(s.min, v);
       s.max = Math.max(s.max, v);
       s.set.add(v);
     });
   }
-  const out = {};
+  /** @type {Record<string, any>} */ const out = {};
   for (const [code, a] of agg) {
     out[code] = {
       sites: a.sites,
       distinctTuples: a.tuples.size,
-      slots: a.slots.map((s) => ({ min: s.min, max: s.max, distinct: s.set.size })),
+      slots: a.slots.map(/** @param {any} s */ (s) => ({ min: s.min, max: s.max, distinct: s.set.size })),
     };
   }
   return out;

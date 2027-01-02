@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-3 (`검은방 3` / Room of Prey 3) host QuickMenu lane.
  *
@@ -65,7 +66,7 @@ function rop3QmPeriodMs(c) {
 }
 
 /**
- * GameData_getCountEnableChar(0) @0x4c98c: pass-switch chars, the hero skipped.
+ * GameData_getCountEnableChar(0) 0x4c98c: pass-switch chars, the hero skipped.
  * @param {any} c
  * @returns {number[]}
  */
@@ -104,10 +105,10 @@ function rop3QmFresh(c) {
 }
 
 /**
- * GameFrame_SetElementFunc's item tail. `_isItemEventOccur @0xbf24d` is set by
- * QuickMenu_changeItemOccurEvt @0x87e44, QuickMenu_MergeDisasmSuc @0x87dfc and
- * the PassKey arm @0x89384; its only reader GameFrame_SetElementFunc @0x50430
- * clears it and runs EventMgr_checkAndDoEvent(-1, 2) (@0x50454) — the generic
+ * GameFrame_SetElementFunc's item tail. `_isItemEventOccur 0xbf24d` is set by
+ * QuickMenu_changeItemOccurEvt 0x87e44, QuickMenu_MergeDisasmSuc 0x87dfc and
+ * the PassKey arm 0x89384; its only reader GameFrame_SetElementFunc 0x50430
+ * clears it and runs EventMgr_checkAndDoEvent(-1, 2) (0x50454) — the generic
  * trigger on the reserved SET_ELEMENT_FUNC chunk 2.
  * @param {any} c
  * @returns {void}
@@ -138,14 +139,14 @@ function rop3GameFrameSetElement(c) {
       c.canvas.dataset.rop3ItemEventDispatch = 'chunk2';
     } else c.canvas.dataset.rop3ItemEventDispatch = `busy:${sess.wait}`;
   } catch (error) {
-    c.canvas.dataset.rop3ItemEventDispatch = `error:${String(error?.message ?? error).slice(0, 120)}`;
+    c.canvas.dataset.rop3ItemEventDispatch = `error:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 120)}`;
     /* expected: a dispatch seam failure is reported on the canvas, never thrown */
   }
 }
 
 /**
  * [P3-C23] TimerPause(1)'s banking half (accum += now - start
- * @0x5011c-@0x50138) for an input-instant pause: charge the pump's
+ * 0x5011c-0x50138) for an input-instant pause: charge the pump's
  * unconsumed room wall once onto the RUNNING clocks and consume it (the
  * sub-ms remainder carries). Same arithmetic as the quicksave seam's first
  * block (rop3Session.pauseRoP3Timers); that seam is left untouched because
@@ -167,9 +168,9 @@ function rop3BankRoomWall(c) {
 }
 
 /**
- * [P3-C23] HUD '*' (T_D_IG act 15006 -> GameFrame_checkTouchPoint @0x4f880
+ * [P3-C23] HUD '*' (T_D_IG act 15006 -> GameFrame_checkTouchPoint 0x4f880
  * `mov r0,#0x2a` -> MainFrame_KeyPressed) and the keypad '*': GameFrame_KeyProc
- * 0x2a @0x5106c. Only the GameFrame element's KeyProc owns it, so a shell
+ * 0x2a 0x5106c. Only the GameFrame element's KeyProc owns it, so a shell
  * element (GameMenu, leaves, minigame, the in-room save notice) refuses it;
  * the VM seam applies the KeyProc entry gates, TimerPause(1)+RTimerPause(1)
  * and the _isSituOn-gated chunk-4 dispatch. Returns the verdict.
@@ -187,7 +188,7 @@ function rop3SituationKey(c) {
     out = sess.situKey();
   } catch (error) {
     /* expected: a blocked VM reports an error verdict instead of throwing */
-    return `error:${String(error?.message ?? error).slice(0, 120)}`;
+    return `error:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 120)}`;
   }
   if (out.fired) c.publishRoP3VmState();
   return out.verdict;
@@ -215,10 +216,12 @@ function rop3QmCtx(c, q) {
       try { sess.dismissPopup(); } catch { /* expected: the popup is already retired */ }
       return sess.popup !== null ? 1 : 0;
     },
+    /** @param {any} item */
     disasmOf: (item) => {
       const v = itemData?.itemById.get(item)?.disAsm;
       return Number.isInteger(v) ? v : -1;
     },
+    /** @param {any} i */
     charAt: (i) => q.roster?.[i] ?? -1,
     // QuickMenu_initFrame @0x87e6c -> MainFrame_InitFrame @0x6e4c4: the
     // full bag open resets the pack-3 global MainFrame word (S21-03).
@@ -249,11 +252,11 @@ function rop3QmCaptureApply(c, leaf, snap) {
 function rop3QmCapture(c) {
   const leaf = rop3QmLeaf(c);
   c.rop3.captureQuickMenuSnapshot()
-    .then((snap) => rop3QmCaptureApply(c, leaf, snap))
-    .catch((error) => {
-      c.canvas.dataset.rop3MenuError = String(error?.message ?? error);
+    .then((/** @param {any} snap */ (snap) => rop3QmCaptureApply(c, leaf, snap)))
+    .catch((/** @param {any} error */ (error) => {
+      c.canvas.dataset.rop3MenuError = String(/** @type {any} */ (error)?.message ?? error);
       /* expected: a rejected art capture is reported, never thrown */
-    });
+    }));
 }
 
 /**
@@ -280,7 +283,7 @@ function rop3DeferQmTap(c, lx, ly) {
     if (ctx.nt) {
       act = -1;
     } else {
-      for (const p of ROP3_QM_TD_PAGES[q.state] ?? []) {
+      for (const p of /** @type {any} */ (ROP3_QM_TD_PAGES)[q.state] ?? []) {
         act = c.rop3BankAct('td/T_D_IG', p, lx, ly);
         if (act !== -1) break;
       }
@@ -340,8 +343,8 @@ function rop3QmTrackPaint(c, paint) {
 
 /**
  * The QuickMenu_Render paint plan for one frame. QuickMenu_Render
- * @0x89cfc-@0x89d00 draws the notice INSIDE the menu frame, before the action
- * label (drawCurStateStr @0x89d00).
+ * 0x89cfc-0x89d00 draws the notice INSIDE the menu frame, before the action
+ * label (drawCurStateStr 0x89d00).
  * @param {any} c
  * @param {any} leaf
  * @param {any} q
@@ -359,10 +362,15 @@ function rop3QmRenderPaint(c, leaf, q, ntPopup, elapsedMs) {
     isCurrent: () => rop3QmLeaf(c) === leaf && leaf.kind === 'item' && leaf.qm === q,
     popup: ntPopup,
     popupNames: {
+      /** @param {any} id */
       item: (id) => c.rop3ShellCatalog(getRoP3ItemName, id),
+      /** @param {any} id */
       char: (id) => c.rop3ShellCatalog(getCharName, id),
+      /** @param {any} id */
       keyword: (id) => c.rop3ShellCatalog(getKeywordSubect, id),
+      /** @param {any} id */
       profile: (id) => c.rop3ShellCatalog(getProfileSubect, id),
+      /** @param {any} id */
       message: (id) => gm[id] ?? null,
     },
     // [P3-S21-V02 / S11-04 / S19-01] EventMgr_drawDnArrow @0x42204 reads the
@@ -370,11 +378,17 @@ function rop3QmRenderPaint(c, leaf, q, ntPopup, elapsedMs) {
     // remainder %10 <= 4 (@0x42220-0x42244); QuickMenu_Render reads the
     // same word through q.frame (set from MainFrame_Process above).
     popupFrameNo: ntPopup ? q.frame : null,
+    /** @param {any} bank @param {any} id */
     text: (bank, id) => c.rop3ShellText(bank === 3 ? 't/T_GAME' : 't/T_GM', id) ?? '',
+    /** @param {any} it */
     itemName: (it) => c.rop3ShellCatalog(getRoP3ItemName, it) ?? '',
+    /** @param {any} it */
     itemDsc: (it) => c.rop3ShellCatalog(getRoP3ItemDsc, it) ?? '',
+    /** @param {any} i */
     charAt: (i) => q.roster?.[i] ?? -1,
+    /** @param {any} ch */
     charName: (ch) => c.rop3ShellCatalog(getCharName, ch) ?? '',
+    /** @param {any} ch */
     charJob: (ch) => c.rop3ShellCatalog(getCharJob, ch) ?? '',
   });
 }
@@ -399,7 +413,7 @@ function rop3QmSliceAfterPaint(c, leaf, q, loopBeforeRender, r) {
 }
 
 /**
- * Quick_checkLoop @0x867e0 (0x86824 / 0x86844) clears XY/act via
+ * Quick_checkLoop 0x867e0 (0x86824 / 0x86844) clears XY/act via
  * MainFrame_initTouchPoint and returns 1 even on the final +/-1 -> 0
  * step, so QuickMenu_Render returns at 0x89c04 without consuming the
  * queued touch at 0x89c94.
@@ -416,11 +430,11 @@ function rop3QmConsumeLoop(c, leaf, r) {
 }
 
 /**
- * QuickMenu_Render @0x89c84/@0x89d08: dispatch to QuickMenu_checkTouchPoint
- * @0x87af8 when stuExistActCode @0x8fdd8 is nonzero OR MainFrame_isTouchState
- * @0x6e198 is nonzero (touch-phone flag && pending signed X >= 0). A touch
+ * QuickMenu_Render 0x89c84/0x89d08: dispatch to QuickMenu_checkTouchPoint
+ * 0x87af8 when stuExistActCode 0x8fdd8 is nonzero OR MainFrame_isTouchState
+ * 0x6e198 is nonzero (touch-phone flag && pending signed X >= 0). A touch
  * whose stuOnEvent act latched -1 still dispatches while a valid point is
- * pending: checkTouchPoint tests EventMgr_isNtPopup @0x87b48/0x87c04 before
+ * pending: checkTouchPoint tests EventMgr_isNtPopup 0x87b48/0x87c04 before
  * the act switch.
  * @param {any} c
  * @param {any} leaf
@@ -445,7 +459,7 @@ function rop3QmConsumeTouch(c, leaf) {
 }
 
 /**
- * QuickMenu_Render @0x89b6c, one 50 ms frame. MainFrame_Process @0x6e4d8
+ * QuickMenu_Render 0x89b6c, one 50 ms frame. MainFrame_Process 0x6e4d8
  * runs once per timer frame BEFORE the element render, so the bag page
  * reads the SAME global MainFrame_Get() word the room animation and the
  * Map_drawBgi parity gate read (S21-03): no bag-local counter.
@@ -465,11 +479,11 @@ function rop3QuickMenuSlice(c, elapsedMs = rop3QmPeriodMs(c)) {
   const ntPopup = vm.wait === 'popup' ? (vm.popup ?? null) : null;
   rop3QmOwnerPaintStart(c);
   rop3QmTrackPaint(c, rop3QmRenderPaint(c, leaf, q, ntPopup, elapsedMs))
-    .then((r) => rop3QmSliceAfterPaint(c, leaf, q, loopBeforeRender, r))
-    .catch((error) => {
-      c.canvas.dataset.rop3MenuError = String(error?.message ?? error);
+    .then((/** @param {any} r */ (r) => rop3QmSliceAfterPaint(c, leaf, q, loopBeforeRender, r)))
+    .catch((/** @param {any} error */ (error) => {
+      c.canvas.dataset.rop3MenuError = String(/** @type {any} */ (error)?.message ?? error);
       /* expected: a rejected guest paint is reported, never thrown */
-    })
+    }))
     .finally(() => {
       c.state.qm.busy = false;
       rop3QmOwnerPaintDone(c);
@@ -491,10 +505,10 @@ function rop3QmClose(c, via) {
   c.state.qm.pendingTap = null;
   const out = c.rop3CloseLeaf(via);
   rop3GameFrameSetElement(c); // QuickMenu_Close -> GameFrame_SetElementFunc @0x503a8
-  void c.rop3RenderRoomWithBand({ advance: false }).catch((error) => {
-    c.canvas.dataset.rop3HostError = String(error?.message ?? error);
+  void c.rop3RenderRoomWithBand({ advance: false }).catch((/** @param {any} error */ (error) => {
+    c.canvas.dataset.rop3HostError = String(/** @type {any} */ (error)?.message ?? error);
     /* expected: a rejected room repaint is reported, never thrown */
-  });
+  }));
   return out;
 }
 
@@ -512,7 +526,7 @@ function rop3QmExecUse(f, a, b) {
     f.vm.confirmItemUseSlot(b);
     f.d.rop3LeafExtra = `use:${b}:type:${a}:armed:cursor1`;
   } catch (error) {
-    f.d.rop3MenuKey = `leaf:item:refuse:use:${String(error?.message ?? error).slice(0, 160)}`;
+    f.d.rop3MenuKey = `leaf:item:refuse:use:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     /* expected: a refused use is reported on the canvas, never thrown */
   }
   return null;
@@ -531,16 +545,16 @@ function rop3QmExecTransfer(f, a) {
       ? `passed:${f.g.useData?.[0]}->char${a}:m2`
       : `transfer-notice:${r.notice}`;
   } catch (error) {
-    f.d.rop3MenuKey = `leaf:item:refuse:transfer:${String(error?.message ?? error).slice(0, 160)}`;
+    f.d.rop3MenuKey = `leaf:item:refuse:transfer:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     /* expected: a refused transfer is reported on the canvas, never thrown */
   }
   return null;
 }
 
 /**
- * Item_processItemDisAsm @0x69dd4 (slot b): success -> the bag result
- * + item popup (QuickMenu_MergeDisasmSuc @0x87d94) and the room;
- * the negative-item sink -> setState(5, 0) @0x69e6c.
+ * Item_processItemDisAsm 0x69dd4 (slot b): success -> the bag result
+ * + item popup (QuickMenu_MergeDisasmSuc 0x87d94) and the room;
+ * the negative-item sink -> setState(5, 0) 0x69e6c.
  * @param {any} c
  * @param {any} f
  * @param {any} b
@@ -566,7 +580,7 @@ function rop3QmExecDisasm(c, f, b) {
     if (ok) selection = r.selection;
     f.d.rop3LeafExtra = ok ? `disassembled:${type}->${r.outputs.join('+')}:m1` : `disasm-notice:${r?.notice ?? 5}`;
   } catch (error) {
-    f.d.rop3MenuKey = `leaf:item:refuse:disasm:${String(error?.message ?? error).slice(0, 160)}`;
+    f.d.rop3MenuKey = `leaf:item:refuse:disasm:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     /* expected: a refused disassembly is reported on the canvas, never thrown */
   }
   if (ok) {
@@ -578,7 +592,7 @@ function rop3QmExecDisasm(c, f, b) {
 }
 
 /**
- * Item_processItemMerge @0x69e7c: no recipe -> setState(4, 0) @0x69edc.
+ * Item_processItemMerge 0x69e7c: no recipe -> setState(4, 0) 0x69edc.
  * @param {any} c
  * @param {any} f
  * @returns {string | null}
@@ -600,7 +614,7 @@ function rop3QmExecMerge(c, f) {
     if (ok) selection = r.selection;
     f.d.rop3LeafExtra = ok ? `merged:${r.held}+${r.partner}->${r.result}:m0` : `pair-mismatch:${q.held6}+${q.cur0}`;
   } catch (error) {
-    f.d.rop3MenuKey = `leaf:item:refuse:merge:${String(error?.message ?? error).slice(0, 160)}`;
+    f.d.rop3MenuKey = `leaf:item:refuse:merge:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     /* expected: a refused merge is reported on the canvas, never thrown */
   }
   if (ok) {
@@ -715,7 +729,7 @@ function rop3QmExec(c, calls, via) {
 }
 
 /**
- * QuickMenu_MergeDisasmSuc @0x87d94: the driver already selected the
+ * QuickMenu_MergeDisasmSuc 0x87d94: the driver already selected the
  * first result slot and ran changeUseItem before opening the notice.
  * Mirror that selection (including -1), then raise the event flag.
  * @param {any} c

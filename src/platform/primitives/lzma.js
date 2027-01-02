@@ -1,5 +1,5 @@
 // @ts-check
-/**
+/*
  * Canonical LZMA1 raw-stream and LZMA-alone decoder (`E10` §2.2 `DUP-03`).
  *
  * Consolidates the former Pack 5/6 decoders (`src/game/rop5/lzma.js`,
@@ -552,15 +552,23 @@ function ensureOutSpace(out, pos, addLen, unpackSize, unknownSize, maxOut) {
   return out;
 }
 
-/** @param {LzmaCtx} ctx @param {Uint32Array} st @param {Uint8Array} out @param {number} pos @param {number} prevByte @returns {number} */
-function decodeLiteralByte(ctx, st, out, pos, prevByte) {
+/** @param {LzmaCtx} ctx @param {Uint32Array} st @param {Uint8Array} out @param {number} pos @param {number} prevByte @param {((ev: LzmaTraceEvent) => void) | null} onConstruct @returns {number} */
+function decodeLiteralByte(ctx, st, out, pos, prevByte, onConstruct) {
   const litBase = (((pos & ctx.lpMask) << ctx.lc) | (ctx.lc ? (prevByte >> (8 - ctx.lc)) : 0)) * 0x300;
-  if (st[0] < 7) return decodeTree(ctx, litBase, 0x100, 1);
-  const rep0 = st[1];
-  if (rep0 > pos || rep0 === 0) {
-    throw lzmaError('lzma: literal match before output start', { produced: pos });
+  let byte = 0;
+  if (st[0] < 7) {
+    byte = decodeTree(ctx, litBase, 0x100, 1);
+  } else {
+    const rep0 = st[1];
+    if (rep0 > pos || rep0 === 0) {
+      throw lzmaError('lzma: literal match before output start', { produced: pos });
+    }
+    byte = decodeMatchedLiteral(ctx, litBase, out[pos - rep0]);
   }
-  return decodeMatchedLiteral(ctx, litBase, out[pos - rep0]);
+  if (onConstruct) emitLitTrace(ctx, st, pos, onConstruct);
+  const state = st[0];
+  st[0] = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
+  return byte;
 }
 
 /** @param {number} rawDist @param {number} pos @param {number} len @param {Uint32Array} st @param {{ allowEos: boolean, unknownSize: boolean, unpackSize: number }} cfg @returns {boolean} */
@@ -586,6 +594,30 @@ function handleMatchDist(rawDist, pos, len, st, cfg) {
   return false;
 }
 
+/** @param {number} srcLen @param {number} unpackSize @param {boolean} unknownSize @param {number} maxOut @returns {number} */
+function initialOutSize(srcLen, unpackSize, unknownSize, maxOut) {
+  if (!unknownSize) return unpackSize;
+  return Math.min(Math.max(4096, srcLen * 4), Math.max(1, maxOut));
+}
+
+/** @param {LzmaCtx} ctx @param {Uint32Array} st @param {number} pos @param {((ev: LzmaTraceEvent) => void)} onConstruct @returns {void} */
+function emitLitTrace(ctx, st, pos, onConstruct) {
+  onConstruct({ pos, kind: 'lit', len: 1, dist: 0, state: st[0], sp: ctx.rc[2] });
+}
+
+/** @param {LzmaCtx} ctx @param {Uint32Array} st @param {number} pos @param {number} len @param {((ev: LzmaTraceEvent) => void)} onConstruct @returns {void} */
+function emitMatchTrace(ctx, st, pos, len, onConstruct) {
+  const isMatch = ctx.rc[5] === 1;
+  /** @type {string} */
+  let sub;
+  if (isMatch) {
+    sub = ctx.rc[4] < 4 ? 'mS' : ctx.rc[4] < 14 ? 'mM' : 'mL';
+  } else {
+    sub = REP_TRACE_SUBS[ctx.rc[6]];
+  }
+  onConstruct({ pos, kind: isMatch ? 'match' : 'rep', len, dist: st[1], state: st[0], sp: ctx.rc[2], sub });
+}
+
 /** @param {Uint8Array} src @param {number} startPos @param {LzmaDecodeConfig} cfg @returns {Uint8Array} */
 function decodeCore(src, startPos, cfg) {
   const { lc, lp, pb, unpackSize, unknownSize, maxOut, requireZeroFirst, onConstruct } = cfg;
@@ -593,15 +625,13 @@ function decodeCore(src, startPos, cfg) {
   const probs = new Uint16Array(layout.total);
   probs.fill(PROB_INIT);
 
-  if (!unknownSize && unpackSize === 0) return new Uint8Array(0);
-  const initialSize = unknownSize
-    ? Math.min(Math.max(4096, src.length * 4), Math.max(1, maxOut))
-    : unpackSize;
+  const initialSize = initialOutSize(src.length, unpackSize, unknownSize, maxOut);
+  if (initialSize === 0) return new Uint8Array(0);
   /** @type {Uint8Array} */
   let out = new Uint8Array(initialSize);
 
   const primed = primeRangeCoder(src, startPos, requireZeroFirst);
-  const rc = new Int32Array(5); // [range, code, sp, pos, lastPosSlot]
+  const rc = new Int32Array(7); // [range, code, sp, pos, lastPosSlot, traceKindCode, repTag]
   rc[0] = -1;
   rc[1] = primed.code;
   rc[2] = primed.sp;
@@ -619,54 +649,42 @@ function decodeCore(src, startPos, cfg) {
   const posSlotBase = layout.posSlot;
   const specPosBase = layout.specPos;
   const alignBase = layout.align;
-  const trace = typeof onConstruct === 'function';
+  const traceFn = typeof onConstruct === 'function' ? onConstruct : null;
+  const posLimit = unknownSize ? Infinity : unpackSize;
   let pos = 0;
   let prevByte = 0;
 
-  for (;;) {
-    if (!unknownSize && pos >= unpackSize) break;
+  for (; pos < posLimit;) {
     rc[3] = pos;
     const posState = pos & pbMask;
 
     if (decodeBit(ctx, isMatchBase + (st[0] << 4) + posState) === 0) {
-      const byte = decodeLiteralByte(ctx, st, out, pos, prevByte);
-      if (trace) onConstruct({ pos, kind: 'lit', len: 1, dist: 0, state: st[0], sp: rc[2] });
+      const byte = decodeLiteralByte(ctx, st, out, pos, prevByte, traceFn);
       out = ensureOutSpace(out, pos, 1, unpackSize, unknownSize, maxOut);
       out[pos] = byte;
       prevByte = byte;
       pos += 1;
-      const curState = st[0];
-      st[0] = curState < 4 ? 0 : curState < 10 ? curState - 3 : curState - 6;
       continue;
     }
 
     let len;
-    let traceKind = '';
-    let traceSub = '';
     if (decodeBit(ctx, isRepBase + st[0]) === 0) {
       st[0] = st[0] < 7 ? 7 : 10;
       len = decodeLen(ctx, lenCoderBase, lenLowSize, lenLowMidSize, posState);
       const rawDist = decodeDistance(ctx, posSlotBase, specPosBase, alignBase, len);
       if (handleMatchDist(rawDist, pos, len, st, cfg)) break;
-      if (trace) {
-        traceKind = 'match';
-        traceSub = rc[4] < 4 ? 'mS' : rc[4] < 14 ? 'mM' : 'mL';
-      }
+      rc[5] = 1;
+      rc[6] = 0;
     } else {
       const repTag = decodeRepState(ctx, layout, st, posState);
       len = repTag === 1 ? 1 : decodeLen(ctx, repLenCoderBase, lenLowSize, lenLowMidSize, posState);
       if (st[1] > pos || st[1] === 0) {
         throw lzmaError('lzma: rep distance overflow', { produced: pos, dist: st[1], len });
       }
-      if (trace) {
-        traceKind = 'rep';
-        traceSub = REP_TRACE_SUBS[repTag];
-      }
+      rc[5] = 2;
+      rc[6] = repTag;
     }
-
-    if (trace) {
-      onConstruct({ pos, kind: traceKind, len, dist: st[1], state: st[0], sp: rc[2], sub: traceSub });
-    }
+    if (traceFn) emitMatchTrace(ctx, st, pos, len, traceFn);
     out = ensureOutSpace(out, pos, len, unpackSize, unknownSize, maxOut);
     pos = copyMatchBytes(out, pos, st[1], len);
     prevByte = out[pos - 1];

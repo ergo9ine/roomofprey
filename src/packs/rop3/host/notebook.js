@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 host notebook leaves: the HUD MissionMenu / MiniMap sheets and the
  * in-game CharMenu / KeywordMenu / TimeLine / Sys help-quit surfaces.
  *
@@ -91,7 +92,7 @@ function notebookShell(c) {
 /* ---------------- MissionMenu / MiniMap HUD leaves ---------------- */
 // ---- HUD notebook leaves (MissionMenu / MiniMap, src/packs/rop3/render/notebook.js) ----
 
-/** MissionMenu_KeyPressed @0x86fac / MiniMap_KeyPressed @0x86ccc. */
+/* MissionMenu_KeyPressed @0x86fac / MiniMap_KeyPressed @0x86ccc. */
 /**
  * @param {any} c
  * @param {any} key
@@ -134,7 +135,8 @@ function rop3MissionSync(c, leaf) {
 function rop3NotebookTextOf(c, tok) {
   return rop3NotebookText(tok, {
     cat: c.state.art.catalogs, fns: rop3CatNs,
-    bankText: (bank, id) => c.rop3ShellText(rop3CatNs.ROP3_TEXT_BANKS[bank], id),
+    /** @param {any} bank @param {any} id */
+    bankText: (bank, id) => c.rop3ShellText(/** @type {any} */ (rop3CatNs.ROP3_TEXT_BANKS)[bank], id),
   });
 }
 
@@ -180,10 +182,10 @@ function rop3NotebookSlice(c, elapsedMs = c.state.frame.periodMs) {
   state.nb.busy = true;
   if (typeof c.rop3OwnerPaintStart === 'function') c.rop3OwnerPaintStart();
   const describe = notebookSliceDescribe(c, leaf);
-  const trackNbPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+  const trackNbPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (/** @param {any} p */ (p) => p);
   trackNbPaint(c.rop3.paintNotebookHud(notebookHudPaintPlan(c, leaf, describe, elapsedMs, isFirst)))
-    .then((r) => notebookSliceAfterPaint(c, leaf, paintGen, r))
-    .catch((error) => { c.canvas.dataset.rop3HostError = String(error?.message ?? error); })
+    .then((/** @param {any} r */ (r) => notebookSliceAfterPaint(c, leaf, paintGen, r)))
+    .catch((/** @param {any} error */ (error) => { c.canvas.dataset.rop3HostError = String(/** @type {any} */ (error)?.message ?? error); }))
     .finally(() => {
       state.nb.busy = false;
       if (typeof c.rop3OwnerPaintDone === 'function') c.rop3OwnerPaintDone();
@@ -200,6 +202,7 @@ function notebookSliceDescribe(c, leaf) {
   if (leaf.kind === 'mission') {
     return ({ onPaper, paperMot, maxFrame, lcd }) => describeRoP3MissionNative({
       st: leaf.nb, inGame: true, paperMot, onPaper, maxFrame, lcd,
+      /** @param {any} i */
       getSwitch: (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(g, i)) ?? 0,
     });
   }
@@ -220,11 +223,13 @@ function notebookSliceDescribe(c, leaf) {
  */
 function notebookHudPaintPlan(c, leaf, describe, elapsedMs, isFirst) {
   return {
-    describe, paper: leaf.paper, text: (tok) => rop3NotebookTextOf(c, tok), cat: c.state.art.catalogs,
+    describe, paper: leaf.paper,
+    /** @param {any} tok */
+    text: (tok) => rop3NotebookTextOf(c, tok), cat: c.state.art.catalogs,
     elapsedMs: isFirst ? 0 : elapsedMs,
     stepMainFrame: !isFirst,
     popupText: () => (leaf.nb.popup
-      ? c.rop3ShellText(rop3CatNs.ROP3_TEXT_BANKS[leaf.nb.popup.bank], leaf.nb.popup.id) ?? ''
+      ? c.rop3ShellText(/** @type {any} */ (rop3CatNs.ROP3_TEXT_BANKS)[leaf.nb.popup.bank], leaf.nb.popup.id) ?? ''
       : ''),
     // [P3-C31] MiniMap_loadRes @0x86d54 runs only on the shown arm; on the popup
     // arm both holders stay released (Minimap_freeRes @0x86c8c at the last close)
@@ -314,7 +319,9 @@ function consumeNotebookPendingTap(c, leaf) {
 function rop3NbKwCtx(c) {
   const g = notebookGame(c);
   return {
+    /** @param {any} id */
     getSwitchKeyword: (id) => c.rop3SafeSwitch(() => getSwitchKeywordRop3(g, id)) ?? 0,
+    /** @param {any} id */
     categoryOf: (id) => {
       try {
         return c.state.art.catalogs ? rop3CatNs.getKeywordCategory(c.state.art.catalogs, id) : -1;
@@ -329,7 +336,7 @@ function rop3NbKwCtx(c) {
 /**
  * @param {any} c
  * @param {number} ch
- * @returns {boolean}
+ * @returns {any}
  */
 function rop3NbNotShow(c, ch) {
   return nbIsNotShowHeroChar(ch, notebookGame(c)?.showCharBytes ?? []);
@@ -343,7 +350,9 @@ function rop3NbNotShow(c, ch) {
 function rop3NbCharSprite(c, ch) {
   const sw10 = c.rop3SafeSwitch(() => getSwitchCharRop3(notebookGame(c), 10)) ?? 0;
   return nbCharSpriteIds(ch, {
-    sw10: (sw10 & 0xff) !== 0, inGame: true, notShow: (id) => rop3NbNotShow(c, id),
+    sw10: (sw10 & 0xff) !== 0, inGame: true,
+    /** @param {any} id */
+    notShow: (id) => rop3NbNotShow(c, id),
   });
 }
 
@@ -399,7 +408,9 @@ function rop3NbTextLen(c, tok) {
 function rop3NbLeafPlan(c, leaf) {
   const nb = leaf.nb;
   const common = {
-    kind: 'nb', text: (tok) => rop3NotebookTextOf(c, tok), cat: c.state.art.catalogs,
+    kind: 'nb',
+    /** @param {any} tok */
+    text: (tok) => rop3NotebookTextOf(c, tok), cat: c.state.art.catalogs,
   };
   const build = NB_LEAF_PLAN_BUILDERS[nb.view];
   return build ? build(c, nb, common) : null;
@@ -414,12 +425,14 @@ function rop3NbLeafPlan(c, leaf) {
 function nbLeafPlanChar(c, nb, common) {
   const g = notebookGame(c);
   const charCh = nb.char ? nb.char.ids[nb.char.mm.cur] ?? 0 : 0;
-  const getSwitchChar = (ch) => c.rop3SafeSwitch(() => getSwitchCharRop3(g, ch)) ?? 0;
+  const getSwitchChar = (/** @param {any} ch */ (ch) => c.rop3SafeSwitch(() => getSwitchCharRop3(g, ch)) ?? 0);
   return {
     ...common,
     charSprite: nb.char.ids.length ? rop3NbCharSprite(c, charCh) : null,
+    /** @param {any} args */
     describe: ({ paperMot, maxFrame, lcd }) => describeRoP3CharMenuNative({
       st: nb.char, inGame: true, paperMot, getSwitchChar,
+      /** @param {any} ch */
       notShow: (ch) => rop3NbNotShow(c, ch), maxFrame, lcd,
     }),
   };
@@ -434,13 +447,18 @@ function nbLeafPlanChar(c, nb, common) {
 function nbLeafPlanCharInfo(c, nb, common) {
   const g = notebookGame(c);
   const charCh = nb.char ? nb.char.ids[nb.char.mm.cur] ?? 0 : 0;
-  const getSwitchChar = (ch) => c.rop3SafeSwitch(() => getSwitchCharRop3(g, ch)) ?? 0;
+  const getSwitchChar = (/** @param {any} ch */ (ch) => c.rop3SafeSwitch(() => getSwitchCharRop3(g, ch)) ?? 0);
   return {
     ...common,
     charSprite: rop3NbCharSprite(c, charCh),
+    /** @param {any} args */
     describe: ({ paperMot, maxFrame, lcd }) => describeRoP3CharInfoNative({
       st: nb.info, inGame: true, paperMot, charCh, getSwitchChar,
-      getSwitchProfile: (id) => rop3NbProfile(c, id), notShow: (ch) => rop3NbNotShow(c, ch),
+      /** @param {any} id */
+      getSwitchProfile: (id) => rop3NbProfile(c, id),
+      /** @param {any} ch */
+      notShow: (ch) => rop3NbNotShow(c, ch),
+      /** @param {any} ch */
       info: (ch) => {
         try {
           const catalogs = c.state.art.catalogs;
@@ -454,7 +472,10 @@ function nbLeafPlanCharInfo(c, nb, common) {
           return { sex: 0, age: 0, height: 0 };
         }
       },
-      textWidth: (tok) => rop3NbTextWidth(c, tok), textOf: (tok) => rop3NotebookTextOf(c, tok), maxFrame, lcd,
+      /** @param {any} tok */
+      textWidth: (tok) => rop3NbTextWidth(c, tok),
+      /** @param {any} tok */
+      textOf: (tok) => rop3NotebookTextOf(c, tok), maxFrame, lcd,
     }),
   };
 }
@@ -468,8 +489,10 @@ function nbLeafPlanCharInfo(c, nb, common) {
 function nbLeafPlanCharDsc(c, nb, common) {
   return {
     ...common,
+    /** @param {any} args */
     describe: ({ paperMot, lcd }) => describeRoP3CharDscNative({
       info: nb.info, dsc: nb.dsc, inGame: true, paperMot,
+      /** @param {any} tok */
       textWidth: (tok) => rop3NbTextWidth(c, tok), lcd,
     }),
   };
@@ -486,9 +509,11 @@ function nbLeafPlanKeyword(c, nb, common) {
   const kc = rop3NbKwCtx(c);
   return {
     ...common,
+    /** @param {any} args */
     describe: ({ paperMot, maxFrame, lcd }) => describeRoP3KeywordNative({
       st: nb.kw, inGame: true, paperMot, lcd, policy: notebookPolicy(c),
       getSwitchKeyword: kc.getSwitchKeyword,
+      /** @param {any} id */
       roomOf: (id) => {
         try {
           return rop3CatNs.getKeywordRoomIdx(c.state.art.catalogs, id);
@@ -497,6 +522,7 @@ function nbLeafPlanKeyword(c, nb, common) {
           return -1;
         }
       },
+      /** @param {any} id */
       charOf: (id) => {
         try {
           return rop3CatNs.getKeywordGetChar(c.state.art.catalogs, id);
@@ -506,8 +532,13 @@ function nbLeafPlanKeyword(c, nb, common) {
         }
       },
       // [P3-C31] KeywordMenu_drawIcon @0x6bba8 / drawBg @0x6c3b8: ldrsb [_iMiniMapIdx]
-      miniMapIdx: rop3MiniMapIdxS8(g), textWidth: (tok) => rop3NbTextWidth(c, tok),
-      textOf: (tok) => rop3NotebookTextOf(c, tok), textLen: (tok) => rop3NbTextLen(c, tok), maxFrame,
+      miniMapIdx: rop3MiniMapIdxS8(g),
+      /** @param {any} tok */
+      textWidth: (tok) => rop3NbTextWidth(c, tok),
+      /** @param {any} tok */
+      textOf: (tok) => rop3NotebookTextOf(c, tok),
+      /** @param {any} tok */
+      textLen: (tok) => rop3NbTextLen(c, tok), maxFrame,
     }),
   };
 }
@@ -523,9 +554,14 @@ function nbLeafPlanKeywordDsc(c, nb, common) {
   return {
     ...common,
     closeUp: nb.imgShown ? nb.kdsc.img : null,
+    /** @param {any} args */
     describe: ({ paperMot, maxFrame, lcd }) => describeRoP3KeywordDscNative({
       kw: nb.kw, dsc: nb.kdsc, inGame: true, paperMot, imgShown: nb.imgShown,
-      getSwitchKeyword: kc.getSwitchKeyword, textWidth: (tok) => rop3NbTextWidth(c, tok),
+      getSwitchKeyword: kc.getSwitchKeyword,
+      /** @param {any} tok */
+      textWidth: (tok) => rop3NbTextWidth(c, tok),
+      /** @param {any} tok */
+      /** @param {any} tok */
       textLen: (tok) => rop3NbTextLen(c, tok), maxFrame, lcd,
     }),
   };
@@ -543,14 +579,17 @@ function nbLeafPlanTimeline(c, nb, common) {
   const data = Array.isArray(g.timelineBytes) ? g.timelineBytes : [];
   return {
     ...common,
+    /** @param {any} args */
     describe: ({ paperMot, maxFrame, lcd }) => describeRoP3TimeLineNative({
       // ORIGINAL-BUG P3-S12-R2-02: native guest memory has _iGmUiFrm @0xbcd4c (offset 132) and _iGmPaperSprMot @0xbcd4d (offset 133) adjacent to _iTimeLData (132 bytes)
       st: nb.tl, paperMot, policy: notebookPolicy(c),
       data: Array.from({ length: 134 }, (_, i) => (i === 133 ? paperMot : i === 132 ? 0 : (data[i] ?? 0xff))),
+      /** @param {any} ch */
       charOn: (ch) => {
         const i = (ch & 0xff) <= 9 ? ROP3_SHOW_CHAR_IDX[ch & 0xff] : -1;
         return i === -1 ? 0 : (g.timelineCharBytes?.[i] ?? 0) & 0xff;
       },
+      /** @param {any} tok */
       textLen: (tok) => rop3NbTextLen(c, tok), maxFrame, lcd,
     }),
   };
@@ -589,7 +628,7 @@ function setGmUiState(menu, state) {
   menu.uiFrom = state;
 }
 
-/** CharInfoMenu_OnMsgOpen(1, cur) @0x329c4 */
+/* CharInfoMenu_OnMsgOpen(1, cur) @0x329c4 */
 /**
  * @param {any} c
  * @param {any} nb
@@ -600,7 +639,9 @@ function nbViewCharInfo(c, nb, menu) {
   const paper = menu?.paper;
   const pm = paper?.paperMot;
   nb.info = nbCharInfoOpen({
-    ch: nb.char.ids[nb.char.mm.cur] ?? 0, getSwitchProfile: (id) => rop3NbProfile(c, id),
+    ch: nb.char.ids[nb.char.mm.cur] ?? 0,
+    /** @param {any} id */
+    getSwitchProfile: (id) => rop3NbProfile(c, id),
   });
   nb.info.cm = nb.char.cm;
   nbChangeCmEff(nb.info.cm, 0, 7);
@@ -611,7 +652,7 @@ function nbViewCharInfo(c, nb, menu) {
 
 /** CharInfoMenu_OnMsgOpen(0) from CharDscMenu */
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {any} menu
  * @returns {string}
@@ -624,9 +665,9 @@ function nbViewCharInfoBack(_c, nb, menu) {
   return 'charinfo';
 }
 
-/** CharMenu_OnMsgOpen(0) @0x34064 */
+/* CharMenu_OnMsgOpen(0) @0x34064 */
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {any} menu
  * @returns {string}
@@ -644,7 +685,7 @@ function nbViewChar(_c, nb, menu) {
   return 'char';
 }
 
-/** CharDscMenu_OnMsgOpen @0x320e4 */
+/* CharDscMenu_OnMsgOpen @0x320e4 */
 /**
  * @param {any} c
  * @param {any} nb
@@ -657,7 +698,7 @@ function nbViewCharDsc(c, nb, menu) {
   return 'chardsc';
 }
 
-/** KeywordDscMenu_OnMsgOpen @0x6b6d8 */
+/* KeywordDscMenu_OnMsgOpen @0x6b6d8 */
 /**
  * @param {any} c
  * @param {any} nb
@@ -675,9 +716,9 @@ function nbViewKeywordDsc(c, nb, menu) {
   return 'keyworddsc';
 }
 
-/** KeywordMenu_OnMsgOpen(0) @0x6c94c */
+/* KeywordMenu_OnMsgOpen(0) @0x6c94c */
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {any} menu
  * @returns {string}
@@ -704,9 +745,12 @@ function rop3NbCharDsc(c, nb) {
   const g = notebookGame(c);
   const d = nbCharDscSelect({
     info: nb.info, idx: nb.info.mm.cur, inGame: true,
+    /** @param {any} tok @param {any} w */
+    /** @param {any} tok @param {any} w */
     lineCount: (tok, w) => rop3NbLineCount(c, tok, w),
     scrollMode: c.rop3OptionCells()[7] === 1 ? 1 : 0,
     lcd: { W: 240, H: 400, CX: 120, CY: 200 },
+    /** @param {any} id */
     getSwitchProfile: (id) => rop3NbProfile(c, id),
   });
   if (d.read !== null && d.read <= 0x63) {
@@ -730,7 +774,9 @@ function rop3NbKwDsc(c, nb, prevPt) {
   const kc = rop3NbKwCtx(c);
   const d = nbKeywordDscSelect({
     kw: nb.kw, idx: nb.kw.mm.cur, inGame: true, getSwitchKeyword: kc.getSwitchKeyword,
+    /** @param {any} tok @param {any} w */
     lineCount: (tok, w) => rop3NbLineCount(c, tok, w),
+    /** @param {any} id */
     imgOf: (id) => {
       try {
         return rop3CatNs.getKeywordImgIdx(c.state.art.catalogs, id);
@@ -793,7 +839,7 @@ function rop3NbPublish(c, leaf) {
 /**
  * KeywordMenu / TimeLine key latch (_iKeyCode + _lMouseCTime): set by a
  * keyboard press, cleared by the physical release (KeyReleased
- * @0x6b7ec / @0x53f2c) or a native drop; while set every other key —
+ * 0x6b7ec / 0x53f2c) or a native drop; while set every other key —
  * browser auto-repeat included — is refused like KeyPressed does.
  * @param {any} c
  * @param {number} nowMs
@@ -820,7 +866,7 @@ function rop3NbHoldStep(c, nowMs) {
 /**
  * One native KeyProc frame over the shared _iKeyCode: the CURRENT
  * notebook owner consumes the latch, not the view that admitted it
- * (KeywordMenu_freeRes @0x6aacc leaves it set; TimeLine_KeyProc reads the
+ * (KeywordMenu_freeRes 0x6aacc leaves it set; TimeLine_KeyProc reads the
  * same global at 0x59f80). Char* owners install MainFrame_NullKey and have
  * no KeyProc arm, so the latch survives them.
  * @param {any} k
@@ -1168,8 +1214,8 @@ function rop3NbTap(c, lx, ly, storedAct = undefined) {
   const nb = leaf.nb;
   const d = c.canvas.dataset;
   const pm = shell.menu?.paper?.paperMot ?? leaf.paper?.paperMot ?? -1;
-  const gate = NB_TAP_GATE[nb.view];
-  const act = nbTapAct(c, nb, nbTapPages(nb), lx, ly, storedAct);
+  const gate = /** @type {any} */ (NB_TAP_GATE)[nb.view];
+  const act = nbTapAct(c, nb, nbTapPages(nb), lx, ly, /** @type {any} */ (storedAct));
   if (pm !== gate) return nbTapWhilePaperMoving(c, leaf, act, lx, ly);
   if (act === -1) {
     d.rop3MenuKey = `leaf:${leaf.kind}:miss`;
@@ -1279,7 +1325,7 @@ function nbTapDispatch(c, nb, act) {
 }
 
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {number} act
  * @returns {any}
@@ -1289,7 +1335,7 @@ function nbTapChar(_c, nb, act) {
 }
 
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {number} act
  * @returns {any}
@@ -1299,7 +1345,7 @@ function nbTapCharInfo(_c, nb, act) {
 }
 
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {number} act
  * @returns {any}
@@ -1319,7 +1365,7 @@ function nbTapKeyword(c, nb, act) {
 }
 
 /**
- * @param {any} c
+ * @param {any} _c
  * @param {any} nb
  * @param {number} act
  * @returns {any}
@@ -1329,9 +1375,9 @@ function nbTapKeywordDsc(_c, nb, act) {
 }
 
 /**
- * CharMenu_checkTouchPoint @0x33c0c: ONLY the touch paging arms move the
- * attached page (15012 -> detach 4/attach 5 @0x33de0, 15013 -> detach
- * 5/attach 4 @0x33e18); keyboard navigation leaves it stale.
+ * CharMenu_checkTouchPoint 0x33c0c: ONLY the touch paging arms move the
+ * attached page (15012 -> detach 4/attach 5 0x33de0, 15013 -> detach
+ * 5/attach 4 0x33e18); keyboard navigation leaves it stale.
  * @param {any} c
  * @param {any} leaf
  * @param {any} nb
@@ -1385,8 +1431,8 @@ function nbTapKey(c, leaf, nb, out, act) {
 }
 
 /**
- * KeywordDscMenu_checkTouchPoint @0x6ab08: the stu page is a touch handler
- * side effect only (@0x6aba4 IG open, @0x6ac60 IG restore).
+ * KeywordDscMenu_checkTouchPoint 0x6ab08: the stu page is a touch handler
+ * side effect only (0x6aba4 IG open, 0x6ac60 IG restore).
  * @param {any} c
  * @param {any} leaf
  * @param {any} nb
@@ -1413,10 +1459,10 @@ function nbTapKdscPage(c, leaf, nb, act) {
 /* ---------------- Sys help / quit sub-leaves ---------------- */
 
 /**
- * HelpMenu_KeyPressed @0x59444 in game — the ONE arm for keys and for the 15004/15005/15006 taps
+ * HelpMenu_KeyPressed 0x59444 in game — the ONE arm for keys and for the 15004/15005/15006 taps
  * (HelpMenu_checkTouchPoint sends them through MainFrame_KeyPressed). Paper moving -> dropped
- * (@0x5944c-@0x5945c); -16 -> close (@0x595a4-@0x595e4); -3/-4 page (+setText, scroll 0);
- * -1/-2 MenuFrame_keyPageText @0x77fec (wrapping). [SB-12 hand-off: rop3HelpKey, not a new decode]
+ * (0x5944c-0x5945c); -16 -> close (0x595a4-0x595e4); -3/-4 page (+setText, scroll 0);
+ * -1/-2 MenuFrame_keyPageText 0x77fec (wrapping). [SB-12 hand-off: rop3HelpKey, not a new decode]
  * @param {any} c
  * @param {number} code
  * @param {string} via
@@ -1447,7 +1493,7 @@ function rop3SysHelpKeyNative(c, code, via) {
   return 'help:none';
 }
 
-/** [P3-C50/C51] The Sys sub-leaves own their own td/T_D_GM page — QuitGame_OnMsgOpen @0x52758
+/* [P3-C50/C51] The Sys sub-leaves own their own td/T_D_GM page — QuitGame_OnMsgOpen @0x52758
  *  stuSetPage(0x18), HelpMenu_OnMsgOpen @0x52d78 stuSetPage(0x17); stuSetPage @0x90154 = stuClear +
  *  attach, so SysMenu's 0x14/0x15 are gone. Their Renders scan only on the settled in-game sheet:
  *  QuitGame_Render @0x56adc / HelpMenu_Render @0x56d80 `_iGmPaperSprMot == 0xe`, then
@@ -1478,8 +1524,8 @@ function rop3SysSubLeafTap(c, leaf, lx, ly) {
 }
 
 /**
- * HelpMenu_checkTouchPoint @0x528d0 in game: 15007..15014 page (@0x52968 + setText @0x5296c, same page no-op
- * @0x52964); 15004 -16 (@0x529e8), 15005 -2 (@0x529f4), 15006 -1 (@0x529dc) via MainFrame_KeyPressed.
+ * HelpMenu_checkTouchPoint 0x528d0 in game: 15007..15014 page (0x52968 + setText 0x5296c, same page no-op
+ * 0x52964); 15004 -16 (0x529e8), 15005 -2 (0x529f4), 15006 -1 (0x529dc) via MainFrame_KeyPressed.
  * @param {any} c
  * @param {any} leaf
  * @param {number} act
@@ -1494,7 +1540,7 @@ function sysHelpTap(c, leaf, act) {
     d.rop3MenuKey = `leaf:sys:help:page:${r.page}`;
     return `help:page:${r.page}`;
   }
-  if (r.kind === 'key') return rop3SysHelpKeyNative(c, r.key, `tap:${act}`);
+  if (r.kind === 'key') return rop3SysHelpKeyNative(c, /** @type {any} */ (r.key), `tap:${act}`);
   d.rop3MenuKey = act === -1 ? 'leaf:sys:help:miss' : `leaf:sys:help:none:${act}`;
   return act === -1 ? 'miss' : 'none';
 }
@@ -1551,7 +1597,7 @@ function rop3LeafTap(c, lx, ly, storedAct = undefined) {
   const leaf = notebookShell(c).leaf;
   if (!leaf) return 'none';
   const handler = LEAF_TAP_HANDLERS[leaf.kind] ?? genericLeafTap;
-  return handler(c, leaf, lx, ly, storedAct);
+  return handler(c, leaf, lx, ly, /** @type {any} */ (storedAct));
 }
 
 /**
@@ -1571,10 +1617,10 @@ function leafTapSys(c, leaf, lx, ly, storedAct) {
 }
 
 /**
- * SysMenu_Render @0x57028 returns before the touch scan unless the
+ * SysMenu_Render 0x57028 returns before the touch scan unless the
  * sheet is settled at 0x0d, so no System act is consumed mid-motion.
  * Queue the last valid act and its coordinates during moving System paper too;
- * retain it until the render gate opens (MainFrame_PointPress @0x6e464 -> stuOnEvent @0x6e498).
+ * retain it until the render gate opens (MainFrame_PointPress 0x6e464 -> stuOnEvent 0x6e498).
  * @param {any} c
  * @param {any} leaf
  * @param {number} lx
@@ -1600,7 +1646,7 @@ function sysPaperMovingTap(c, leaf, lx, ly) {
 }
 
 /**
- * MissionMenu_Render @0x8784c / S12-V04: a tap during paper motion 15 installs
+ * MissionMenu_Render 0x8784c / S12-V04: a tap during paper motion 15 installs
  * the act into the STU slot; the render consumes it when settled to 17.
  * @param {any} c
  * @param {any} leaf
@@ -1656,7 +1702,7 @@ function missionPaperMovingTap(c, leaf, lx, ly) {
 }
 
 /**
- * MiniMap_Render @0x86bd0 tail-calls checkTouchPoint @0x86604 every frame.
+ * MiniMap_Render 0x86bd0 tail-calls checkTouchPoint 0x86604 every frame.
  * @param {any} c
  * @param {any} leaf
  * @param {number} lx
@@ -1722,7 +1768,7 @@ function leafTapItem(c, leaf, lx, ly, storedAct) {
  */
 function itemTapAct(c, q, lx, ly, storedAct) {
   if (storedAct !== undefined) return storedAct;
-  for (const p of ROP3_QM_TD_PAGES[q.state] ?? []) {
+  for (const p of /** @type {any} */ (ROP3_QM_TD_PAGES)[q.state] ?? []) {
     const hit = c.rop3BankAct('td/T_D_IG', p, lx, ly);
     if (hit !== -1) return hit;
   }
@@ -1748,7 +1794,7 @@ function leafTapOpt(c, leaf, lx, ly, storedAct) {
     d.rop3MenuKey = 'leaf:opt:paper-moving';
     return 'paper-moving';
   }
-  const pages = st.page === 'main' ? [0x0e, 0x0f] : [ROP3_OPT_TD_PAGE[st.page]];
+  const pages = st.page === 'main' ? [0x0e, 0x0f] : [/** @type {any} */ (ROP3_OPT_TD_PAGE)[st.page]];
   const hit = optTapAct(c, pages, lx, ly);
   if (hit === -1) {
     d.rop3MenuKey = 'leaf:opt:miss';
@@ -1832,14 +1878,14 @@ function leafCancel(c, leaf) {
 }
 
 /**
- * Leaf-page tab strip (SysMenu_checkTouchPoint @0x55d38..0x55dc8,
- * OptMainMenu_checkTouchPoint @0x55e68..0x55f90): acts 15000..15003 are
+ * Leaf-page tab strip (SysMenu_checkTouchPoint 0x55d38..0x55dc8,
+ * OptMainMenu_checkTouchPoint 0x55e68..0x55f90): acts 15000..15003 are
  * the OTHER four tabs in strip order (the leaf's own tab skipped) ->
- * GameMenu_select(tab) @0x55c68 (cursor := tab, gmUiState 5, the tab's
+ * GameMenu_select(tab) 0x55c68 (cursor := tab, gmUiState 5, the tab's
  * leaf OnMsgOpen(1)).
- * CharMenu_checkTouchPoint @0x33d80, KeywordMenu_checkTouchPoint @0x6c7c0
- * and TimeLine_checkTouchPoint @0x561d8 take the same four acts, each
- * gated by GameMenu_isMovableSelect @0x55ab0 before GameMenu_select.
+ * CharMenu_checkTouchPoint 0x33d80, KeywordMenu_checkTouchPoint 0x6c7c0
+ * and TimeLine_checkTouchPoint 0x561d8 take the same four acts, each
+ * gated by GameMenu_isMovableSelect 0x55ab0 before GameMenu_select.
  * @param {any} c
  * @param {any} leaf
  * @param {number} act
@@ -1847,7 +1893,7 @@ function leafCancel(c, leaf) {
  */
 function isLeafTabAct(c, leaf, act) {
   return Boolean(notebookShell(c).menu) && !leaf.subLeaf && !leaf.detail
-    && act >= 15000 && act <= 15003 && LEAF_SELF_TAB[leaf.kind] !== undefined;
+    && act >= 15000 && act <= 15003 && /** @type {any} */ (LEAF_SELF_TAB)[leaf.kind] !== undefined;
 }
 
 /**
@@ -1858,7 +1904,7 @@ function isLeafTabAct(c, leaf, act) {
  */
 function leafTabSelect(c, leaf, act) {
   const d = c.canvas.dataset;
-  const self = LEAF_SELF_TAB[leaf.kind];
+  const self = /** @type {any} */ (LEAF_SELF_TAB)[leaf.kind];
   const idx = act - 15000;
   const tab = idx < self ? idx : idx + 1;
   if (self <= 2 && !isMovableSelect(tab, c.rop3SelectPopupLive())) {
@@ -1966,7 +2012,7 @@ function keywordCursorAct(c, leaf, act) {
 }
 
 /**
- * SysMenu_checkTouchPoint @0x55d64..0x55e18: a NON-cursor row moves the
+ * SysMenu_checkTouchPoint 0x55d64..0x55e18: a NON-cursor row moves the
  * cursor (+ changeCMCursorEff(0, 0)); the cursor row sends -5.
  * @param {any} c
  * @param {any} leaf
@@ -2061,27 +2107,47 @@ const LEAF_TAP_HANDLERS = Object.freeze({
  */
 export function createRop3NotebookHost(c) {
   const api = {
+    /** @param {any} leaf */
     rop3MissionSync: (leaf) => rop3MissionSync(c, leaf),
+    /** @param {any} key @param {any} via */
     rop3NotebookKeyNative: (key, via) => rop3NotebookKeyNative(c, key, via),
+    /** @param {any} tok */
     rop3NotebookTextOf: (tok) => rop3NotebookTextOf(c, tok),
+    /** @param {any} lx @param {any} ly */
     rop3DeferNbTap: (lx, ly) => rop3DeferNbTap(c, lx, ly),
+    /** @param {any} elapsedMs */
     rop3NotebookSlice: (elapsedMs) => rop3NotebookSlice(c, elapsedMs),
     rop3NbKwCtx: () => rop3NbKwCtx(c),
+    /** @param {any} ch */
     rop3NbNotShow: (ch) => rop3NbNotShow(c, ch),
+    /** @param {any} ch */
     rop3NbCharSprite: (ch) => rop3NbCharSprite(c, ch),
+    /** @param {any} id */
     rop3NbProfile: (id) => rop3NbProfile(c, id),
+    /** @param {any} tok @param {any} w */
     rop3NbLineCount: (tok, w) => rop3NbLineCount(c, tok, w),
+    /** @param {any} leaf */
     rop3NbLeafPlan: (leaf) => rop3NbLeafPlan(c, leaf),
+    /** @param {any} leaf @param {any} view */
     rop3NbSetView: (leaf, view) => rop3NbSetView(c, leaf, view),
+    /** @param {any} nb */
     rop3NbCharDsc: (nb) => rop3NbCharDsc(c, nb),
+    /** @param {any} nb @param {any} prevPt */
     rop3NbKwDsc: (nb, prevPt) => rop3NbKwDsc(c, nb, prevPt),
+    /** @param {any} leaf */
     rop3NbPublish: (leaf) => rop3NbPublish(c, leaf),
+    /** @param {any} nowMs */
     rop3NbHoldStep: (nowMs) => rop3NbHoldStep(c, nowMs),
     rop3NbKeyRelease: () => rop3NbKeyRelease(c),
+    /** @param {any} key @param {any} via */
     rop3NbKey: (key, via) => rop3NbKey(c, key, via),
+    /** @param {any} lx @param {any} ly @param {any} storedAct */
     rop3NbTap: (lx, ly, storedAct) => rop3NbTap(c, lx, ly, storedAct),
+    /** @param {any} code @param {any} via */
     rop3SysHelpKeyNative: (code, via) => rop3SysHelpKeyNative(c, code, via),
+    /** @param {any} leaf @param {any} lx @param {any} ly */
     rop3SysSubLeafTap: (leaf, lx, ly) => rop3SysSubLeafTap(c, leaf, lx, ly),
+    /** @param {any} lx @param {any} ly @param {any} storedAct */
     rop3LeafTap: (lx, ly, storedAct) => rop3LeafTap(c, lx, ly, storedAct),
   };
   Object.assign(c, api);

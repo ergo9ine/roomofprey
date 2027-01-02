@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) screen-effect LAYER — the Map_drawMap camera/effect
+// @ts-check
+/* GAME-PACK 3 (RoP3) screen-effect LAYER — the Map_drawMap camera/effect
  *  overlay painters (fx-visuals-never-painted, room-tint-layers-bgi-fgi).
  *
  *  Pure planner + thin executor over the VM's `snapshot().mapFx` cells (the
@@ -31,15 +32,15 @@
 import { blitRop3Image } from './rop3-draw.js';
 
 /** map+0x76 covered / map+0xcc mapDelete: the room (bg + objects) is not drawn. */
-export function mapFxHidesRoom(fx) {
+export function mapFxHidesRoom(/** @type {any} */ fx) {
   return !!(fx && (fx.covered !== 0 || fx.mapDelete !== 0));
 }
 
-function clamp01(a) {
+function clamp01(/** @type {any} */ a) {
   return a < 0 ? 0 : a > 1 ? 1 : a;
 }
 
-function color24ToCss(color) {
+function color24ToCss(/** @type {any} */ color) {
   const unsigned = color >>> 0;
   return `rgb(${unsigned & 0xff},${(unsigned >> 8) & 0xff},${(unsigned >> 16) & 0xff})`;
 }
@@ -51,8 +52,8 @@ export { color24ToCss };
  * `{ kind, exact, color, alpha01 }` over the FULL live screen (the native fill
  * is the whole LCD). `fx` is `snapshot().mapFx`.
  */
-export function planMapFxOverlays(fx, { lcdW, lcdH } = {}) {
-  const overlays = [];
+export function planMapFxOverlays(/** @type {any} */ fx, /** @type {any} */ { lcdW, lcdH } = {}) {
+  /** @type {any[]} */ const overlays = [];
   if (!fx) return overlays;
   void lcdW; void lcdH;
   // Black room (op71 Map_setMapDelete +0xcc): the delete colour word (+0xdc) is
@@ -101,7 +102,7 @@ export function planMapFxOverlays(fx, { lcdW, lcdH } = {}) {
 
 /** Execute one planned overlay op (a solid full-screen fill at an alpha). A
  *  no-op (alpha 0) paints nothing and reports it. */
-export function paintMapFxOverlay(ctx, op, lcdW, lcdH) {
+export function paintMapFxOverlay(/** @type {any} */ ctx, /** @type {any} */ op, /** @type {any} */ lcdW, /** @type {any} */ lcdH) {
   if (!op || !(op.alpha01 > 0)) return { overlay: 'none', kind: op?.kind ?? null, exact: op?.exact ?? false, alpha: 0 };
   ctx.save();
   ctx.globalAlpha = clamp01(op.alpha01);
@@ -111,24 +112,24 @@ export function paintMapFxOverlay(ctx, op, lcdW, lcdH) {
   return { overlay: op.kind, exact: op.exact, color: op.color >>> 0, alpha: op.alpha01 };
 }
 
-/** [P3-C05] Where EventMgr_Render's single drawScreenEffect pass (drawEffSprite
+/* [P3-C05] Where EventMgr_Render's single drawScreenEffect pass (drawEffSprite
  *  @0x44ed4, then drawEvtEffSeeTime @0x44edc) falls: BEFORE drawCloseUp at
  *  @0x4c340 while the battle byte [em+0x74] is 0 and !isTalkState
  *  (@0x4c0f0/@0x4c0f8, @0x4c334/@0x4c33c); otherwise AFTER drawCloseUp and
  *  drawParEff at @0x4c28c (@0x4c124-@0x4c138). Both sit under drawText
  *  (@0x4c284), the popup, the select, the title, pTone and mosaic. */
-export function rop3EffSpriteLayer({ talk = false, battle = false } = {}) {
+export function rop3EffSpriteLayer(/** @type {any} */ { talk = false, battle = false } = {}) {
   return talk || battle ? 'postCloseUp' : 'preCloseUp';
 }
 
-/**
+/*
  * BGI (cond 13 setBgiType) full-room tint. Native Map_drawBgi @0x75330 blits the
  * `bgi/IMG_BGI_%02d` bank child; the port paints a colour tone from the cond-13
  * `tint` word at the map-wide alpha (the BGI layer IS content-live: 13 decoded
  * sites / 5 tuples per the cond-sources fingerprint). Returns the audit; a
  * null/undefined bgi paints nothing (fail closed, never invented geometry).
  */
-export function paintBgiLayer(ctx, mapBgi, lcdW, lcdH) {
+export function paintBgiLayer(/** @type {any} */ ctx, /** @type {any} */ mapBgi, /** @type {any} */ lcdW, /** @type {any} */ lcdH) {
   if (!mapBgi || !Number.isInteger(mapBgi.tint)) return { overlay: 'none' };
   const alpha = clamp01(((mapBgi.mode & 0xff) ? Math.abs(mapBgi.mode) : 60) / 100);
   ctx.save();
@@ -145,7 +146,7 @@ export function paintBgiLayer(ctx, mapBgi, lcdW, lcdH) {
  * the -1 early exit. The port models the cell but paints NOTHING unless a real
  * fgi alpha arrives — never invents the layer (room-tint-layers FGI half).
  */
-export function paintFgiLayer(ctx, mapFgi, lcdW, lcdH) {
+export function paintFgiLayer(/** @type {any} */ ctx, /** @type {any} */ mapFgi, /** @type {any} */ lcdW, /** @type {any} */ lcdH) {
   if (!mapFgi || !(mapFgi.alpha > 0)) return { overlay: 'none' };
   ctx.save();
   ctx.globalAlpha = clamp01((mapFgi.alpha & 0xff) / 255);
@@ -166,7 +167,7 @@ export function paintFgiLayer(ctx, mapFgi, lcdW, lcdH) {
 
 /** Plan the world cursor sprite: `i/MGR_CUR_%02d` cell `mot`, screen box.
  *  `cursor` = { x, y, mot, visible } (world x/y + the +0x13 motion byte). */
-export function planWorldCursor(cursor, { ox = 0, oy = 0 } = {}) {
+export function planWorldCursor(/** @type {any} */ cursor, /** @type {any} */ { ox = 0, oy = 0 } = {}) {
   if (!cursor || cursor.visible === 0) return null; // +0x22 gate
   const child = Number.isInteger(cursor.mot) ? cursor.mot : 0;
   return {
@@ -177,7 +178,7 @@ export function planWorldCursor(cursor, { ox = 0, oy = 0 } = {}) {
   };
 }
 
-export function paintWorldCursor(ctx, plan, surface) {
+export function paintWorldCursor(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ surface) {
   if (!plan || !surface) return { overlay: 'none' };
   blitRop3Image(ctx, surface, plan.x, plan.y);
   return { overlay: 'cursor', child: plan.child };
@@ -190,11 +191,11 @@ export function paintWorldCursor(ctx, plan, surface) {
  *      paints its 'parParticle' ops in the room op loop.
  */
 
-/** Fire-effect flicker overlay (Map_drawFireEffect @0x7638c): a warm ember wash
+/* Fire-effect flicker overlay (Map_drawFireEffect @0x7638c): a warm ember wash
  *  over the lower screen while `mapFx.fire` is set. The exact ember art is a
  *  per-palette blit; the port paints the documented additive glow so the effect
  *  is VISIBLE (never silent) and states it is an approximation. */
-export function paintFireLayer(ctx, fire, frameParity, lcdW, lcdH) {
+export function paintFireLayer(/** @type {any} */ ctx, /** @type {any} */ fire, /** @type {any} */ frameParity, /** @type {any} */ lcdW, /** @type {any} */ lcdH) {
   if (!fire) return { overlay: 'none' };
   const flicker = 0.18 + ((frameParity & 1) === 0 ? 0.06 : 0);
   ctx.save();
@@ -207,15 +208,15 @@ export function paintFireLayer(ctx, fire, frameParity, lcdW, lcdH) {
 
 /* ---------------------------------------------- [P3-C07] see-time clock */
 
-/** The art EventMgr_setEvtEffSeeTime (@0x42b2c) / setEvtEffWrapTime (@0x42ad4)
+/* The art EventMgr_setEvtEffSeeTime (@0x42b2c) / setEvtEffWrapTime (@0x42ad4)
  *  GM_LoadImage into [em+0x5dc] ("i/IMG_SEETIME_NUM" @0x9fdb8): an 88x14 strip
  *  of eleven 8-px cells — digits 0..9, then the colon (cell 10). */
 export const ROP3_SEETIME_IMAGE = 'i/IMG_SEETIME_NUM';
 
-const seS8 = (v) => ((v & 0xff) << 24) >> 24;
-const seS16 = (v) => ((v & 0xffff) << 16) >> 16;
+const seS8 = (/** @type {any} */ v) => ((v & 0xff) << 24) >> 24;
+const seS16 = (/** @type {any} */ v) => ((v & 0xffff) << 16) >> 16;
 
-/**
+/*
  * One EventMgr_drawEvtEffSeeTime @0x445a8 frame as draw ops, from the bytes the
  * routine reads after its pre-draw arm (the VM's `seeTimeFrame`: state +0x5d4,
  * hour +0x5d6, min +0x5d7, sec +0x5d8). `imgW`/`imgH` are the loaded image's
@@ -226,15 +227,15 @@ const seS16 = (v) => ((v & 0xffff) << 16) >> 16;
  *       plain clipped blit (palette index 0 transparent), top-left anchor.
  * Unicorn-verified frame by frame (2541 frames, two LCD heights, all corpus times, odd states).
  */
-export function rop3SeeTimeDraws(f, { lcdW, lcdH, cx = lcdW >> 1, cy = lcdH >> 1, imgW = 0, imgH = 0 } = {}) {
+export function rop3SeeTimeDraws(/** @type {any} */ f, /** @type {any} */ { lcdW, lcdH, cx = lcdW >> 1, cy = lcdH >> 1, imgW = 0, imgH = 0 } = {}) {
   if (!f) return [];
   const s = seS8(f.state);                                  // ldrb [em+0x5d4] @0x445dc
   if (s === -1) return [];                                  // cmn r1,#1; beq return @0x445e8/@0x445ec
   const dW = Math.floor((imgW & 0xffff) / 11);              // ldrh +0x5de * 0xba2e8ba3 >> 35 @0x445f8-@0x4460c
   const h = imgH & 0xffff;                                  // ldrh +0x5e0 @0x44610
   const sec = seS8(f.sec);
-  const out = [];
-  let y; let secT; let secO;
+  /** @type {any[]} */ const out = [];
+  /** @type {any} */ let y; /** @type {any} */ let secT; /** @type {any} */ let secO;
   if (s > 9) {                                              // bgt @0x44618 -> y = CY - (h >> 1) @0x44c58
     out.push({ op: 'fill', x: 0, y: 0, w: seS16(lcdW), h: seS16(lcdH), color: 0 }); // @0x44d24
     y = cy - (h >> 1) + (s === 10 || s === 12 ? sec : 0);  // state 10 @0x44dcc, state 12 @0x446a0

@@ -1976,7 +1976,7 @@ test('FIXED (was DEFECT): next-page marker children 17/18 blink in boot.js', () 
 
 test('FIXED (was DEFECT): ROP3_SKIP_ZONE derived from lcdH (host state lane)', () => {
   const stateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'state.js'), 'utf8');
-  const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
+  const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'platform', 'classic', 'hud-descriptors.js'), 'utf8');
   assert.ok(hudSrc.includes('export function rop3SkipZone('), 'zone is a function of the live LCD, not a frozen constant');
   assert.ok(!/ROP3_SKIP_ZONE = Object\.freeze\(\{\s*x0: 0,\s*x1: 51,\s*y0: 380/.test(stateSrc + hudSrc), 'the baked 380..398 constant is gone');
   assert.ok(hudSrc.includes('y0: lcdH - 20, y1: lcdH - 2'), 'native derivation y0=lcdH-20, y1=lcdH-2 (@0x6de9c)');

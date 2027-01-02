@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-3 (RoP3) declarative draw-list IR translator — pure plan -> frozen
  * op-list translation over the platform render565 draw-list constructors,
@@ -33,24 +34,24 @@ export const ROP3_DRAW_LIST_SCHEMA = 'rop3-draw-list/1';
 
 /* ------------------------------------------------------------ shared bits */
 
-function drawsOf(plan) {
+function drawsOf(/** @type {any} */ plan) {
   if (Array.isArray(plan)) return plan;
   if (plan && Array.isArray(plan.draws)) return plan.draws;
   if (plan && Array.isArray(plan.ops)) return plan.ops;
   return [];
 }
 
-function freezeCopy(value) {
+function freezeCopy(/** @type {any} */ value) {
   if (Array.isArray(value)) return Object.freeze([...value]);
   if (value && typeof value === 'object') return Object.freeze({ ...value });
   return value;
 }
 
-function skipDraw(skipped, draw) {
+function skipDraw(/** @type {any} */ skipped, /** @type {any} */ draw) {
   skipped.push(freezeCopy(draw));
 }
 
-function makeDrawList(ops, skipped) {
+function makeDrawList(/** @type {any} */ ops, /** @type {any} */ skipped) {
   return Object.freeze({
     schema: ROP3_DRAW_LIST_SCHEMA,
     ops: Object.freeze(ops),
@@ -58,12 +59,12 @@ function makeDrawList(ops, skipped) {
   });
 }
 
-function rectFinite(d) {
+function rectFinite(/** @type {any} */ d) {
   return Number.isFinite(d.x) && Number.isFinite(d.y)
     && Number.isFinite(d.w) && Number.isFinite(d.h);
 }
 
-function rgbChannels(color) {
+function rgbChannels(/** @type {any} */ color) {
   try {
     const n = colorNumber(color);
     return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
@@ -73,7 +74,7 @@ function rgbChannels(color) {
   }
 }
 
-function wordOf(color) {
+function wordOf(/** @type {any} */ color) {
   try {
     return pack565(colorNumber(color));
   } catch {
@@ -82,12 +83,12 @@ function wordOf(color) {
   }
 }
 
-function alphaByte(value) {
+function alphaByte(/** @type {any} */ value) {
   return Number.isFinite(value) ? Math.trunc(value) & 0xff : 255;
 }
 
 /** Opaque rect -> fillRect565 word; percent-alpha rect -> fillAlphaRect. */
-function fillOp(x, y, w, h, color, alphaPct) {
+function fillOp(/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ color, /** @type {any} */ alphaPct) {
   const rx = Math.round(x);
   const ry = Math.round(y);
   const rw = Math.round(w);
@@ -98,7 +99,7 @@ function fillOp(x, y, w, h, color, alphaPct) {
   return opFillAlphaRect(rx, ry, rw, rh, pctToAlphaByte(alphaPct), rgbChannels(color));
 }
 
-function pushRectFill(ops, skipped, d) {
+function pushRectFill(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d) {
   if (!rectFinite(d)) {
     skipDraw(skipped, d);
     return;
@@ -126,7 +127,7 @@ function pushRectFill(ops, skipped, d) {
   ops.push(fillOp(d.x, d.y, d.w, d.h, color, null));
 }
 
-function pushLineDraw(ops, skipped, d) {
+function pushLineDraw(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d) {
   if (![d.x1, d.y1, d.x2, d.y2].every(Number.isFinite)) {
     skipDraw(skipped, d);
     return;
@@ -142,7 +143,7 @@ function pushLineDraw(ops, skipped, d) {
 
 /* --------------------------------------------------------- image plumbing */
 
-function imageDims(img) {
+function imageDims(/** @type {any} */ img) {
   if (!img || typeof img !== 'object') return null;
   const w = img.width ?? img.w ?? img.naturalWidth;
   const h = img.height ?? img.h ?? img.naturalHeight;
@@ -150,21 +151,21 @@ function imageDims(img) {
   return [Math.trunc(w), Math.trunc(h)];
 }
 
-function looksLikeImage(value) {
+function looksLikeImage(/** @type {any} */ value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return Number.isFinite(value.width ?? value.w ?? value.naturalWidth)
     || 'id' in value || 'words' in value || 'px' in value || 'tagName' in value;
 }
 
 /** A drawable surface, as opposed to a bare {width,height} dims record. */
-function hasSurfaceMark(value) {
+function hasSurfaceMark(/** @type {any} */ value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   return looksLikeImage(value) && ('id' in value || 'words' in value || 'px' in value
     || 'tagName' in value || 'naturalWidth' in value || 'kind' in value
     || 'src' in value || typeof value.getContext === 'function');
 }
 
-function bankEntryImage(entry, child) {
+function bankEntryImage(/** @type {any} */ entry, /** @type {any} */ child) {
   if (!entry || typeof entry !== 'object') return null;
   if (Array.isArray(entry)) {
     const img = entry[child ?? 0];
@@ -176,7 +177,7 @@ function bankEntryImage(entry, child) {
 }
 
 /** Resolve one bank child through assets.banks / assets.gbm / the bare map. */
-function bankImage(assets, names, child) {
+function bankImage(/** @type {any} */ assets, /** @type {any} */ names, /** @type {any} */ child) {
   if (!assets || typeof assets !== 'object') return null;
   const list = Array.isArray(names) ? names : [names];
   for (const name of list) {
@@ -189,7 +190,7 @@ function bankImage(assets, names, child) {
   return null;
 }
 
-function anchoredBlitOp(img, x, y, spec = {}) {
+function anchoredBlitOp(/** @type {any} */ img, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ spec = {}) {
   const dims = imageDims(img);
   if (!dims || !Number.isFinite(x) || !Number.isFinite(y)) return null;
   const anchor = spec.anchor ?? 9;
@@ -215,7 +216,7 @@ function anchoredBlitOp(img, x, y, spec = {}) {
  * 0x0c both; angle 180 toggles both axes. Returns null for flip words
  * or angles with no plain equivalent. `mirror` / mode 8 force H.
  */
-function flipOf(d) {
+function flipOf(/** @type {any} */ d) {
   let flipH = d.mirror === true || d.mode === 8;
   let flipV = false;
   const flip = d.flip;
@@ -232,24 +233,24 @@ function flipOf(d) {
   return { flipH, flipV };
 }
 
-function hasBlend(d) {
+function hasBlend(/** @type {any} */ d) {
   return d.blend !== undefined && d.blend !== null && d.blend !== 0;
 }
 
-function plainScale(d) {
+function plainScale(/** @type {any} */ d) {
   if (Array.isArray(d.scale)) return d.scale[0] === 100 && d.scale[1] === 100;
   if (d.scale === undefined || d.scale === null) return true;
   return d.scale === 100;
 }
 
-function emitAnchored(ops, skipped, d, img, spec) {
+function emitAnchored(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ img, /** @type {any} */ spec) {
   const op = anchoredBlitOp(img, d.x, d.y, spec);
   if (op) ops.push(op);
   else skipDraw(skipped, d);
 }
 
 /** gbm / image / icon draws: platform DM anchor, optional alpha + mirror. */
-function pushGbmBlit(ops, skipped, d, assets) {
+function pushGbmBlit(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ assets) {
   const flip = flipOf(d);
   if (hasBlend(d) || !flip || !Number.isFinite(d.x) || !Number.isFinite(d.y)) {
     skipDraw(skipped, d);
@@ -270,7 +271,7 @@ function pushGbmBlit(ops, skipped, d, assets) {
 const TITLE_GRA_BANK = 'i/IMG_TITLE_GRA';
 
 /** Title bank short names -> manifest record names (title.js painter map). */
-function titleBankNames(bank) {
+function titleBankNames(/** @type {any} */ bank) {
   if (bank === 'EA') return ['EA', 'i/IMG_EA'];
   if (bank === 'GRADE') return ['GRADE', 'i/IMG_GRADE_12'];
   if (bank === 'GAME_GRADE' || bank === 'VIOLENCE') return [bank, 'i/IMG_GAME_GRADE'];
@@ -279,7 +280,7 @@ function titleBankNames(bank) {
 }
 
 /** Title gm-image draws: GM anchor table; blend/grey/scaled art is skipped. */
-function pushGmImage(ops, skipped, d, assets) {
+function pushGmImage(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ assets) {
   const flip = flipOf(d);
   if (hasBlend(d) || (d.gray ?? 0) !== 0 || !plainScale(d) || !flip
     || !Number.isFinite(d.x) || !Number.isFinite(d.y)) {
@@ -297,14 +298,14 @@ function pushGmImage(ops, skipped, d, assets) {
   });
 }
 
-function alignOf(d) {
+function alignOf(/** @type {any} */ d) {
   if (d.align === 'center' || d.align === 'right' || d.align === 'left') return d.align;
   if (d.mode === 'center' || d.anchor === 1) return 'center';
   if (d.anchor === 2) return 'right';
   return 'left';
 }
 
-function pushTextDraw(ops, skipped, d, align) {
+function pushTextDraw(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ align) {
   const text = d.text ?? d.string;
   if ((typeof text !== 'string' && typeof text !== 'number')
     || !Number.isFinite(d.x) || !Number.isFinite(d.y)) {
@@ -319,7 +320,24 @@ function pushTextDraw(ops, skipped, d, align) {
 
 /* ------------------------------------------------------------ sprite frame */
 
-function surfaceFromChildren(children, part) {
+/**
+ * @param {any} container
+ * @param {any} idx
+ * @returns {any}
+ */
+function surfaceKid(container, idx) {
+  if (Array.isArray(container?.children)) {
+    const kid = container.children[idx];
+    return kid && typeof kid === 'object' ? kid : null;
+  }
+  if (Array.isArray(container)) {
+    const kid = container[idx];
+    return kid && typeof kid === 'object' ? kid : null;
+  }
+  return null;
+}
+
+function surfaceFromChildren(/** @type {any} */ children, /** @type {any} */ part) {
   if (!children || typeof children !== 'object') return null;
   if (!Array.isArray(children)) {
     const hit = children[part.child] ?? children[part.imageSlot ?? part.image];
@@ -327,15 +345,9 @@ function surfaceFromChildren(children, part) {
   }
   const direct = children[part.child];
   if (direct && typeof direct === 'object') {
-    if (Array.isArray(direct.children)) {
-      const kid = direct.children[part.child];
-      if (kid && typeof kid === 'object') return kid;
-    } else if (Array.isArray(direct)) {
-      const kid = direct[part.child];
-      if (kid && typeof kid === 'object') return kid;
-    } else {
-      return direct;
-    }
+    const kid = surfaceKid(direct, part.child);
+    if (kid) return kid;
+    if (!Array.isArray(direct.children) && !Array.isArray(direct)) return direct;
   }
   const slot = children[part.imageSlot ?? part.image];
   if (slot && typeof slot === 'object') {
@@ -345,9 +357,9 @@ function surfaceFromChildren(children, part) {
   return null;
 }
 
-function partSurface(part, children) {
+function partSurface(/** @type {any} */ part, /** @type {any} */ children) {
   const direct = [part.surface, part.img, part.image, part.surfaceImage]
-    .find((v) => v && typeof v === 'object' && !Array.isArray(v));
+    .find((/** @type {any} */ v) => v && typeof v === 'object' && !Array.isArray(v));
   if (direct) return direct;
   const fromChildren = surfaceFromChildren(children, part);
   if (fromChildren) return fromChildren;
@@ -358,7 +370,7 @@ function partSurface(part, children) {
   return null;
 }
 
-function spritePartToBlit(part, children, opts) {
+function spritePartToBlit(/** @type {any} */ part, /** @type {any} */ children, /** @type {any} */ opts) {
   const x = part.left ?? part.x;
   const y = part.top ?? part.y;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
@@ -383,11 +395,11 @@ function spritePartToBlit(part, children, opts) {
  * spriteImages (part.child), or a container array indexed by slot.
  * Unresolved parts (no surface or position) emit nothing.
  */
-export function spriteFrameToDrawList(frame, children, opts = {}) {
+export function spriteFrameToDrawList(/** @type {any} */ frame, /** @type {any} */ children, /** @type {any} */ opts = {}) {
   const surfaces = children ?? opts?.images ?? opts?.children ?? opts?.surfaces ?? null;
   const parts = Array.isArray(frame) ? frame : (Array.isArray(frame?.parts) ? frame.parts : []);
-  const ops = [];
-  const wideParts = [];
+  const /** @type {any} */ ops = [];
+  const /** @type {any} */ wideParts = [];
   for (const part of parts) {
     if (!part || typeof part !== 'object') continue;
     if (part.op === 'drawEffect' || part.wide === true) {
@@ -406,14 +418,14 @@ export function spriteFrameToDrawList(frame, children, opts = {}) {
 
 /* ------------------------------------------- shell draws (title / menu) */
 
-function spriteAssetsFor(assets, key) {
+function spriteAssetsFor(/** @type {any} */ assets, /** @type {any} */ key) {
   const rec = assets?.sprites?.[key] ?? assets?.sprites?.[`s/SPR_${key}`] ?? null;
   const images = assets?.spriteImages?.[key] ?? assets?.spriteImages?.[`s/SPR_${key}`]
     ?? assets?.spriteImage?.[key] ?? null;
   return { rec, images };
 }
 
-function pushSpriteDraw(ops, skipped, d, assets) {
+function pushSpriteDraw(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ assets) {
   const { rec, images } = spriteAssetsFor(assets, d.sprite);
   if (!rec || !Array.isArray(images) || images.length === 0) {
     skipDraw(skipped, d);
@@ -421,8 +433,8 @@ function pushSpriteDraw(ops, skipped, d, assets) {
   }
   let frame;
   try {
-    const containers = [{
-      children: images.map((c) => ({ width: c?.width ?? c?.w, height: c?.height ?? c?.h })),
+    const /** @type {any} */ containers = [{
+      children: images.map((/** @type {any} */ c) => ({ width: c?.width ?? c?.w, height: c?.height ?? c?.h })),
     }];
     frame = drawSpriteCell3(rec, containers, {
       action: d.action ?? 0, dir: d.dir ?? 0, cell: d.cell ?? 0,
@@ -443,7 +455,7 @@ function pushSpriteDraw(ops, skipped, d, assets) {
 }
 
 /** Draw kinds shared by the title and native main-menu plans. */
-function pushShellDraw(ops, skipped, d, assets) {
+function pushShellDraw(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ assets) {
   switch (d.kind) {
     case 'clear':
     case 'rect':
@@ -484,9 +496,9 @@ function pushShellDraw(ops, skipped, d, assets) {
  * text-outline / gm-image, plus the UDGra gm-image + bar expansion)
  * or a bare UDGra draw array -> draw-list.
  */
-export function titlePlanToDrawList(plan, assets = {}) {
-  const ops = [];
-  const skipped = [];
+export function titlePlanToDrawList(/** @type {any} */ plan, /** @type {any} */ assets = {}) {
+  const /** @type {any} */ ops = [];
+  const /** @type {any} */ skipped = [];
   for (const d of drawsOf(plan)) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
       skipDraw(skipped, d);
@@ -500,7 +512,7 @@ export function titlePlanToDrawList(plan, assets = {}) {
 /* ------------------------------------------------------------- main menu */
 
 /** Legacy mm-row: row art is i/MGR_MM child order+4 at anchor 0x11. */
-function pushMmRow(ops, skipped, d, assets) {
+function pushMmRow(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ assets) {
   const child = Number.isInteger(d.order) ? d.order + 4 : (d.child ?? 0);
   const img = bankImage(assets, [d.record, 'i/MGR_MM'], child);
   const anchorX = Number.isFinite(d.x) && Number.isFinite(d.w)
@@ -519,9 +531,9 @@ function pushMmRow(ops, skipped, d, assets) {
  * udgra / gbm) and legacy plans (describeRoP3MainMenuDraw: menu-bg
  * host marker + mm-row rects) -> draw-list.
  */
-export function mainMenuPlanToDrawList(plan, assets = {}) {
-  const ops = [];
-  const skipped = [];
+export function mainMenuPlanToDrawList(/** @type {any} */ plan, /** @type {any} */ assets = {}) {
+  const /** @type {any} */ ops = [];
+  const /** @type {any} */ skipped = [];
   for (const d of drawsOf(plan)) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
       skipDraw(skipped, d);
@@ -544,9 +556,9 @@ export function mainMenuPlanToDrawList(plan, assets = {}) {
  * yields an empty list; gbmEffect mode 8 / mirror is the H-mirror
  * half of the 0x16 frame pair, anchored like the hud painter.
  */
-export function hudBandToDrawList(plan, assets = {}) {
-  const ops = [];
-  const skipped = [];
+export function hudBandToDrawList(/** @type {any} */ plan, /** @type {any} */ assets = {}) {
+  const /** @type {any} */ ops = [];
+  const /** @type {any} */ skipped = [];
   if (plan && typeof plan === 'object' && !Array.isArray(plan) && plan.suppressed === true) {
     return makeDrawList(ops, skipped);
   }
@@ -581,7 +593,7 @@ export function hudBandToDrawList(plan, assets = {}) {
 
 /* -------------------------------------------------------------- timer HUD */
 
-function firstImageField(assets, keys) {
+function firstImageField(/** @type {any} */ assets, /** @type {any} */ keys) {
   for (const key of keys) {
     const value = assets?.[key];
     if (value && typeof value === 'object') return value;
@@ -589,7 +601,7 @@ function firstImageField(assets, keys) {
   return null;
 }
 
-function timerBankList(plan, assets) {
+function timerBankList(/** @type {any} */ plan, /** @type {any} */ assets) {
   const record = plan.plate?.record ?? plan.glyphs?.[0]?.record ?? 'i/MGR_TIMER';
   let entry = null;
   for (const source of [assets?.banks, assets?.gbm, assets]) {
@@ -602,7 +614,7 @@ function timerBankList(plan, assets) {
   return Array.isArray(entry) ? entry : (looksLikeImage(entry) ? [entry] : []);
 }
 
-function timerBankImages(plan, assets) {
+function timerBankImages(/** @type {any} */ plan, /** @type {any} */ assets) {
   const list = timerBankList(plan, assets);
   const plateChild = plan.plate?.child ?? 0;
   const stripChild = plan.glyphs?.[0]?.child ?? 1;
@@ -615,7 +627,7 @@ function timerBankImages(plan, assets) {
   };
 }
 
-function pushTimerPlate(ops, skipped, plan, plateImg) {
+function pushTimerPlate(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ plan, /** @type {any} */ plateImg) {
   const plate = plan.plate;
   if (!plate || typeof plate !== 'object') return;
   if (!plateImg) {
@@ -638,7 +650,7 @@ function pushTimerPlate(ops, skipped, plan, plateImg) {
   }
 }
 
-function pushTimerGlyphs(ops, skipped, plan, stripImg) {
+function pushTimerGlyphs(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ plan, /** @type {any} */ stripImg) {
   const glyphs = Array.isArray(plan.glyphs) ? plan.glyphs : [];
   for (const g of glyphs) {
     if (!g || typeof g !== 'object') continue;
@@ -660,7 +672,7 @@ function pushTimerGlyphs(ops, skipped, plan, stripImg) {
 }
 
 /** Bare cell array ({srcX,x,y,w,h}) + a strip image in assets. */
-function pushTimerCells(ops, skipped, cells, assets) {
+function pushTimerCells(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ cells, /** @type {any} */ assets) {
   let strip = assets?.stripImage ?? assets?.strip ?? assets?.image ?? null;
   if (!strip && looksLikeImage(assets)) strip = assets;
   if (!strip) strip = bankImage(assets, ['i/MGR_TIMER', 'MGR_TIMER', 'TIMER'], 1);
@@ -687,9 +699,9 @@ function pushTimerCells(ops, skipped, cells, assets) {
  * cropped at cropX) -> draw-list. Invisible/suppressed plans yield an
  * empty list. A bare cell array also translates.
  */
-export function timerHudToDrawList(plan, assets = {}) {
-  const ops = [];
-  const skipped = [];
+export function timerHudToDrawList(/** @type {any} */ plan, /** @type {any} */ assets = {}) {
+  const /** @type {any} */ ops = [];
+  const /** @type {any} */ skipped = [];
   if (Array.isArray(plan)) {
     pushTimerCells(ops, skipped, plan, assets);
     return makeDrawList(ops, skipped);
@@ -707,7 +719,7 @@ export function timerHudToDrawList(plan, assets = {}) {
 
 /* ------------------------------------------------------------ mission pop */
 
-function missionOpsOf(input, assets) {
+function missionOpsOf(/** @type {any} */ input, /** @type {any} */ assets) {
   if (Array.isArray(input)) return input;
   if (input && typeof input === 'object') {
     if (Array.isArray(input.ops)) return input.ops;
@@ -720,7 +732,7 @@ function missionOpsOf(input, assets) {
   return [];
 }
 
-function pushMissionText(ops, skipped, d, assets) {
+function pushMissionText(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d, /** @type {any} */ assets) {
   let text = typeof d.text === 'string' ? d.text : null;
   if (text === null && typeof assets?.text === 'function') {
     const resolved = assets.text(d);
@@ -738,7 +750,7 @@ function pushMissionText(ops, skipped, d, assets) {
   }));
 }
 
-function pushMissionFillAlpha(ops, skipped, d) {
+function pushMissionFillAlpha(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d) {
   if (!rectFinite(d)) {
     skipDraw(skipped, d);
     return;
@@ -751,7 +763,7 @@ function pushMissionFillAlpha(ops, skipped, d) {
 }
 
 /** Mode-3 multiply fills have no plain IR op; mode 0 degrades to alpha. */
-function pushMissionBlendFill(ops, skipped, d) {
+function pushMissionBlendFill(/** @type {any} */ ops, /** @type {any} */ skipped, /** @type {any} */ d) {
   if ((d.mode ?? 0) !== 0 || !rectFinite(d)) {
     skipDraw(skipped, d);
     return;
@@ -768,9 +780,9 @@ function pushMissionBlendFill(ops, skipped, d) {
  * assets.text(op) like the missionpop painter; unresolved text and
  * blend fills land in `skipped`.
  */
-export function missionPopToDrawList(ops, assets = {}) {
-  const out = [];
-  const skipped = [];
+export function missionPopToDrawList(/** @type {any} */ ops, /** @type {any} */ assets = {}) {
+  const /** @type {any} */ out = [];
+  const /** @type {any} */ skipped = [];
   for (const d of missionOpsOf(ops, assets)) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) {
       skipDraw(skipped, d);

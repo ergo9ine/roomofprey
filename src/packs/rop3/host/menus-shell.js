@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host lane: GameMenu shell, leaves,
  * collection-ready title tabs, System help/quit sub-sheets and the options
  * trace executor.
@@ -236,7 +237,7 @@ function bankActOf(c, bankName, pageIdx, lx, ly) {
  * First bank hit over several candidate pages (leaf page variants).
  * `bank` is the td/ record the ACTIVE stu element loaded: in-game leaves
  * live on td/T_D_GM, while a System sheet opened from the title keeps the
- * MainMenu_loadRes @0x71280-@0x71298 td/T_D_MM bank (S15-05).
+ * MainMenu_loadRes 0x71280-0x71298 td/T_D_MM bank (S15-05).
  * @param {any} c
  * @param {string} kind
  * @param {number} lx
@@ -245,7 +246,7 @@ function bankActOf(c, bankName, pageIdx, lx, ly) {
  * @returns {{ act: number, page: number }}
  */
 function leafBankActOf(c, kind, lx, ly, bank) {
-  const pages = LEAF_PAGE_BANKS[kind] ?? [];
+  const pages = /** @type {any} */ (LEAF_PAGE_BANKS)[kind] ?? [];
   const startBank = bank ?? (c.state.session.gameStarted === true ? 'td/T_D_GM' : 'td/T_D_MM');
   // ORIGINAL-BUG P3-S07-R2-13: Title-side TimeLine, System and Quit retain td/T_D_MM loaded by MainMenu_loadRes; out-of-game openers do not rebind the bank to td/T_D_GM
   const remap = startBank === 'td/T_D_MM' && (kind === 'timeline' || kind === 'sys')
@@ -285,10 +286,10 @@ function timelineCursorDscOf(c) {
 }
 
 /**
- * KeywordMenu_init @0x6c564 list build: tab ids ascending out-of-game
- * (getCountAllKeywordType @0x4f4ec); in-game the three accumulating
+ * KeywordMenu_init 0x6c564 list build: tab ids ascending out-of-game
+ * (getCountAllKeywordType 0x4f4ec); in-game the three accumulating
  * state-tier passes 1,2,3 ids ascending (getCountEnableKeywordType
- * @0x4f634). Category reads getKeywordCategory (d/DI_06 col2), switches
+ * 0x4f634). Category reads getKeywordCategory (d/DI_06 col2), switches
  * read the live 2-bit bank. Missing catalogs => [] (empty Text(1,0x17)).
  * @param {any} c
  * @param {number} category
@@ -327,7 +328,7 @@ function buildKeywordIdsOf(c, category, inGame) {
 
 /**
  * KeywordDscMenu confirm landing: no voice in the 320 B path; a state-2
- * note marks READ (=3) on open (selectKeyword @0x6ae68). Returns the id.
+ * note marks READ (=3) on open (selectKeyword 0x6ae68). Returns the id.
  * @param {any} c
  * @param {any} leaf
  * @param {number} idx
@@ -379,8 +380,8 @@ function selectPopupLiveOf(c) {
 }
 
 /**
- * GameMenu_OnMsgOpen @0x59188-@0x5919c / MissionMenu_OnMsgOpen
- * @0x87a94-@0x87acc / TimeLine_OnMsgOpen @0x54fb8/@0x54ff0-@0x54ff8:
+ * GameMenu_OnMsgOpen 0x59188-0x5919c / MissionMenu_OnMsgOpen
+ * 0x87a94-0x87acc / TimeLine_OnMsgOpen 0x54fb8/0x54ff0-0x54ff8:
  * every owner-entry pause picks up the running chapter/R/playtime clocks
  * at the ACTUAL call instant (TimerPause(1)/RTimerPause(1)/
  * PlaytimePause(1) each sample MC_knlCurrentTime inside the pause). The
@@ -429,7 +430,7 @@ function deferQuickSaveNotice(c) {
 }
 
 /**
- * [rop3-parity-select] EventMgr_KeyPressed @0x49818: the -16 arm over a
+ * [rop3-parity-select] EventMgr_KeyPressed 0x49818: the -16 arm over a
  * live select (+0x1c == 0) runs STimerPause(1) before GameMenu_OnMsgOpen.
  * S10-02 / S18-04: bank the running STimer to the actual menu-open
  * timestamp before pausing, including an outstanding first-key start.
@@ -495,7 +496,7 @@ function createDetailMenuShell(c, box, ui, paper, outOfGame) {
  * pump (0 when the pump just consumed it). The frame lane publishes that
  * remainder on `c.state.frame`; a missing record reads as 0.
  * The capture is a REAL draw at this input instant: ParticleOnIdle
- * @0x85f40 samples MC_knlCurrentTime, so its clock step is the actual
+ * 0x85f40 samples MC_knlCurrentTime, so its clock step is the actual
  * unconsumed wall time since the last draw — never a frame-period substitute.
  * @param {any} c
  * @returns {number}
@@ -506,9 +507,9 @@ function readRoomWallPendingMs(c) {
 }
 
 /**
- * GameMenu_OnMsgOpen @0x59108: Map_drawMap(0) (@0x59160) then
- * DM_BoxBlurLCD(canvas, 2) (@0x59174) — the snapshot every in-game menu
- * frame restores (MC_grpCopyFrameBuffer @0x55b38).
+ * GameMenu_OnMsgOpen 0x59108: Map_drawMap(0) (0x59160) then
+ * DM_BoxBlurLCD(canvas, 2) (0x59174) — the snapshot every in-game menu
+ * frame restores (MC_grpCopyFrameBuffer 0x55b38).
  * @param {any} c
  * @param {number} elapsedMs
  * @returns {any} the boot capture promise / ImageData.
@@ -547,7 +548,7 @@ function applyMenuSnapshot(c, menuRef, snapshot) {
 }
 
 /**
- * GameMenu_OnMsgOpen @0x59108 host tail: the ONLY changeGmUiState(1) call
+ * GameMenu_OnMsgOpen 0x59108 host tail: the ONLY changeGmUiState(1) call
  * site, paper starts hidden, then the 6-frame open animation to state 3.
  * @param {any} c
  * @returns {any} the native open outcome.
@@ -561,12 +562,14 @@ function prepareGameMenuOpen(c) {
   gm.cur = 0; gm.count = 5; // MenuFrame_setMenu(&_gameMenu, 5, 1, 0, 0) @0x5914c
   const box = createMenuTabBox(c);
   // 메뉴 속도 (_iOptionSel[8], the Speed page row 2) routes both machines' fast path.
-  const ui = createGmUiMachine({
+  /** @type {any} */
+  const ui = createGmUiMachine(/** @type {any} */ ({
     tab: () => box.tab,
     skipAnim: () => c.rop3OptionCells()[8] === 1, // GameMenu_changeGmUiSprMot @0x55388: the select-popup strip art (+0x11 / +0x0f)
     selectPopup: () => c.rop3SelectPopupLive(),
-  });
-  const paper = createPaperMachine({ skipAnim: () => c.rop3OptionCells()[8] === 1 });
+  }));
+  /** @type {any} */
+  const paper = createPaperMachine(/** @type {any} */ ({ skipAnim: () => c.rop3OptionCells()[8] === 1 }));
   ui.changeGmUiState(1);
   paper.changePaperState(-1);
   // The 6-frame open animation runs one native frame per 50 ms slice
@@ -577,9 +580,9 @@ function prepareGameMenuOpen(c) {
 }
 
 /**
- * GameMenu_OnMsgOpen @0x59160/0x59174 runs the capture draw + blur
- * INSIDE the key event, and only then TimerPause @0x5918c, RTimerPause
- * @0x59194 and PlaytimePause @0x5919c each sample the clock. The
+ * GameMenu_OnMsgOpen 0x59160/0x59174 runs the capture draw + blur
+ * INSIDE the key event, and only then TimerPause 0x5918c, RTimerPause
+ * 0x59194 and PlaytimePause 0x5919c each sample the clock. The
  * port's capture is asynchronous, so the single-threaded native order
  * is kept by holding the frame latch (the same one timerCB's whole
  * frame uses) until the capture finished and the pauses ran: no pump
@@ -643,9 +646,9 @@ function openGameMenuOf(c) {
 
 /**
  * [rop3-host-r4]
- * GameMenu_KeyPressed -16 @0x565a8: changeGmUiState(2) — the 5-frame
+ * GameMenu_KeyPressed -16 0x565a8: changeGmUiState(2) — the 5-frame
  * close (wash 40-5*frm, strip close motion) runs in rop3GameMenuSlice and
- * its 'closed' event (changeGmUiFrm @0x56894 -> GameMenu_Close) finishes
+ * its 'closed' event (changeGmUiFrm 0x56894 -> GameMenu_Close) finishes
  * the close. Without a painted frame (no snapshot yet) it closes at once.
  * @param {any} c
  * @param {string} via
@@ -673,11 +676,11 @@ function fadeCloseGameMenuOf(c, via) {
  * @returns {void}
  */
 function repaintRoomAfterClose(c) {
-  void c.rop3RenderRoomWithBand({ advance: false }).catch((error) => reportHostError(c, error));
+  void c.rop3RenderRoomWithBand({ advance: false }).catch((/** @param {any} error */ (error) => reportHostError(c, error)));
 }
 
 /**
- * GameMenu_Close @0x56724 host owner.
+ * GameMenu_Close 0x56724 host owner.
  * @param {any} c
  * @param {string} via
  * @returns {string} `'closed'`.
@@ -720,9 +723,9 @@ function closeGameMenuOf(c, via) {
 }
 
 /**
- * DetailMenu_Close @0x59224 for the in-game System main sheet. Settled
+ * DetailMenu_Close 0x59224 for the in-game System main sheet. Settled
  * motions 6/0xd/0x11 run GameMenu_OnMsgOpen(tab, 0) and changeGmUiState(3)
- * (0x59258..0x59270); every arm then GameMenu_closePaperMot @0x521f8
+ * (0x59258..0x59270); every arm then GameMenu_closePaperMot 0x521f8
  * (0xd -> 0xc, 0xe -> 0xb, 6 -> 5, 7 -> 4, 8 -> 3).
  * @param {any} c
  * @param {string} via
@@ -756,7 +759,7 @@ function closeLeafOf(c, via) {
       menu.uiFrom = 3;
       d.rop3MenuUi = `3->${menu.ui.gmUiState}:leaf-close`;
     }
-    const closeMot = ROP3_MENU_CLOSE_PAPER[pm];
+    const closeMot = /** @type {any} */ (ROP3_MENU_CLOSE_PAPER)[pm];
     if (closeMot !== undefined) {
       menu.paper.changePaperState(closeMot);
       d.rop3MenuPaper = `${closeMot}:closing`;
@@ -794,7 +797,7 @@ function closeLeafOf(c, via) {
 }
 
 /**
- * QuickMenu_OnMsgOpen @0x89de0..0x89df4 returns before ANY mutation
+ * QuickMenu_OnMsgOpen 0x89de0..0x89df4 returns before ANY mutation
  * when the live cursor is hidden or type 2, including the open counter.
  * @param {any} c
  * @returns {boolean}
@@ -818,10 +821,11 @@ function openMissionLeaf(c, leaf) {
   // MissionMenu_OnMsgOpen(1) @0x87998 (in game): Init (setMenu(3,5,20) +
   // setPage(15)), _iOpenMission, CMEff (0,0xf)/(1,0x11), paper 0xf.
   leaf.nb = nbMissionOpen({
+    /** @param {any} i */
     getSwitch: (i) => c.rop3SafeSwitch(() => getSwitchMissionRop3(g, i)) ?? 0,
     inGame: true,
   });
-  leaf.paper = createPaperMachine({ skipAnim: () => c.rop3OptionCells()[8] === 1 });
+  leaf.paper = createPaperMachine(/** @type {any} */ ({ skipAnim: () => c.rop3OptionCells()[8] === 1 }));
   leaf.paper.changePaperState(leaf.nb.paperOpen);
   try { ROP3W.cursorSetShow(vmSessionOf(c)?.world3, 0); } catch { /* expected: no world loaded */ } // Cursor_setShow(0) @0x87ac4
   return { title, extra };
@@ -837,7 +841,7 @@ function readMiniMapGoalLabel(c, goalIdx) {
     const catalogs = catalogsOf(c);
     const panel = catalogs ? getGoalPanel(catalogs, goalIdx) : null;
     if (!panel) return null;
-    return panel.placeholder ? `dashes:${panel.dashes.length}` : String(panel.title);
+    return panel.placeholder ? `dashes:${/** @type {any} */ (panel.dashes).length}` : String(panel.title);
   } catch { /* expected: goal panel row absent from the catalog */ return null; }
 }
 
@@ -867,7 +871,7 @@ function openMiniMapLeaf(c, leaf) {
   const goal = readMiniMapGoalLabel(c, goalIdx);
   const extra = `miniIdx:${idx}:floor:${open.floor}:mot:${open.mot}:goal:${goal ?? 'none'}`;
   leaf.nb = { ...open, goal: goalIdx };
-  leaf.paper = createPaperMachine({ skipAnim: () => c.rop3OptionCells()[8] === 1 });
+  leaf.paper = createPaperMachine(/** @type {any} */ ({ skipAnim: () => c.rop3OptionCells()[8] === 1 }));
   leaf.paper.changePaperState(open.paperOpen);
   try { ROP3W.cursorSetShow(vmSessionOf(c)?.world3, 0); } catch { /* expected: no world loaded */ } // Cursor_setShow(0) @0x86e78
   return { title, extra };
@@ -882,10 +886,11 @@ function openCharLeaf(c, leaf) {
   const g = gameOf(c);
   const title = c.rop3ShellCatalog(getCharName, 0);
   // CharMenu_OnMsgOpen(1) @0x34064: init(1) over the live switch bank.
-  const { ids } = nbCountEnableChar(1, {
+  const { ids } = nbCountEnableChar(1, /** @type {any} */ ({
     inGame: true,
+    /** @param {any} i */
     getSwitchChar: (i) => c.rop3SafeSwitch(() => getSwitchCharRop3(g, i)) ?? 0,
-  });
+  }));
   const char = nbCharOpen({ ids, inGame: true });
   // CharMenu_OnMsgOpen(1) @0x34148: stuSetPage(3) + attach 4/5 from the cursor.
   leaf.nb = { view: 'char', char, charTouchPage: char.mm.cur >= char.mm.perPage ? 5 : 4 };
@@ -948,10 +953,10 @@ function openTimelineLeaf(c, leaf) {
     view: 'timeline',
     tl: nbTimeLineOpen({ quick: false, charCurIdx: g?.timeCharCurIdx | 0, timeCurIdx: g?.timeTimeCurIdx | 0 }),
   };
-  leaf.paper = createPaperMachine({
+  leaf.paper = createPaperMachine(/** @type {any} */ ({
     inGame: () => c.state.session.gameStarted,
     skipAnim: () => c.rop3OptionCells()[8] === 1,
-  });
+  }));
   leaf.paper.changePaperState(9); // TimeLine_OnMsgOpen @0x54fac: GameMenu_changePaperState(9)
   maybePauseTitleTimeline(c, g);
   return { title, extra };
@@ -969,10 +974,10 @@ function openSysLeaf(c, leaf) {
   // _iSaveStep on EVERY entry: a notice parked by the CLR bypass is
   // cancelled, never resumed.
   try { savesOf(c)?.sysMenuOpen?.(); } catch { /* expected: adapter without saves */ }
-  leaf.paper = createPaperMachine({
+  leaf.paper = createPaperMachine(/** @type {any} */ ({
     inGame: () => c.state.session.gameStarted,
     skipAnim: () => c.rop3OptionCells()[8] === 1,
-  });
+  }));
   leaf.paper.changePaperState(9); // SysMenu_OnMsgOpen @0x55698
   leaf.cursor = 0;
   leaf.cm = { action: 1, cell: 0 };
@@ -980,8 +985,8 @@ function openSysLeaf(c, leaf) {
 }
 
 /**
- * T_D_GM pages the sub-pages set (stuSetPage: OptSndMenu @0x53bd4 0x11 —
- * the on/off page —, OptGrpMenu @0x52fe8 0x12, OptSpdMenu @0x52eb0 0x13).
+ * T_D_GM pages the sub-pages set (stuSetPage: OptSndMenu 0x53bd4 0x11 —
+ * the on/off page —, OptGrpMenu 0x52fe8 0x12, OptSpdMenu 0x52eb0 0x13).
  * Canonical constant: `ROP3_OPT_TD_PAGE` in `./state.js`.
  * @param {any} c
  * @param {any} leaf
@@ -1067,8 +1072,8 @@ function openItemLeaf(c, leaf) {
 function publishLeafOpen(c, kind, title, extra) {
   const shell = shellOf(c);
   const d = c.canvas.dataset;
-  const native = ROP3_LEAF_NATIVE[kind] ?? null;
-  const mot = native && PAPER_OPEN_MOTIONS[native] !== undefined ? PAPER_OPEN_MOTIONS[native] : -1;
+  const native = /** @type {any} */ (ROP3_LEAF_NATIVE)[kind] ?? null;
+  const mot = native && /** @type {any} */ (PAPER_OPEN_MOTIONS)[native] !== undefined ? /** @type {any} */ (PAPER_OPEN_MOTIONS)[native] : -1;
   const trail = mot === -1 ? ['hidden'] : c.rop3SettlePaper(createPaperMachine({}), mot);
   d.rop3Leaf = kind;
   if (title !== null) d.rop3LeafTitle = title;
@@ -1097,7 +1102,7 @@ function openLeafOf(c, kind, options) {
   if (kind === 'item' && isItemLeafGated(c)) return 'gated';
   shell.leaf = { kind, cursor: 0, fromMenu, touchGen: 0 };
   c.state.shell.shellPendingTap = null;
-  const opener = LEAF_OPENERS[kind];
+  const opener = /** @type {any} */ (LEAF_OPENERS)[kind];
   const result = opener ? opener(c, shell.leaf) : { title: null, extra: null };
   publishLeafOpen(c, kind, result.title, result.extra);
   return `leaf:${kind}`;
@@ -1181,7 +1186,7 @@ function preGameSelectTabOf(c, tab, via) {
   if (shell.leaf) c.rop3CloseLeaf(`leaf:${via}`);
   shell.menu = null;
   gameMenuOf(c).cur = tab;
-  const action = PREGAME_TAB_ACTIONS[tab];
+  const action = /** @type {any} */ (PREGAME_TAB_ACTIONS)[tab];
   return action ? action(c) : 'none';
 }
 
@@ -1209,8 +1214,8 @@ function openTabLeafOf(c, tab) {
   if (menu) { menu.closing = null; menu.ui.changeGmUiState(5); menu.uiFrom = 5; }
   const out = c.rop3OpenLeaf(kind, { fromMenu: true });
   if (menu) {
-    const native = ROP3_LEAF_NATIVE[kind];
-    const mot = PAPER_OPEN_MOTIONS[native];
+    const native = /** @type {any} */ (ROP3_LEAF_NATIVE)[kind];
+    const mot = /** @type {any} */ (PAPER_OPEN_MOTIONS)[native];
     menu.paper.changePaperState(mot);
     d.rop3MenuPaper = `${mot}:restart`;
   }
@@ -1219,7 +1224,7 @@ function openTabLeafOf(c, tab) {
 }
 
 /**
- * GameMenu_checkTouchPoint @0x565d8 host side: pages 0/1/2 (GameMenu_OnMsgOpen @0x591dc-@0x591f8)
+ * GameMenu_checkTouchPoint 0x565d8 host side: pages 0/1/2 (GameMenu_OnMsgOpen 0x591dc-0x591f8)
  * through the committed outcome table (cursor moves to state 4, same-tab or 15007 emits -5,
  * 15005/15006 close with -16).
  * @param {any} c
@@ -1240,11 +1245,11 @@ function gameMenuTapOf(c, lx, ly) {
     d.rop3MenuKey = 'miss';
     return 'miss';
   }
-  const out = gameMenuActOutcome(act, {
+  const out = gameMenuActOutcome(act, /** @type {any} */ ({
     state: menu.ui.gmUiState,
     selectPopup: c.rop3SelectPopupLive(),
     currentTab: menu.tab,
-  }); // GameMenu_checkTouchPoint @0x5664c-@0x56664: acts > 15002 dropped over a select
+  })); // GameMenu_checkTouchPoint @0x5664c-@0x56664: acts > 15002 dropped over a select
   if (out.kind === 'drop') {
     d.rop3MenuKey = `drop:${act}`;
     return 'drop';
@@ -1266,9 +1271,9 @@ function gameMenuTapOf(c, lx, ly) {
 }
 
 /**
- * GameMenu_KeyPressed LEFT/RIGHT arm @0x56548-@0x565a4: refused while the menu closes (gmUiState 2,
- * @0x56550-@0x56558), MenuFrame_keyLeftRight over the five tabs (@0x5656c), [U-GM] the select-popup
- * snap 3 -> 0 / 4 -> 2 (@0x56570-@0x56598), then changeGmUiState(4) (@0x5659c-@0x565a4).
+ * GameMenu_KeyPressed LEFT/RIGHT arm 0x56548-0x565a4: refused while the menu closes (gmUiState 2,
+ * 0x56550-0x56558), MenuFrame_keyLeftRight over the five tabs (0x5656c), [U-GM] the select-popup
+ * snap 3 -> 0 / 4 -> 2 (0x56570-0x56598), then changeGmUiState(4) (0x5659c-0x565a4).
  * @param {any} c
  * @param {boolean} goRight
  * @returns {string}
@@ -1308,9 +1313,9 @@ function gameMenuLeftRightOf(c, goRight) {
 }
 
 /**
- * GameMenu_LeftRight @0x56318 (CharMenu / KeywordMenu / TimeLine / SysMenu '1'/'3' and the
- * OptMainMenu trace): MenuFrame_keyLeftRight @0x56348, [U-GM] the select-popup snap
- * (@0x5634c-@0x56380), then GameMenu_select(cursor) @0x56390.
+ * GameMenu_LeftRight 0x56318 (CharMenu / KeywordMenu / TimeLine / SysMenu '1'/'3' and the
+ * OptMainMenu trace): MenuFrame_keyLeftRight 0x56348, [U-GM] the select-popup snap
+ * (0x5634c-0x56380), then GameMenu_select(cursor) 0x56390.
  * @param {any} c
  * @param {boolean} goLeft
  * @returns {string}
@@ -1323,13 +1328,14 @@ function leafLeftRightOf(c, goLeft) {
 
 /**
  * [rop3-host-r4]
- * SysMenu_select @0x5674c for the cursor row (tap on the cursor row, or OK).
+ * SysMenu_select 0x5674c for the cursor row (tap on the cursor row, or OK).
  * @param {any} c
  * @param {number} r
  * @returns {string}
  */
 function sysActivateOf(c, r) {
   const d = c.canvas.dataset;
+  /** @type {any} */
   const row = ROP3_SYS_ROWS[r] ?? null;
   d.rop3MenuKey = `leaf:sys:row:${row?.action ?? r}`;
   if (row?.action === 'resume') {
@@ -1382,11 +1388,11 @@ function sysActivateOf(c, r) {
 }
 
 /**
- * [P3-C27 A-01] HelpMenu_setText @0x527fc -> MenuFrame_initPageText @0x781ac:
- * Text_getText(2, page + 1) @0x52848 wrapped at width 0xc6 (@0x528a4) via
- * HF_GetLineCount @0x782ec -> _pageText.lines @0x782f0, _pageText.scroll := 0
- * @0x78250, _pageText.maxScroll @0x7826c-@0x7828c (step 6 when _iOptionSel[7]==1
- * else 2 @0x7824c-@0x78264). Synchronous on open and every key/tap page change.
+ * [P3-C27 A-01] HelpMenu_setText 0x527fc -> MenuFrame_initPageText 0x781ac:
+ * Text_getText(2, page + 1) 0x52848 wrapped at width 0xc6 (0x528a4) via
+ * HF_GetLineCount 0x782ec -> _pageText.lines 0x782f0, _pageText.scroll := 0
+ * 0x78250, _pageText.maxScroll 0x7826c-0x7828c (step 6 when _iOptionSel[7]==1
+ * else 2 0x7824c-0x78264). Synchronous on open and every key/tap page change.
  * @param {any} c
  * @param {number} page
  * @returns {number}
@@ -1415,8 +1421,8 @@ function helpSetTextOf(c, h, page) {
 }
 
 /**
- * SysMenu_select row 2 @0x567b8: HelpMenu_OnMsgOpen(1) @0x52cdc (paper
- * 0xa @0x52d08, 8 pages, page 0 text) + changeGmUiState(7) @0x567c8.
+ * SysMenu_select row 2 0x567b8: HelpMenu_OnMsgOpen(1) 0x52cdc (paper
+ * 0xa 0x52d08, 8 pages, page 0 text) + changeGmUiState(7) 0x567c8.
  * @param {any} c
  * @returns {string} `'subleaf:help'`.
  */
@@ -1439,9 +1445,9 @@ function mountSysHelpOf(c) {
 }
 
 /**
- * HelpMenu_KeyPressed -16 @0x595e4: DetailMenu_Close @0x59224 ->
- * GameMenu_closePaperMot @0x521f8 (0xe -> 0xb, settling back to the
- * SysMenu sheet 0xd) then SysMenu_OnMsgOpen(0) @0x555cc (state 9,
+ * HelpMenu_KeyPressed -16 0x595e4: DetailMenu_Close 0x59224 ->
+ * GameMenu_closePaperMot 0x521f8 (0xe -> 0xb, settling back to the
+ * SysMenu sheet 0xd) then SysMenu_OnMsgOpen(0) 0x555cc (state 9,
  * changeCMCursorEff(0, 1)).
  * @param {any} c
  * @param {string} via
@@ -1459,11 +1465,11 @@ function closeSysHelpOf(c, via) {
     leaf.touchGen = (leaf.touchGen ?? 0) + 1;
   }
   if (menu) {
-    const next = ROP3_CLOSE_PAPER[menu.paper.paperMot];
+    const next = /** @type {any} */ (ROP3_CLOSE_PAPER)[menu.paper.paperMot];
     if (next !== undefined) menu.paper.changePaperState(next);
     menu.ui.changeGmUiState(9); menu.uiFrom = 9;
   } else if (leaf?.paper) {
-    const next = ROP3_CLOSE_PAPER[leaf.paper.paperMot];
+    const next = /** @type {any} */ (ROP3_CLOSE_PAPER)[leaf.paper.paperMot];
     if (next !== undefined) leaf.paper.changePaperState(next);
   }
   const d = c.canvas.dataset;
@@ -1473,8 +1479,8 @@ function closeSysHelpOf(c, via) {
 }
 
 /**
- * ORIGINAL-BUG P3-S07-19: DetailMenu_Close @0x59224 returns to GameMenu strip
- * and GameMenu_Close @0x5671c calls GameFrame_SetElementFunc with no game
+ * ORIGINAL-BUG P3-S07-19: DetailMenu_Close 0x59224 returns to GameMenu strip
+ * and GameMenu_Close 0x5671c calls GameFrame_SetElementFunc with no game
  * world loaded
  * @param {any} c
  * @param {string} via
@@ -1484,18 +1490,20 @@ function detailMenuCloseOf(c, via) {
   const gm = gameMenuOf(c);
   const cur = gm.cur;
   const box = createMenuTabBox(c);
-  const ui = createGmUiMachine({
+  /** @type {any} */
+  const ui = createGmUiMachine(/** @type {any} */ ({
     tab: () => box.tab,
     skipAnim: () => c.rop3OptionCells()[8] === 1,
     selectPopup: () => false,
-  });
-  const paper = createPaperMachine({
+  }));
+  /** @type {any} */
+  const paper = createPaperMachine(/** @type {any} */ ({
     inGame: () => c.state.session.gameStarted,
     skipAnim: () => c.rop3OptionCells()[8] === 1,
-  });
+  }));
   ui.changeGmUiState(3); // GameMenu_changeGmUiState(3) @0x59270
   const prevMot = shellOf(c).leaf?.paper?.paperMot ?? 0xd;
-  const closeMot = ROP3_CLOSE_PAPER[prevMot] ?? 0x0c;
+  const closeMot = /** @type {any} */ (ROP3_CLOSE_PAPER)[prevMot] ?? 0x0c;
   paper.changePaperState(closeMot); // GameMenu_closePaperMot @0x521f8
   const shell = shellOf(c);
   shell.leaf = null;
@@ -1509,7 +1517,7 @@ function detailMenuCloseOf(c, via) {
 }
 
 /**
- * SysMenu_select row 3 @0x567a8: QuitGame_OnMsgOpen @0x526e8 (_isYesNoLSel
+ * SysMenu_select row 3 0x567a8: QuitGame_OnMsgOpen 0x526e8 (_isYesNoLSel
  * := 0 — 아니오 under the cursor — changeCMCursorEff(0, 3), paper 0xa)
  * + changeGmUiState(7).
  * @param {any} c
@@ -1535,7 +1543,7 @@ function mountSysQuitAskOf(c) {
 }
 
 /**
- * GameData_loadOptData @0x4dbac: the "o_g" cells (or the migrated lane /
+ * GameData_loadOptData 0x4dbac: the "o_g" cells (or the migrated lane /
  * setFirst), each run through OptMainMenu_setValue — cells 0..2 land on
  * the audio adapter silently, cell 6 is the stored default fps.
  * @param {any} c
@@ -1658,7 +1666,7 @@ function optTracePaper(menu, name, arg) {
       if (menu) { menu.ui.changeGmUiState(arg); menu.uiFrom = arg; }
       return true;
     case 'GameMenu_closePaperMot': {
-      const next = menu ? ROP3_CLOSE_PAPER[menu.paper.paperMot] : undefined;
+      const next = menu ? /** @type {any} */ (ROP3_CLOSE_PAPER)[menu.paper.paperMot] : undefined;
       if (next !== undefined) menu.paper.changePaperState(next);
       return true;
     }
@@ -1734,11 +1742,11 @@ function optKeyNativeOf(c, key, via) {
   const menu = shell.menu;
   if (!st || !menu) return 'none';
   const prevPage = st.page;
-  const calls = rop3OptKey(st, key, {
+  const calls = rop3OptKey(st, key, /** @type {any} */ ({
     paperMot: menu.paper.paperMot,
     isMoving: isMovingPaperMot,
     policy: c.patchPolicy ?? null,
-  });
+  }));
   // stuSetPage @0x90154 -> MainFrame_ElementPointXY @0x6e298 -> MainFrame_initTouchPoint @0x6e1d8 -> stuInitActCode: an Options page change drops the stored act (a new touch-page generation)
   if (st.page !== prevPage) leaf.touchGen = (leaf.touchGen ?? 0) + 1;
   return c.rop3OptExec(calls, via);

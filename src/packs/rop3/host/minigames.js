@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host minigame lane.
  *
  * Extracted from `src/packs/rop3/index.js` lines 5571-6090 (Wave 3 Stage
@@ -130,7 +131,7 @@ function isRop3VerticalReleaseKey(key) {
 }
 
 /**
- * Host input liveness: v6 lambda188 @0x3cea8 readiness plus the pack-3 hidden
+ * Host input liveness: v6 lambda188 0x3cea8 readiness plus the pack-3 hidden
  * and resume-pending gates.
  * @param {any} c
  * @returns {boolean}
@@ -141,8 +142,8 @@ function rop3InputLive(c) {
 }
 
 /**
- * v6 touch admission (mid 197 @0x3c878): a touch UP is delivered only for a
- * tracked DOWN. MainFrame_PointRelease @0x6db38-0x6db70 delivers strictly to
+ * v6 touch admission (mid 197 0x3c878): a touch UP is delivered only for a
+ * tracked DOWN. MainFrame_PointRelease 0x6db38-0x6db70 delivers strictly to
  * the active owner; with `_isInKeyReleasedMenu` set it releases only the four
  * vertical direction codes (-1, -2, 0x32, 0x38). Horizontal codes survive.
  * @param {any} c
@@ -204,8 +205,8 @@ function rop3ReleaseTrackedTouchHold(c, event = null) {
 }
 
 /**
- * MiniGame_LoadRes @0x7d0c4 reads t/T_MINI as bank 4 and t/T_TOUCH_MINI as
- * bank 0xb; DrawPopUp @0x7adec reads bank 0xb on the shipped touch build
+ * MiniGame_LoadRes 0x7d0c4 reads t/T_MINI as bank 4 and t/T_TOUCH_MINI as
+ * bank 0xb; DrawPopUp 0x7adec reads bank 0xb on the shipped touch build
  * (`_isTouchPhone = 1`). Fail closed on a malformed bank.
  * @param {any} json
  * @returns {any}
@@ -214,6 +215,7 @@ function parseRoP3MiniTexts(json) {
   if (!json || json.format !== 'roomofprey3-linked-text-v1') {
     throw new Error('rop3 minigame texts: unexpected linked-text.json format');
   }
+  /** @type {Record<string, any>} */
   const out = {};
   for (const name of ['t/T_MINI', 't/T_TOUCH_MINI']) {
     const bank = json.banks?.[name];
@@ -258,13 +260,13 @@ async function ensureRop3MiniTexts(c) {
     c.state.art.miniTexts = parseRoP3MiniTexts(await fetchJson('linked-text.json'));
   } catch (error) {
     /* expected: a missing/malformed linked-text bank degrades to no popup card strings */
-    c.canvas.dataset.rop3MiniTextError = String(error?.message ?? error);
+    c.canvas.dataset.rop3MiniTextError = String(/** @type {any} */ (error)?.message ?? error);
     c.state.art.miniTexts = null;
   }
 }
 
 /**
- * Map_loadMapImage @0x76f78 of the origin room: ids 0x11/0x21/0x26 load
+ * Map_loadMapImage 0x76f78 of the origin room: ids 0x11/0x21/0x26 load
  * 0x10/0x20/5 mirrored (DM_ConvertImageMirror 8); 3/13/0x30 are
  * GM_LoadDoubleImage (row + mirrored row, painted by the minigame painter).
  * @param {any} c
@@ -274,7 +276,7 @@ function rop3MiniRoomEnv(c) {
   const scene = c.rop3.pack3.scenario?.byScene?.get(c.rop3.session.mapId);
   const id = Number.isInteger(scene?.imageId) ? scene.imageId : null;
   if (id === null) return { roomImage: null, roomMirror: 0 };
-  const remap = { 0x11: 0x10, 0x21: 0x20, 0x26: 5 }[id];
+  const remap = /** @type {any} */ ({ 0x11: 0x10, 0x21: 0x20, 0x26: 5 })[id];
   // 3 / 0xd / 0x30: GM_LoadDoubleImage @0x5c6a4 (@0x76fe8-0x77004, @0x77054):
   // each row is the record row followed by its horizontal mirror (2W wide).
   return { roomImage: `mt/IMG_M_${String(remap ?? id).padStart(2, '0')}`, roomMirror: remap === undefined ? 0 : 8,
@@ -368,7 +370,7 @@ async function ensureRoP3MiniArt(c, slot, pending) {
   const roomName = rop3MiniRoomEnv(c).roomImage;
   if (roomName && manifest.recordByName.get(roomName)) await loadRop3MiniRecord(c, manifest, roomName, images); // ctx+0x30 room image
   const back = Number.isInteger(pending?.backImgIdx) ? pending.backImgIdx : -1;
-  if (back !== -1) await loadRop3MiniRecord(c, manifest, imbRecordRoP3(back), images); // room imb backdrop (slot 7 parks with −1: skipped)
+  if (back !== -1) await loadRop3MiniRecord(c, manifest, /** @type {any} */ (imbRecordRoP3(back)), images); // room imb backdrop (slot 7 parks with −1: skipped)
   const { sprites, spriteImages } = await loadRop3MiniSpriteArt(c, manifest, slot, images);
   await ensureRop3MiniTexts(c);
   return {
@@ -397,7 +399,7 @@ function createRop3MiniStu(c, slot) {
     return stu;
   } catch (error) {
     /* expected: a missing tap bank keeps keys playable while taps fail closed */
-    c.canvas.dataset.rop3MiniError = String(error?.message ?? error);
+    c.canvas.dataset.rop3MiniError = String(/** @type {any} */ (error)?.message ?? error);
     return null; // keys still play; taps need the zone bank
   }
 }
@@ -422,10 +424,10 @@ function createRop3MiniRecord(c, pending) {
     createCtx.showY = typeof c.state.world.nav?.view?.showY === 'number' ? c.state.world.nav.view.showY : createCtx.dpy;
     createCtx.touch = 1;
     state = createRoP3MiniGame(slot, createCtx);
-    if (state && typeof state === 'object' && typeof c.patchPolicy !== 'undefined') state.policy = c.patchPolicy;
+    if (state && typeof state === 'object' && typeof c.patchPolicy !== 'undefined') /** @type {any} */ (state).policy = c.patchPolicy;
   } catch (error) {
     /* expected: minigameCreateCtx throws BY DESIGN when the answer/rng seam is unavailable */
-    c.canvas.dataset.rop3MiniError = String(error?.message ?? error);
+    c.canvas.dataset.rop3MiniError = String(/** @type {any} */ (error)?.message ?? error);
     return null;
   }
   return { slot, state, stu: createRop3MiniStu(c, slot), createCtx };
@@ -502,7 +504,7 @@ async function loadRop3MiniArt(c, mini, pending) {
     c.canvas.dataset.rop3MiniLoad = 'ready';
   } catch (error) {
     /* expected: a failed art fetch keeps input live and publishes the missing art */
-    c.canvas.dataset.rop3MiniError = String(error?.message ?? error);
+    c.canvas.dataset.rop3MiniError = String(/** @type {any} */ (error)?.message ?? error);
     // Fail open on INPUT only (the port's "keys still play" stance for a missing tap bank): a broken art
     // fetch must not soft-lock the parked script; the painter keeps publishing the missing art.
     if (c.state.mini.active === mini) {
@@ -563,9 +565,9 @@ function publishRoP3MiniState(c) {
     slot: s.slot, family: s.family, popup: s.popup, done: !!s.done, success: !!s.success,
   };
   for (const key of ['gauge', 'combo', 'attempts', 'cursor', 'held', 'count', 'armed', 'variant']) {
-    if (typeof s[key] === 'number' || typeof s[key] === 'boolean') view[key] = s[key];
+    if (typeof /** @type {any} */ (s)[key] === 'number' || typeof /** @type {any} */ (s)[key] === 'boolean') /** @type {any} */ (view)[key] = /** @type {any} */ (s)[key];
   }
-  if (s.timer) view.timerMs = rop3MiniTimerRemaining(s);
+  if (s.timer) /** @type {any} */ (view).timerMs = rop3MiniTimerRemaining(s);
   c.canvas.dataset.rop3MiniState = JSON.stringify(view);
   // The live zone bank the case taps: attached stu pages with act codes
   // and origin-relative rects (logical point = page origin + rect).
@@ -805,7 +807,7 @@ async function resolveRoP3Minigame(c, s) {
   const outcome = s.success ? 'success' : 'failure';
   const d = c.canvas.dataset;
   d.rop3MiniDone = '1';
-  disposeRoP3MiniGame(s);
+  /** @type {any} */ (disposeRoP3MiniGame)(s);
   c.state.mini.active = null;
   try {
     // S13-02: MiniGame_ExitMiniGame @0x7d538 arms _mapToLoad(origin) and
@@ -830,7 +832,7 @@ async function resolveRoP3Minigame(c, s) {
   } catch (error) {
     /* expected: a failing resolve seam surfaces on the dataset instead of throwing into the step tail */
     d.rop3MiniOutcome = 'error';
-    d.rop3MiniError = String(error?.message ?? error);
+    d.rop3MiniError = String(/** @type {any} */ (error)?.message ?? error);
   }
 }
 
@@ -843,7 +845,7 @@ async function resolveRoP3Minigame(c, s) {
  */
 function readRop3MiniRoomClock(c, lcd) {
   try {
-    return describeChapterClock(c.rop3.session.game, lcd, 'minigame', null, { policy: c.patchPolicy });
+    return /** @type {any} */ (describeChapterClock)(c.rop3.session.game, lcd, 'minigame', null, { policy: c.patchPolicy });
   } catch {
     /* expected: the chapter clock description is optional for the minigame painter */
     return null;
@@ -851,7 +853,7 @@ function readRop3MiniRoomClock(c, lcd) {
 }
 
 /**
- * MissionData_drawPop retained overlay: MainFrame_Render @0x6e654-@0x6e674 draws
+ * MissionData_drawPop retained overlay: MainFrame_Render 0x6e654-0x6e674 draws
  * the active owner first, then the popup. The overlay is composited after the
  * minigame repaint without advancing it for extra browser paints.
  * @param {any} c
@@ -909,7 +911,7 @@ function paintRoP3MiniFrame(c) {
     d.rop3MiniArt = 'painted';
   } catch (error) {
     /* expected: a painter failure surfaces on the dataset without poisoning the pump */
-    d.rop3MiniError = String(error?.message ?? error);
+    d.rop3MiniError = String(/** @type {any} */ (error)?.message ?? error);
   }
 }
 
@@ -917,7 +919,7 @@ function paintRoP3MiniFrame(c) {
  * [audit-J1] Native keypad code for a keyboard event (RoP3 mount parity).
  * Host convention (PC numpad 789/456/123): browser 2 = DOWN, 8 = UP for
  * direction-reading families (Ana, Grasp); number-reading families (Digi,
- * Puzzle) keep the literal digit (native GameFrame_KeyProcess @0x3d784 /
+ * Puzzle) keep the literal digit (native GameFrame_KeyProcess 0x3d784 /
  * contract.js).
  * @param {any} c
  * @param {any} event

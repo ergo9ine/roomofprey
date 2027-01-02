@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) in-game HUD band — `GameFrame_drawUIBack` @0x50710 /
+// @ts-check
+/* GAME-PACK 3 (RoP3) in-game HUD band — `GameFrame_drawUIBack` @0x50710 /
  *  `GameFrame_drawGameBotUI` @0x50cc8 / `GameFrame_drawGameSituation` @0x50ac8
  *  (the situation strip, [P3-C23]) / `GameFrame_drawTitle` + the six
  *  `td/T_D_IG` page-0 touch zones.
@@ -55,9 +56,9 @@ import {
 } from '../resources/hud-descriptor.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 
-const rop3Change255Alpha = (p) => Math.trunc((p * 255) / 100);
+const rop3Change255Alpha = (/** @type {any} */ p) => Math.trunc((p * 255) / 100);
 
-function hudCenterTextAlpha(op, art, opts) {
+function hudCenterTextAlpha(/** @type {any} */ op, /** @type {any} */ art, /** @type {any} */ opts) {
   const policy = opts?.policy ?? art?.policy ?? op?.policy ?? null;
   const raw = op.alphaByte ?? op.alpha255 ?? 255;
   if (raw === 255) return 255;
@@ -66,15 +67,15 @@ function hudCenterTextAlpha(op, art, opts) {
   return applyRoP3Patch(policy, 'ROP3-B31', 'hud:hfSetAlphaScale', { alpha: raw }) ? rop3Change255Alpha(raw) : raw;
 }
 
-/** _lcdG metrics (DM_Initialize @0x3f5e0): 240x400, CX/CY = 120/200. */
-/** The T_D_IG page id the HUD band lives on (page 0 — `GameFrame_SetElementFunc`
+/* _lcdG metrics (DM_Initialize @0x3f5e0): 240x400, CX/CY = 120/200. */
+/* The T_D_IG page id the HUD band lives on (page 0 — `GameFrame_SetElementFunc`
  *  @0x50470 `stuInitWithResource("td/T_D_IG")` + `stuSetPage(0)` @0x50480). */
-/** `GameFrame_checkTouchPoint` @0x4f808 act -> synthetic key (acts 15000..15006,
+/* `GameFrame_checkTouchPoint` @0x4f808 act -> synthetic key (acts 15000..15006,
  *  index = act - 15000, `cmp r0,#6`; act 15004 inert @0x4f864). */
-/** `GameFrame_KeyProc` @0x50ed8 — synthetic key semantics: 0x31 GameData_initUseChar
+/* `GameFrame_KeyProc` @0x50ed8 — synthetic key semantics: 0x31 GameData_initUseChar
  *  @0x5112c, 0x33 QuickMenu_OnMsgOpen @0x5111c, 0x37 MissionMenu_OnMsgOpen @0x510f4,
  *  0x39 MiniMap_OnMsgOpen @0x51148, -16 GameMenu_OnMsgOpen @0x511bc, 0x2a situation. */
-/** ERRATA §4 — dead `MainFrame_checkPointSoftKey @0x6df20` (0x2a/0x23, 0 refs;
+/* ERRATA §4 — dead `MainFrame_checkPointSoftKey @0x6df20` (0x2a/0x23, 0 refs;
  *  mutual exclusion is by td/ blob lifetime via `stuRelease @0x90198`). */
 export {
   ROP3_HUD_LCD,
@@ -87,12 +88,12 @@ export {
 /** Build the HUD zone map straight off a DECODED `td/T_D_IG` resource
  *  (page 0) — every rect is bank data, never a literal. Returns
  *  [{act, key, x1,y1,x2,y2 (absolute, half-open hit)}] in bank order. */
-export function hudZoneMap(decodedIG) {
+export function hudZoneMap(/** @type {any} */ decodedIG) {
   const page = decodedIG?.pages?.[ROP3_HUD_PAGE];
   if (!page) throw new RangeError('rop3 hud: decoded T_D_IG has no page 0');
-  return page.zones.map((z) => Object.freeze({
+  return page.zones.map((/** @type {any} */ z) => Object.freeze({
     act: z.act,
-    key: Object.prototype.hasOwnProperty.call(ROP3_HUD_ACT_TO_KEY, z.act) ? ROP3_HUD_ACT_TO_KEY[z.act] : null,
+    key: Object.prototype.hasOwnProperty.call(ROP3_HUD_ACT_TO_KEY, z.act) ? (/** @type {any} */ (ROP3_HUD_ACT_TO_KEY))[z.act] : null,
     x1: z.absX1, y1: z.absY1, x2: z.absX2, y2: z.absY2,
   }));
 }
@@ -102,10 +103,10 @@ export function hudZoneMap(decodedIG) {
 /** The band's vertical extent, derived from the BANK: the four centre zones
  *  start at y=370 and the side softkeys at y=374, all run to 400 — so
  *  bandTop = min(zone.absY1) over page 0. No magic number. */
-export function hudBandRect(decodedIG) {
+export function hudBandRect(/** @type {any} */ decodedIG) {
   const zones = hudZoneMap(decodedIG);
-  const top = Math.min(...zones.map((z) => z.y1));
-  const bottom = Math.max(...zones.map((z) => z.y2));
+  const top = Math.min(...zones.map((/** @type {any} */ z) => z.y1));
+  const bottom = Math.max(...zones.map((/** @type {any} */ z) => z.y2));
   return Object.freeze({ x: 0, y: top, w: ROP3_HUD_LCD.W, h: bottom - top });
 }
 
@@ -145,7 +146,7 @@ export function hudBandRect(decodedIG) {
  *  @0x91be0: #c7bdad -> #c6bead, #2d2b27 -> #292821). */
 export { ROP3_HUD_GB };
 
-/** [p3-G2] `GameFrame_drawTitle @0x4f978` — the in-room map-title banner.
+/* [p3-G2] `GameFrame_drawTitle @0x4f978` — the in-room map-title banner.
  *  State byte `_eventManager+0x41c` (the VM's `game.titleBannerStep`, armed 0
  *  by op62 / `GameFrame_loadTitleImg @0x4fbe0`, +1 per rendered frame, freed
  *  @0x4fa34-3c with `strb -1,[0x41c]`). Every state 0..20 tail-calls
@@ -177,7 +178,7 @@ export { ROP3_HUD_GB };
 export { ROP3_HUD_BANNER };
 
 // [p3-G2]
-/**
+/*
  * Per-frame band plan — `GameFrame_drawGameBotUI @0x50cc8` is exactly
  * `drawUIBack(CX, y, 1)` + `drawUIBack(lcdW, y, 2)` with
  * y = lcdH - Gbm_getHeight(_cGUIImage, 0x16) (@0x50cf0-0x50cf4): the mode-1
@@ -206,7 +207,7 @@ export { ROP3_HUD_BANNER };
  * Ops: {kind:'gbmEffect', x, y, anchor, mode} mode-1 pair (mode word 0x10
  * plain / 8 H-mirror), {kind:'gbm', x, y, anchor}, {kind:'outlineText'}.
  */
-export function describeHudBandDraw({
+export function describeHudBandDraw(/** @type {any} */ {
   decodedIG, charName = null, barHeight = null, frameWidth = null, touch = true,
   selectPopupOpen = false, dialogueOwner = false, eventOwner = false, curUserIsHero = false,
   lcd = ROP3_HUD_LCD,
@@ -224,7 +225,7 @@ export function describeHudBandDraw({
   const w16 = Number.isInteger(frameWidth) && frameWidth > 0 ? frameWidth : 120; // Gbm_getWidth(_cGUIImage,0x16) @0x50830 — staged child 0x16 is 120x30 (IHDR)
   const y = lcd.H - h16; // @0x50cf0-2c rsb y = lcdH - H16 (LIVE [lcdG,#0x4e])
   const gb = ROP3_HUD_GB;
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   if (!selectPopupOpen) { // @0x50cf8/0x50d0c bl isSelectPopup; bne 0x50d24 — skips the mode-1 block only
     const half = h16 >> 1;
     ops.push(Object.freeze({ kind: 'gbmEffect', record: gb.record, child: gb.framePair, x: lcd.CX - (w16 >> 1), y: y + half, anchor: 0x12, mode: gb.framePassModes[0] })); // @0x508ac x=CX-(W16>>1), @0x508b0 mode word 0x10, @0x508e0 anchor 0x12
@@ -255,7 +256,7 @@ export function describeHudBandDraw({
   return Object.freeze({ suppressed: false, mode1Suppressed: selectPopupOpen === true, band, ops: Object.freeze(ops), lcd: Object.freeze({ W: lcd.W, H: lcd.H, CX: lcd.CX, CY: lcd.CY }) });
 }
 
-/**
+/*
  * Execute a `describeHudBandDraw` plan on the live display context.
  * (`GameFrame_drawGameBotUI` @0x50cc8 host side: the frame-loop caller OWNs
  * when this runs — every room repaint — while this module owns HOW each op
@@ -273,7 +274,7 @@ export function describeHudBandDraw({
  * desc+0x30 applied through applyAnchor. Returns { suppressed, painted,
  * images, missing }.
  */
-function drawHudOutlineGrid3x3(ctx2d, font, linePayload, x, y) {
+function drawHudOutlineGrid3x3(/** @type {any} */ ctx2d, /** @type {any} */ font, /** @type {any} */ linePayload, /** @type {any} */ x, /** @type {any} */ y) {
   for (let dy = -1; dy <= 1; dy += 1) {
     for (let dx = -1; dx <= 1; dx += 1) {
       font.drawPage(ctx2d, font.font, { lines: [linePayload] }, x + dx, y + dy, {});
@@ -281,7 +282,7 @@ function drawHudOutlineGrid3x3(ctx2d, font, linePayload, x, y) {
   }
 }
 
-function paintHudGbmOp(ctx2d, op, banks, list, images, missing) {
+function paintHudGbmOp(/** @type {any} */ ctx2d, /** @type {any} */ op, /** @type {any} */ banks, /** @type {any} */ list, /** @type {any} */ images, /** @type {any} */ missing) {
   const record = op.record ?? ROP3_HUD_GB.record;
   const raw = record === ROP3_HUD_GB.record ? list : banks[record];
   const bank = Array.isArray(raw) ? raw : (raw ? [raw] : null);
@@ -301,13 +302,13 @@ function paintHudGbmOp(ctx2d, op, banks, list, images, missing) {
   return 1;
 }
 
-function paintHudOutlineTextOp(ctx2d, op, font, lcdW, missing) {
+function paintHudOutlineTextOp(/** @type {any} */ ctx2d, /** @type {any} */ op, /** @type {any} */ font, /** @type {any} */ lcdW, /** @type {any} */ missing) {
   if (!font?.font || typeof font.layout !== 'function' || typeof font.drawPage !== 'function') {
     missing.push('font');
     return 0;
   }
   const fillPen = rop3Css565(op.fill);
-  const lineOf = (rgb) => font.layout(String(op.text ?? ''), { font: font.font, width: lcdW, maxLines: 1, defaultColor: rgb })?.pages?.[0]?.lines?.[0];
+  const lineOf = (/** @type {any} */ rgb) => font.layout(String(op.text ?? ''), { font: font.font, width: lcdW, maxLines: 1, defaultColor: rgb })?.pages?.[0]?.lines?.[0];
   const line = lineOf(fillPen);
   if (!line) {
     missing.push('font:empty-line');
@@ -345,7 +346,7 @@ function paintHudOutlineTextOp(ctx2d, op, font, lcdW, missing) {
   return 1;
 }
 
-export function paintRoP3HudBand(ctx2d, plan, art = {}) {
+export function paintRoP3HudBand(/** @type {any} */ ctx2d, /** @type {any} */ plan, /** @type {any} */ art = {}) {
   if (!plan || plan.suppressed) return { suppressed: true, painted: 0, images: [], missing: [] };
   if (!ctx2d || (!hasFbBlit(ctx2d) && typeof ctx2d.drawImage !== 'function')) {
     throw new TypeError('rop3 hud paint: a 2D context is required');
@@ -354,8 +355,8 @@ export function paintRoP3HudBand(ctx2d, plan, art = {}) {
   const gm = banks[ROP3_HUD_GB.record];
   if (!gm) throw new Error(`rop3 hud paint: ${ROP3_HUD_GB.record} missing (fail closed)`);
   const list = Array.isArray(gm) ? gm : [gm];
-  const missing = [];
-  const images = [];
+  /** @type {any[]} */ const missing = [];
+  /** @type {any[]} */ const images = [];
   let painted = 0;
   const lcdW = plan.lcd?.W ?? 240;
   for (const op of plan.ops ?? []) {
@@ -373,7 +374,7 @@ export function paintRoP3HudBand(ctx2d, plan, art = {}) {
   };
 }
 
-/** [P3-C23] `GameFrame_drawGameSituation @0x50ac8` (GameFrame_Render @0x51e14,
+/* [P3-C23] `GameFrame_drawGameSituation @0x50ac8` (GameFrame_Render @0x51e14,
  *  right after drawGameBotUI @0x51e10) -> `GameFrame_drawUIBack(x, y, 0)`, the
  *  mode-0 arm @0x507d4 (its only caller). The slide unit is the width of
  *  child 6 even on the touch build (read BEFORE the [gf+7] gate).
@@ -384,11 +385,11 @@ export function paintRoP3HudBand(ctx2d, plan, art = {}) {
  *  (@0x507d8/@0x50800). */
 export { ROP3_HUD_SITU };
 
-/** One frame of the situation strip: `mode`/`count` are the VM's [gf+7]/[gf+8]
+/* One frame of the situation strip: `mode`/`count` are the VM's [gf+7]/[gf+8]
  *  (RoP3GameSession.situView()), `unitWidth` the LIVE width of i/MGR_GUI[6].
  *  mode 0 draws nothing (`ldrb r3,[r5,#7]; cmp #0; bne` @0x50aec-@0x50afc).
  *  x = s16(-(count * (W/9))) (@0x50b1c-@0x50b40), y = s16(lcdH - 0x12). */
-export function describeHudSituationDraw({ mode = 0, count = 0, unitWidth, touch = true, lcd = ROP3_HUD_LCD } = {}) {
+export function describeHudSituationDraw(/** @type {any} */ { mode = 0, count = 0, unitWidth, touch = true, lcd = ROP3_HUD_LCD } = {}) {
   if (!Number.isInteger(mode) || mode === 0) return Object.freeze([]);
   if (!Number.isInteger(unitWidth) || unitWidth <= 0) {
     throw new RangeError(`rop3 hud: the situation slide needs the LIVE width of i/MGR_GUI[6], got ${String(unitWidth)}`);
@@ -404,7 +405,7 @@ export function describeHudSituationDraw({ mode = 0, count = 0, unitWidth, touch
   })]);
 }
 
-/**
+/*
  * [p3-G2] `GameFrame_drawTitle @0x4f978` — the in-room map-title banner plan
  * for one frame. The native runs from the room-frame tail
  * (`GameFrame_Render @0x51e40-54`: skip when `[em+0x41c] bit 7` set
@@ -416,7 +417,7 @@ export function describeHudSituationDraw({ mode = 0, count = 0, unitWidth, touch
  * @0x63f3c, verifier-corrected — NOT a timer). Free at state > 20
  * (@0x4f9b0 `cmp #0x14` / @0x4fa34-3c `bl 0x4f93c; strb -1,[0x41c]`).
  */
-function buildBannerFillOp(B, step, lcd) {
+function buildBannerFillOp(/** @type {any} */ B, /** @type {any} */ step, /** @type {any} */ lcd) {
   return Object.freeze({
     kind: 'fillBlend', x: 0, y: 0, w: lcd.W, h: lcd.H,
     color: (step === 0 || step === 20) ? B.dimColorEdge : B.dimColor,
@@ -425,7 +426,7 @@ function buildBannerFillOp(B, step, lcd) {
   });
 }
 
-function buildBannerSpriteOp(B, step, lcd, floor, cell) {
+function buildBannerSpriteOp(/** @type {any} */ B, /** @type {any} */ step, /** @type {any} */ lcd, /** @type {any} */ floor, /** @type {any} */ cell) {
   if (step < B.spriteFirst || step > B.spriteLast) return null;
   // GameFrame_loadTitleImg @0x4fc44-58 stores _iMnMapFloor*2 in _cSprTitle+0x41d;
   // drawTitle @0x4f9ac re-reads it and adds 1 without storing back when
@@ -440,7 +441,7 @@ function buildBannerSpriteOp(B, step, lcd, floor, cell) {
   });
 }
 
-function buildBannerTextOp(B, step, roomTitle, lcd, policy) {
+function buildBannerTextOp(/** @type {any} */ B, /** @type {any} */ step, /** @type {any} */ roomTitle, /** @type {any} */ lcd, /** @type {any} */ policy) {
   if (step < B.textFirst || step > B.textLast) return null;
   if (typeof roomTitle !== 'string' || roomTitle.length === 0) return null;
   const rawAlpha = B.textAlpha255[step] ?? B.textAlphaDefault255 ?? 255;
@@ -463,7 +464,7 @@ function buildBannerTextOp(B, step, roomTitle, lcd, policy) {
   });
 }
 
-function buildBannerTitleBackOp(B, step, lcd) {
+function buildBannerTitleBackOp(/** @type {any} */ B, /** @type {any} */ step, /** @type {any} */ lcd) {
   if (step < B.titleBackFirst || step > B.titleBackLast) return null;
   return Object.freeze({
     kind: 'titleBack', record: B.titleBack, child: 0,
@@ -477,10 +478,10 @@ function buildBannerTitleBackOp(B, step, lcd) {
   });
 }
 
-export function describeHudTitleBannerDraw({ step = -1, roomTitle = null, lcd = ROP3_HUD_LCD, floor = 0, cell = 0, policy = null } = {}) {
+export function describeHudTitleBannerDraw(/** @type {any} */ { step = -1, roomTitle = null, lcd = ROP3_HUD_LCD, floor = 0, cell = 0, policy = null } = {}) {
   const B = ROP3_HUD_BANNER;
   if (!Number.isInteger(step) || step < B.firstDraw || step > B.lastDraw) return Object.freeze([]);
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   ops.push(buildBannerFillOp(B, step, lcd));
   const sprite = buildBannerSpriteOp(B, step, lcd, floor, cell);
   if (sprite) ops.push(sprite);
@@ -491,7 +492,7 @@ export function describeHudTitleBannerDraw({ step = -1, roomTitle = null, lcd = 
   return Object.freeze(ops);
 }
 
-/** Sequential banner-cell state (`GameFrame_drawTitle`'s `_cSprTitle+0x40`).
+/* Sequential banner-cell state (`GameFrame_drawTitle`'s `_cSprTitle+0x40`).
  *  Native: SP_loadSpResS zeroes the word when a banner loads
  *  (@0x4fc44-58/GameFrame_loadTitleImg @0x4fbe0, armed at state 0), then states
  *  2..17 draw the word and store back the cell SP_drawSprite RETURNED + 1
@@ -507,17 +508,17 @@ export function createRoP3TitleBannerCellState() {
 /** The cell a repaint of `step` must draw: the same step keeps the cell its
  *  first paint used; a NEW step draws the stored sequential word. State 0
  *  (banner load) always starts at cell 0. */
-export function rop3TitleBannerDrawCell(state, step) {
+export function rop3TitleBannerDrawCell(/** @type {any} */ state, /** @type {any} */ step) {
   if (!Number.isInteger(step) || step < 0) return 0;
   if (step === state.step) return state.drawn;
   return step === 0 ? 0 : state.next;
 }
 
-/** Commit a painted banner frame. `drawnCell` is the cell SP_drawSprite
+/* Commit a painted banner frame. `drawnCell` is the cell SP_drawSprite
  *  actually drew (the painter's clamped return); the next native frame draws
  *  its +1 (`add r0,r0,#1` @0x4fb20, u8 store @0x4fb24). Same-step repaints do
  *  not advance. A new banner is signalled by state 0 (loadTitleImg reset). */
-export function commitRoP3TitleBannerCell(state, step, drawnCell) {
+export function commitRoP3TitleBannerCell(/** @type {any} */ state, /** @type {any} */ step, /** @type {any} */ drawnCell) {
   if (!Number.isInteger(step) || step < 0) {
     state.step = -1; state.next = 0; state.drawn = 0;
     return state;
@@ -537,11 +538,11 @@ export function commitRoP3TitleBannerCell(state, step, drawnCell) {
  *  record lacks is named in `missing`, a missing RECORD fails closed) and the
  *  room title through the bundle font, centred on x at (CX, CY-1). Returns
  *  { painted, images, missing }. */
-function bannerBanksOf(art) {
+function bannerBanksOf(/** @type {any} */ art) {
   return art?.banks ?? art ?? {};
 }
 
-function bannerBankImage(banks, op, missing) {
+function bannerBankImage(/** @type {any} */ banks, /** @type {any} */ op, /** @type {any} */ missing) {
   const bank = banks[op.record];
   if (!bank) { missing.push(op.record); return null; } // fail closed BY NAME
   const list = Array.isArray(bank) ? bank : [bank];
@@ -550,14 +551,14 @@ function bannerBankImage(banks, op, missing) {
   return img;
 }
 
-function paintBannerFillBlend(fb, op, images) {
+function paintBannerFillBlend(/** @type {any} */ fb, /** @type {any} */ op, /** @type {any} */ images) {
   // DM_FillRectBlendingRGB @0x38fb0 mode 3 over pack 3's blend table.
   dmFillRectBlendingRGB3(fb, op.x, op.y, op.w, op.h, op.mode ?? 3, op.color);
   images.push({ kind: 'fillBlend', w: op.w, h: op.h });
   return 1;
 }
 
-function paintBannerGbmEffect(ctx2d, banks, op, missing, images) {
+function paintBannerGbmEffect(/** @type {any} */ ctx2d, /** @type {any} */ banks, /** @type {any} */ op, /** @type {any} */ missing, /** @type {any} */ images) {
   const img = bannerBankImage(banks, op, missing);
   if (!img) return 0;
   const [left, top] = applyAnchor(op.x, op.y, img.width, img.height, op.anchor ?? 0x12);
@@ -569,14 +570,14 @@ function paintBannerGbmEffect(ctx2d, banks, op, missing, images) {
   return 1;
 }
 
-function bannerSpriteAssets(art, op) {
+function bannerSpriteAssets(/** @type {any} */ art, /** @type {any} */ op) {
   return {
     rec: art?.sprites?.[op.sprite] ?? null,
     spriteImages: art?.spriteImages?.[op.sprite] ?? null,
   };
 }
 
-function paintBannerSpriteFallback(ctx2d, banks, op, images) {
+function paintBannerSpriteFallback(/** @type {any} */ ctx2d, /** @type {any} */ banks, /** @type {any} */ op, /** @type {any} */ images) {
   const legacyBank = banks?.['i/MGR_TITLE'];
   const fallbackImg = Array.isArray(legacyBank) ? legacyBank[op.step ?? op.cell ?? 0] : null;
   if (!fallbackImg) return 0;
@@ -589,7 +590,7 @@ function paintBannerSpriteFallback(ctx2d, banks, op, images) {
   return 1;
 }
 
-function paintBannerSprite(ctx2d, banks, art, op, missing, images) {
+function paintBannerSprite(/** @type {any} */ ctx2d, /** @type {any} */ banks, /** @type {any} */ art, /** @type {any} */ op, /** @type {any} */ missing, /** @type {any} */ images) {
   // SP_drawSprite @0x8af58: the requested action/cell through the shared
   // sprite renderer (no first-frame substitution — the native draws the
   // empty cell 0 and just advances the sequential counter).
@@ -611,7 +612,7 @@ function paintBannerSprite(ctx2d, banks, art, op, missing, images) {
   return 1;
 }
 
-function paintBannerTitleBackLeaf(ctx2d, op, img, left, top) {
+function paintBannerTitleBackLeaf(/** @type {any} */ ctx2d, /** @type {any} */ op, /** @type {any} */ img, /** @type {any} */ left, /** @type {any} */ top) {
   // GM_DrawEffect descriptor blend slot 6 (@0x4fa6c-70) with alpha 0xff:
   // the pack-3 565 blending leaf (DM_SetBlendingTable565 mode 6) over the
   // already-painted frame, NOT a source-over canvas blit.
@@ -633,7 +634,7 @@ function paintBannerTitleBackLeaf(ctx2d, op, img, left, top) {
   }
 }
 
-function paintBannerTitleBack(ctx2d, banks, op, missing, images) {
+function paintBannerTitleBack(/** @type {any} */ ctx2d, /** @type {any} */ banks, /** @type {any} */ op, /** @type {any} */ missing, /** @type {any} */ images) {
   const img = bannerBankImage(banks, op, missing);
   if (!img) return 0;
   const [left, top] = applyAnchor(op.x, op.y, img.width, img.height, op.anchor ?? 9);
@@ -642,11 +643,11 @@ function paintBannerTitleBack(ctx2d, banks, op, missing, images) {
   return 1;
 }
 
-function bannerCenterLine(laid) {
+function bannerCenterLine(/** @type {any} */ laid) {
   return laid?.pages?.[0]?.lines?.[0];
 }
 
-function paintBannerCenterText(fb, art, opts, op, images) {
+function paintBannerCenterText(/** @type {any} */ fb, /** @type {any} */ art, /** @type {any} */ opts, /** @type {any} */ op, /** @type {any} */ images) {
   void images; // centre text paints through the 565 leaf, not the image audit
   const font = art?.font ?? null;
   if (!font?.font || typeof font.layout !== 'function') return { painted: 0, missing: 'font' };
@@ -664,27 +665,27 @@ function paintBannerCenterText(fb, art, opts, op, images) {
   return { painted: 1, missing: null };
 }
 
-function paintBannerCenterTextOp(env, op) {
+function paintBannerCenterTextOp(/** @type {any} */ env, /** @type {any} */ op) {
   const res = paintBannerCenterText(env.fb, env.art, env.opts, op, env.images);
   if (res.missing) { env.missing.push(res.missing); return 0; }
   return res.painted;
 }
 
 const paintBannerDispatch = Object.freeze(Object.assign(Object.create(null), {
-  fillBlend: (env, op) => paintBannerFillBlend(env.fb, op, env.images),
-  gbmEffect: (env, op) => paintBannerGbmEffect(env.ctx2d, env.banks, op, env.missing, env.images),
-  sprite: (env, op) => paintBannerSprite(env.ctx2d, env.banks, env.art, op, env.missing, env.images),
-  titleBack: (env, op) => paintBannerTitleBack(env.ctx2d, env.banks, op, env.missing, env.images),
-  centerText: (env, op) => paintBannerCenterTextOp(env, op),
+  fillBlend: (/** @type {any} */ env, /** @type {any} */ op) => paintBannerFillBlend(env.fb, op, env.images),
+  gbmEffect: (/** @type {any} */ env, /** @type {any} */ op) => paintBannerGbmEffect(env.ctx2d, env.banks, op, env.missing, env.images),
+  sprite: (/** @type {any} */ env, /** @type {any} */ op) => paintBannerSprite(env.ctx2d, env.banks, env.art, op, env.missing, env.images),
+  titleBack: (/** @type {any} */ env, /** @type {any} */ op) => paintBannerTitleBack(env.ctx2d, env.banks, op, env.missing, env.images),
+  centerText: (/** @type {any} */ env, /** @type {any} */ op) => paintBannerCenterTextOp(env, op),
 }));
 
-function paintBannerOp(env, op) {
+function paintBannerOp(/** @type {any} */ env, /** @type {any} */ op) {
   const paint = paintBannerDispatch[op.kind];
   if (!paint) { env.missing.push(`op:${op.kind ?? 'unknown'}`); return 0; }
   return paint(env, op);
 }
 
-export function paintRoP3HudTitleBanner(ctx2d, ops, art = {}, opts = {}) {
+export function paintRoP3HudTitleBanner(/** @type {any} */ ctx2d, /** @type {any} */ ops, /** @type {any} */ art = {}, /** @type {any} */ opts = {}) {
   const env = {
     ctx2d, fb: rop3AsFb565(ctx2d), banks: bannerBanksOf(art), art, opts,
     missing: [], images: [],
@@ -702,7 +703,7 @@ export { ROP3_HUD_SOFTKEY_LABELS };
 
 /* ======================= chapter clock strip (@0x51e30) =================== */
 
-/** The room-frame MM:SS:CC strip the poll at `bl @0x51e30` (@0x51430 paint
+/* The room-frame MM:SS:CC strip the poll at `bl @0x51e30` (@0x51430 paint
  *  block, bank i/MGR_TIMER rec 110) — the seam the app's room-repaint loop
  *  and the minigame PLAY frame share (the @0x7dff4 tail polls with arg 1,
  *  which suppresses only alarm/expiry, never the paint). The READER owns
@@ -713,7 +714,7 @@ export { ROP3_HUD_SOFTKEY_LABELS };
  *  frame-owner suppression (dialogue/select/popup -> EventMgr owns the
  *  frame, no strip). Returns the positioned op list from
  *  `planRoP3TimerHud` (see `src/render/rop3/timerhud.js` for every word). */
-export function describeChapterClock(game, lcd, wait = null, frame = null, opts = {}) {
+export function describeChapterClock(/** @type {any} */ game, /** @type {any} */ lcd, /** @type {any} */ wait = null, /** @type {any} */ frame = null, /** @type {any} */ opts = {}) {
   const read = frame && !ROP3_TIMER_HUD.suppressedWaits.includes(wait)
     ? frame
     : rop3ClockStripRead(game, wait);
@@ -721,18 +722,18 @@ export function describeChapterClock(game, lcd, wait = null, frame = null, opts 
   return planRoP3TimerHud({ ...read, lcd, policy });
 }
 
-/** Execute a `describeChapterClock` plan (plate blit pair + the 8 cropped
+/* Execute a `describeChapterClock` plan (plate blit pair + the 8 cropped
  *  strip cells) on the frame context; `assets.banks['i/MGR_TIMER']` carries
  *  the served children in manifest order. A missing child is reported by
  *  NAME in the audit and skipped; a missing record fails closed.
  *  Native draw order: the plate pair lands first (@0x514e8/@0x5154c), the
  *  digits on top (@0x51754..@0x51c2c) — after the room/sprites, under the
  *  dialogue glyphs and menus, exactly where GameFrame_Render puts the poll. */
-export function paintChapterClock(ctx, plan, assets = {}) {
+export function paintChapterClock(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets = {}) {
   return paintRoP3TimerHud(ctx, plan, assets);
 }
 
-/** In-event left-softkey SKIP zone on the live LCD framebuffer
+/* In-event left-softkey SKIP zone on the live LCD framebuffer
  *  (EventMgr_checkTouchPoint @0x49878, inclusive on all four edges @0x6dd80:
  *  x 0..51, y lcdH-20..lcdH-2 — derived from live LCD height, never baked). */
 export { rop3SkipZone, ACT_BASE };

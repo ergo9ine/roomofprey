@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 3 (RoP3) FROZEN condition-operand SOURCE TABLE (guard part A).
  *
  * Data only — no logic. One entry per condition code 0..18, filled verbatim
@@ -19,7 +20,7 @@
  * or `assertSources` throws `CondSourceMismatch`.
  */
 
-/** Native dispatch evidence, frozen so a re-dump that regresses the PC+8
+/* Native dispatch evidence, frozen so a re-dump that regresses the PC+8
  *  table base fails loudly (conditions.md "Jump-table anchor test").
  *  EventMgr_onConditions @0x4b54c: `cmp r0,#0x12` @0x4b55c +
  *  `addls pc,pc,r0,lsl #2` @0x4b560 → table at 0x4B568 (19 words);

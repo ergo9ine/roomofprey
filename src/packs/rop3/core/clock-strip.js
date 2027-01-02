@@ -1,11 +1,12 @@
+// @ts-check
 export const ROP3_CLOCK_STRIP_ALARM_THRESHOLD = 1000;
-/** Contexts whose frame the room does NOT own (EventMgr draws instead of
+/* Contexts whose frame the room does NOT own (EventMgr draws instead of
  *  GameFrame_Render @0x51e00, so drawTimer never runs): the port's seam
  *  mirrors that suppression. 'minigame' is NOT in the set — the @0x7dff4
  *  tail polls drawTimer(1) and the paint block sits ABOVE the arg gate. */
 export const ROP3_CLOCK_STRIP_SUPPRESSED_WAITS = Object.freeze(['dialogue', 'select', 'popup']);
 
-/** The READER for the strip (effect vs state lives HERE, not in the paint):
+/* The READER for the strip (effect vs state lives HERE, not in the paint):
  *  follow the native selector — `game.rTimerOn` (frame+0x58) points the
  *  poll at the R clock whose paint gate is the loaded byte alone; the
  *  chapter clock paints only armed (limit != 0) with style != 0 (@0x5131c).
@@ -13,6 +14,10 @@ export const ROP3_CLOCK_STRIP_SUPPRESSED_WAITS = Object.freeze(['dialogue', 'sel
  *  drawTimer runs — the minigame PLAY frame DOES paint, arg-gate above).
  *  Returns { visible, mode, remainingMs, alarm } — mode '0' room-idle /
  *  '1' mid-minigame, both derived, nothing stored. */
+/**
+ * @param {any} game
+ * @param {any} wait
+ */
 export function rop3ClockStripRead(game, wait = null) {
   if (!game || typeof game !== 'object') throw new TypeError('rop3 clock strip: needs the VM game state');
   const selectorOn = game.rTimerOn === true;

@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host session bridge.
  *
  * Builds the single host-side session seam (`rop3Session`), the adapter
@@ -39,13 +40,13 @@ import {
   ROP3_NB_NATIVE_KEY, ROP3_OPT_NATIVE_KEY, ROP3_QM_NATIVE_KEY,
 } from './state.js';
 
-/** pressUDLRKey delta over the keyword list (keyUpDownRowNoLoop @0x777fc, 7 columns). */
+/* pressUDLRKey delta over the keyword list (keyUpDownRowNoLoop @0x777fc, 7 columns). */
 const ROP3_KEYWORD_DELTA = Object.freeze({ left: -1, right: 1, up: -7, down: 7 });
 /** Mission menu row delta (five rows per page). */
 const ROP3_MISSION_DELTA = Object.freeze({ left: -1, right: 1, up: -5, down: 5 });
 
 /**
- * QuitMenu_KeyPressed @0x71488: an OK answer other than 아니오 leaves the app
+ * QuitMenu_KeyPressed 0x71488: an OK answer other than 아니오 leaves the app
  * (MC_knlExit(0x1b)). The session bridge is the only caller, so the exit seam
  * lives here instead of in the shared state module.
  * @param {{ canvas: any, rop3Host?: any, stopPump?: (() => void) | null }} args
@@ -114,7 +115,7 @@ function rop3TitleActivate(c, target) {
 }
 
 /**
- * [rop3-parity-lifecycle] StartMenu_initVal @0x8eed8: with dg_u stored,
+ * [rop3-parity-lifecycle] StartMenu_initVal 0x8eed8: with dg_u stored,
  * loadDGameData(0) + loadKGameData into RAM (the collection reads the saved
  * progress), _iMnMapFloor = MiniMap_getCurFloor(_iMiniMapIdx) and
  * _chTime = StartMenu_TimeToChar(_lPlayTime / 1000).
@@ -131,7 +132,7 @@ function rop3TitleStartMenuInit(c) {
     c.importRoP3RunRecord({ run: peek.run }, { full: true, mode0: true });
     if (Number.isInteger(peek.run?.miniMapIdx)) g.miniMapIdx = peek.run.miniMapIdx & 0xff; // [P3-C31] StartMenu_initVal @0x8ef58 loadDGameData(0) -> @0x4dfac
     if (Number.isInteger(peek.run?.heroChar)) g.heroChar = peek.run.heroChar;
-  } catch (error) { /* expected: an unreadable stored run keeps the fresh title bank */ c.canvas.dataset.rop3SaveError = String(error?.message ?? error); }
+  } catch (error) { /* expected: an unreadable stored run keeps the fresh title bank */ c.canvas.dataset.rop3SaveError = String(/** @type {any} */ (error)?.message ?? error); }
   c.state.session.titleRead.floor = miniMapFloor(rop3MiniMapIdxS8(g)); // StartMenu_initVal @0x8ef68 ldrsb -> MiniMap_getCurFloor @0x8ef6c -> _iMnMapFloor @0x8ef80 (255 -> -1 -> floor 0)
   c.state.session.titleRead.timeText = rop3TimeToChar(g.playTimeMs);
 }
@@ -181,13 +182,13 @@ function rop3TitleOnPhase(c, phase, opts) {
     else if (phase === 'start-cancel') c.state.session.host.audio.handle({ type: 'menu', menu: 'start', phase: 'cancel' });
   } catch (error) {
     /* expected: audio reducer rejects a title-phase entry in minimal harnesses */
-    c.canvas.dataset.rop3AudioDrainError = String(error?.message ?? error);
+    c.canvas.dataset.rop3AudioDrainError = String(/** @type {any} */ (error)?.message ?? error);
   }
 }
 
 /**
- * [SB-12 hand-off] MainMenu_checkTouchPoint @0x70b70-@0x70b78 / StartMenu_checkTouchPoint @0x8eb74-@0x8eb7c:
- * a row MOVE by touch is SM_PlayEff(0, 0) (@0x8a4b8 -> PlayEffSound @0x8a4a0, no gate) — the reducer's
+ * [SB-12 hand-off] MainMenu_checkTouchPoint 0x70b70-0x70b78 / StartMenu_checkTouchPoint 0x8eb74-0x8eb7c:
+ * a row MOVE by touch is SM_PlayEff(0, 0) (0x8a4b8 -> PlayEffSound 0x8a4a0, no gate) — the reducer's
  * op-92 arm is that call (audio.js stays untouched: PB-A owns it).
  * @param {any} c
  * @param {number} id
@@ -196,7 +197,7 @@ function rop3TitleOnPhase(c, phase, opts) {
 function rop3TitleTouchSfx(c, id) {
   try { c.state.session.host.audio.handle({ type: 'opcode', opcode: 92, operand: id & 0xff }); } catch (error) {
     /* expected: audio reducer rejects the op-92 cue in minimal harnesses */
-    c.canvas.dataset.rop3AudioDrainError = String(error?.message ?? error);
+    c.canvas.dataset.rop3AudioDrainError = String(/** @type {any} */ (error)?.message ?? error);
   }
 }
 
@@ -214,20 +215,22 @@ function rop3FrontPaper(c) {
  * @returns {void}
  */
 function rop3FrontAudio(c, kind) {
-  try { c.state.session.host.audio.handle({ type: 'menu', menu: 'front', phase: kind }); } catch (error) { /* expected: front audio cue is best-effort */ c.canvas.dataset.rop3AudioDrainError = String(error?.message ?? error); }
+  try { c.state.session.host.audio.handle({ type: 'menu', menu: 'front', phase: kind }); } catch (error) { /* expected: front audio cue is best-effort */ c.canvas.dataset.rop3AudioDrainError = String(/** @type {any} */ (error)?.message ?? error); }
 }
 
 /**
- * CashMain_OnMsgOpen @0x6fbf4/@0x6fbf8: GameData_loadItemData + loadCashData (both arms).
+ * CashMain_OnMsgOpen 0x6fbf4/0x6fbf8: GameData_loadItemData + loadCashData (both arms).
  * @param {any} c
  * @returns {any}
  */
 function rop3FrontCashBank(c) {
+  /** @type {any} */
   let cash = { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0] };
   try { cash = c.state.session.host.saves.loadCashData(); } catch { cash.readFailed = true; }
   if (c.state.session.host?.net?.globals && Array.isArray(cash.svAnswers)) {
     c.state.session.host.net.globals.svAnswers = [...cash.svAnswers];
   }
+  /** @type {any[]} */
   let itemSlots = [];
   try {
     const saved = c.state.session.host.saves.peekStoredRun();
@@ -240,7 +243,7 @@ function rop3FrontCashBank(c) {
 }
 
 /**
- * RankMain_OnMsgOpen(1) @0x6ffac: GameData_loadKGameData into RAM
+ * RankMain_OnMsgOpen(1) 0x6ffac: GameData_loadKGameData into RAM
  * (the titleStartMenuInit pattern).
  * @param {any} c
  * @returns {void}
@@ -248,7 +251,7 @@ function rop3FrontCashBank(c) {
 function rop3FrontRankLoad(c) {
   const peek = c.state.session.host.saves.peekStoredRun();
   if (peek.profile) {
-    try { applyProfileSave(c.rop3.session.game, c.rop3.session.profile, peek.profile, { full: true }); } catch (error) { /* expected: unreadable stored profile keeps the live rank bank */ c.canvas.dataset.rop3SaveError = String(error?.message ?? error); }
+    try { applyProfileSave(c.rop3.session.game, c.rop3.session.profile, peek.profile, { full: true }); } catch (error) { /* expected: unreadable stored profile keeps the live rank bank */ c.canvas.dataset.rop3SaveError = String(/** @type {any} */ (error)?.message ?? error); }
   }
 }
 
@@ -325,13 +328,13 @@ function rop3InstallRunSave(c, decoded, options) {
 function rop3GameoverFlushEndings(c) {
   try { c.state.session.host.saves.saveProfile(c.rop3.session.exportProfile()); } catch (error) {
     /* expected: profile write is best-effort on collection flush */
-    c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+    c.canvas.dataset.rop3SaveError = String(/** @type {any} */ (error)?.message ?? error);
   }
 }
 
 /**
  * [rop3-host-r4] Gameover collection save (native QuickSave_OnMsgOpen(1) ->
- * SysMenu_ProcessSave step 2 -> GameData_saveType(3) @0x4f170): the kg_h-only
+ * SysMenu_ProcessSave step 2 -> GameData_saveType(3) 0x4f170): the kg_h-only
  * write with compPercent recomputed (saves.flushCollectionSave preserves the
  * live dg_u/it_e halves). D1 host feed line.
  * @param {any} c
@@ -340,7 +343,7 @@ function rop3GameoverFlushEndings(c) {
 function rop3GameoverCollectionSave(c) {
   try { return c.state.session.host.saves.flushCollectionSave() === true; } catch (error) {
     /* expected: a failed collection write reports through the dataset */
-    c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+    c.canvas.dataset.rop3SaveError = String(/** @type {any} */ (error)?.message ?? error);
     return false;
   }
 }
@@ -355,7 +358,7 @@ function rop3GameoverId(c) {
 }
 
 /**
- * ORIGINAL-BUG P3-S17-R2-03: QuickSave_KeyPressed @0x530a8 unconditionally
+ * ORIGINAL-BUG P3-S17-R2-03: QuickSave_KeyPressed 0x530a8 unconditionally
  * writes 4 to em+0x503 on step 1 dismissal, drawing one black gameover
  * cleanup frame even for non-death saves.
  * @param {any} c
@@ -372,8 +375,8 @@ function rop3OnMsgEvent(c, type) {
 /**
  * The live select struct (op 87..90) for the adapter's row/cursor/back-zone
  * walk — the same fields the native row loop reads (EventMgr_checkTouchSelect
- * @0x41dc4 walks rows, compares the cursor halfword @0x41f08, injects -5 on
- * the cursor row @0x41f20).
+ * 0x41dc4 walks rows, compares the cursor halfword 0x41f08, injects -5 on
+ * the cursor row 0x41f20).
  * @param {any} c
  * @returns {any}
  */
@@ -382,7 +385,7 @@ function rop3SelectState(c) {
   if (s.wait !== 'select' || s.select === null) return null;
   const sel = s.select;
   return {
-    options: sel.options.map((o) => ({ labelText: o.labelText })),
+    options: sel.options.map((/** @param {any} o */ (o) => ({ labelText: o.labelText }))),
     selected: sel.selected,
     closePhase: sel.closePhase,
     // EventMgr_drawSelect @0x491f8-0x49200 / closeEvtPopup @0x419d8: the
@@ -420,14 +423,14 @@ function rop3SelectState(c) {
 function rop3SelectShift(c, delta) {
   try { return c.rop3.session.moveSelectCursor(delta); } catch (error) {
     /* expected: a halted select rejects cursor motion */
-    c.canvas.dataset.rop3SelectError = String(error?.message ?? error);
+    c.canvas.dataset.rop3SelectError = String(/** @type {any} */ (error)?.message ?? error);
     return null;
   }
 }
 
 /**
- * [S14-04] EventMgr_KeyPressed @0x49850-@0x49860: first UP/DOWN unpauses
- * choice timer at key event via EventMgr_STimerPause(0) @0x4288c.
+ * [S14-04] EventMgr_KeyPressed 0x49850-0x49860: first UP/DOWN unpauses
+ * choice timer at key event via EventMgr_STimerPause(0) 0x4288c.
  * @param {any} c
  * @param {number} nowMs
  * @returns {any}
@@ -435,7 +438,7 @@ function rop3SelectShift(c, delta) {
 function rop3SelectTimerStart(c, nowMs) {
   try { return c.rop3.session.startSelectTimerAt(nowMs); } catch (error) {
     /* expected: a select without an armed STimer rejects the start sample */
-    c.canvas.dataset.rop3SelectError = String(error?.message ?? error);
+    c.canvas.dataset.rop3SelectError = String(/** @type {any} */ (error)?.message ?? error);
     return null;
   }
 }
@@ -450,7 +453,7 @@ function rop3SelectTimerStart(c, nowMs) {
 function rop3SelectConfirm(c, row, occurrenceId, via) {
   try { return c.rop3.session.beginSelectConfirm(row, occurrenceId, via); } catch (error) {
     /* expected: a retired select rejects the confirm */
-    c.canvas.dataset.rop3SelectError = String(error?.message ?? error);
+    c.canvas.dataset.rop3SelectError = String(/** @type {any} */ (error)?.message ?? error);
     return null;
   }
 }
@@ -458,10 +461,10 @@ function rop3SelectConfirm(c, row, occurrenceId, via) {
 /**
  * selectShift/selectConfirm ride the VM's OWN verbs (moveSelectCursor
  * / beginSelectConfirm); selectBack is the -16 arm of
- * EventMgr_KeyPressed @0x49804: TimerPause/RTimerPause/STimerPause +
- * GameMenu_OnMsgOpen(0,1) @0x59108 with the select LEFT PARKED (the
+ * EventMgr_KeyPressed 0x49804: TimerPause/RTimerPause/STimerPause +
+ * GameMenu_OnMsgOpen(0,1) 0x59108 with the select LEFT PARKED (the
  * pump's shell-hold arms reproduce the pause; unpausing is the menu's
- * own close tail @0x5674c family).
+ * own close tail 0x5674c family).
  * @param {any} c
  * @returns {string}
  */
@@ -482,9 +485,9 @@ function rop3SelectBack(c) {
 /* ============================ run-state seam ================================ */
 
 /**
- * [P3-C33] QuickSave_getNoSave @0x52368 twin: the _isNoSave byte @0xbcc1c
- * that op25 raises (@0x4b1b8) and the manual save (SysMenu_select row 1
- * @0x5677c) reads.
+ * [P3-C33] QuickSave_getNoSave 0x52368 twin: the _isNoSave byte 0xbcc1c
+ * that op25 raises (0x4b1b8) and the manual save (SysMenu_select row 1
+ * 0x5677c) reads.
  * @param {any} c
  * @returns {boolean}
  */
@@ -504,8 +507,8 @@ function rop3ManualSaveBlockedBy(c) {
 
 /**
  * [rop3-parity-lifecycle] every save opens QuickSave_OnMsgOpen first
- * (@0x53138 PlaytimePause(1): the live run folds into _lPlayTime), then
- * saveKGameData clamps it back into RAM (@0x4e874/@0x4e8d8).
+ * (0x53138 PlaytimePause(1): the live run folds into _lPlayTime), then
+ * saveKGameData clamps it back into RAM (0x4e874/0x4e8d8).
  * @param {any} c
  * @param {any} [opts]
  * @returns {void}
@@ -514,7 +517,7 @@ function rop3FoldPlaytimeForSave(c, opts = true) {
   if (opts !== false && opts?.pause !== false) {
     try { playtimePauseRoP3(c.state.frame.playClock, c.rop3.session.game, 1); } catch (error) {
       /* expected: playtime pause requires a live game bank */
-      c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+      c.canvas.dataset.rop3SaveError = String(/** @type {any} */ (error)?.message ?? error);
     }
   }
   foldPlaytimeForSaveRoP3(c.rop3.session.game);
@@ -523,7 +526,7 @@ function rop3FoldPlaytimeForSave(c, opts = true) {
 /* ============================== minigame seam =============================== */
 
 /**
- * MiniGame_TimerSet/Pause @0x7919c/@0x79134/@0x79138 each sample
+ * MiniGame_TimerSet/Pause 0x7919c/0x79134/0x79138 each sample
  * MC_knlCurrentTime: the clock translates the wall interval since the mount
  * into the minigame's ctx clock domain.
  * @param {any} c
@@ -559,10 +562,10 @@ function rop3MinigameMountClock(c, slot, miniNow, mountWall) {
 }
 
 /**
- * MiniGame_Initialize @0x7e0e8 runs on the SAME global UM_Random state as
- * every script opcode: Light draws UM_Rand(0,1) for slot 2 (@0x7e52c) /
- * UM_Rand(2,3) for slot 3 (@0x7e320), Digi draws its commands and Puzzle its
- * row. Supply the VM's stream (UM_Rand @0x8f698) so the host launch consumes
+ * MiniGame_Initialize 0x7e0e8 runs on the SAME global UM_Random state as
+ * every script opcode: Light draws UM_Rand(0,1) for slot 2 (0x7e52c) /
+ * UM_Rand(2,3) for slot 3 (0x7e320), Digi draws its commands and Puzzle its
+ * row. Supply the VM's stream (UM_Rand 0x8f698) so the host launch consumes
  * the native draws in order. create() validates the range (fail closed).
  * @param {any} c
  * @param {number} lo
@@ -598,13 +601,14 @@ function rop3MinigameCreateCtx(c, slot) {
     slot,
     nowMs: miniNow,
     clock: rop3MinigameMountClock(c, slot, miniNow, mountWall),
+    /** @param {any} lo @param {any} hi */
     rng: (lo, hi) => rop3MinigameRng(c, lo, hi),
   };
   if (slot === 0 || slot === 1) {
     // Persisted _iAnalogKey @0xa8134 (dg_u analogKey0): the dial answer
     // is store data, never fabricated — when the live run carries no
     // 4-byte key the contract throws BY DESIGN (mount fails closed).
-    if (Array.isArray(g.analogKey0) && g.analogKey0.length === 4) ctx.answer = [...g.analogKey0];
+    if (Array.isArray(g.analogKey0) && g.analogKey0.length === 4) /** @type {any} */ (ctx).answer = [...g.analogKey0];
   }
   return ctx;
 }
@@ -619,8 +623,8 @@ function rop3MinigameAdvanceClock(c, deltaMs) {
 }
 
 /**
- * [SB-03/P3-C04] MiniGame_SetPop @0x7b2a4/0x7b2ac and ExitMiniGame
- * @0x7d578/0x7d580 bank through TimerPause(1): accrue the transition
+ * [SB-03/P3-C04] MiniGame_SetPop 0x7b2a4/0x7b2ac and ExitMiniGame
+ * 0x7d578/0x7d580 bank through TimerPause(1): accrue the transition
  * interval onto clocks actually RUNNING (a load-paused clock banks zero),
  * never resume, never poll.
  * @param {any} c
@@ -656,10 +660,10 @@ function rop3SamplePauseBoundary(c, pause) {
 }
 
 /**
- * Clocks that are RUNNING bank through the boundary (@0x5011c-@0x50138);
- * a paused clock banks nothing (@0x500fc beq @0x50100).
- * MiniGame_SetElementFunc @0x7d3a8 installs GameFrame_HideNotify
- * (GOT +0x768 @0x50180): hide banks room and playtime clocks through
+ * Clocks that are RUNNING bank through the boundary (0x5011c-0x50138);
+ * a paused clock banks nothing (0x500fc beq 0x50100).
+ * MiniGame_SetElementFunc 0x7d3a8 installs GameFrame_HideNotify
+ * (GOT +0x768 0x50180): hide banks room and playtime clocks through
  * the hide boundary for minigame owners too (S18-01).
  * SetPop / Exit freeze call does not bank again or pause playtime.
  * @param {any} c
@@ -696,8 +700,8 @@ function rop3BankRoomTimers(c, boundaryMs) {
 }
 
 /**
- * QuickSave_OnMsgOpen also banks PlaytimePause(1) @0x53138.
- * GameFrame_HideNotify banks PlaytimePause(1) @0x5018c.
+ * QuickSave_OnMsgOpen also banks PlaytimePause(1) 0x53138.
+ * GameFrame_HideNotify banks PlaytimePause(1) 0x5018c.
  * @param {any} c
  * @param {number} boundaryMs
  * @returns {void}
@@ -712,8 +716,8 @@ function rop3BankPlayTimers(c, boundaryMs) {
 }
 
 /**
- * [SB-03/P3-C04] QuickSave_OnMsgOpen @0x53128/0x53130 (TimerPause(1) /
- * RTimerPause(1), bank + freeze) and MiniGame_SetPop @0x7b2a4/0x7b2ac:
+ * [SB-03/P3-C04] QuickSave_OnMsgOpen 0x53128/0x53130 (TimerPause(1) /
+ * RTimerPause(1), bank + freeze) and MiniGame_SetPop 0x7b2a4/0x7b2ac:
  * the quicksave machine (saves.js ctx.session) pauses through this seam; the
  * flag must reach the VM verbatim (`flag === true` pauses, anything else
  * resumes — a flagless call would resume).
@@ -744,9 +748,9 @@ function rop3PauseTimers(c, flag, options) {
 /* ================================ HUD seam ================================= */
 
 /**
- * GameFrame_checkTouchPoint @0x4f870-@0x4f8b8 sends HUD acts through
+ * GameFrame_checkTouchPoint 0x4f870-0x4f8b8 sends HUD acts through
  * MainFrame_KeyPressed: while the GameFrame element is idle the key joins the
- * SAME first-key latch (@0x50574-@0x50590) and only the frame's KeyProc
+ * SAME first-key latch (0x50574-0x50590) and only the frame's KeyProc
  * executes the arm.
  * @param {any} c
  * @returns {boolean}
@@ -802,11 +806,11 @@ function rop3HudKey(c, key, point) {
 }
 
 /**
- * HUD band tap: MainFrame_PointPress @0x6e464 calls stuOnEvent
- * @0x6e498 (overwrites stu act code at [stu+0x10] on every press)
- * and MainFrame_setTouchPoint @0x6e0f4 (refuses coordinate when
- * pending X > 0). GameFrame_checkTouchPoint @0x4f808 consumes both
- * latches at Process time (@0x51e94). rop3HudVmKey is published
+ * HUD band tap: MainFrame_PointPress 0x6e464 calls stuOnEvent
+ * 0x6e498 (overwrites stu act code at [stu+0x10] on every press)
+ * and MainFrame_setTouchPoint 0x6e0f4 (refuses coordinate when
+ * pending X > 0). GameFrame_checkTouchPoint 0x4f808 consumes both
+ * latches at Process time (0x51e94). rop3HudVmKey is published
  * when the frame latches the classified key.
  * @param {any} c
  * @param {number} k
@@ -946,7 +950,7 @@ function rop3HudOneKey(c, d) {
 
 /**
  * With the bag open the '3' key is QuickMenu_InvenKey's own close arm
- * (@0x89924: Cursor_changeHandCursor + GameFrame_SetElementFunc).
+ * (0x89924: Cursor_changeHandCursor + GameFrame_SetElementFunc).
  * @param {any} c
  * @param {any} d
  * @returns {any}
@@ -972,9 +976,9 @@ function rop3HudThreeKey(c, d) {
 }
 
 /**
- * Idle-only gate (GameFrame_KeyProc entry gates @0x50ef0-0x50f2c +
- * [ev+#0x1c]==0 @0x4980c + [0x5c9]==0 @0x49680; minigame owns its
- * own frame @0x7d0f0): refuse over dialogue/select/popup/minigame
+ * Idle-only gate (GameFrame_KeyProc entry gates 0x50ef0-0x50f2c +
+ * [ev+#0x1c]==0 0x4980c + [0x5c9]==0 0x49680; minigame owns its
+ * own frame 0x7d0f0): refuse over dialogue/select/popup/minigame
  * or any other non-idle state. Fail CLOSED on unreadable state.
  * @param {any} c
  * @param {any} d
@@ -1045,9 +1049,9 @@ function rop3MenuKey(c, key) {
 
 /**
  * S12-06: A latched notebook direction rejects 1/3 tab shortcuts until
- * release. CharMenu_KeyPressed @0x33ed0, KeywordMenu_KeyProc @0x6d03c,
- * TimeLine_KeyProc @0x5a0dc and SysMenu_KeyPressed @0x5975c: '1' / '3'
- * (in game, paper settled) -> GameMenu_LeftRight @0x56318 (the tab strip's
+ * release. CharMenu_KeyPressed 0x33ed0, KeywordMenu_KeyProc 0x6d03c,
+ * TimeLine_KeyProc 0x5a0dc and SysMenu_KeyPressed 0x5975c: '1' / '3'
+ * (in game, paper settled) -> GameMenu_LeftRight 0x56318 (the tab strip's
  * keyLeftRight over five tabs, then GameMenu_select).
  * @param {any} c
  * @param {any} key
@@ -1176,7 +1180,7 @@ function rop3LeafKindKey(c, leaf, key) {
 }
 
 /**
- * pressUDLRKey: keyUpDownRowNoLoop @0x777fc CLAMPS (no wrap) + keyLeftRight;
+ * pressUDLRKey: keyUpDownRowNoLoop 0x777fc CLAMPS (no wrap) + keyLeftRight;
  * first-row UP guard consumes at curSel <= 6.
  * @param {any} c
  * @param {any} leaf
@@ -1218,7 +1222,7 @@ function rop3KeywordLeafKey(c, leaf, key) {
 function rop3KeywordCursorKey(c, leaf, key, d) {
   const ids = Array.isArray(leaf.ids) ? leaf.ids : [];
   if (ids.length === 0) { d.rop3MenuKey = 'leaf:keyword:empty'; return 'none'; }
-  const delta = ROP3_KEYWORD_DELTA[key];
+  const delta = /** @type {any} */ (ROP3_KEYWORD_DELTA)[key];
   const next = Math.max(0, Math.min(ids.length - 1, leaf.cursor + delta));
   leaf.cursor = next;
   const id = ids[next];
@@ -1240,7 +1244,7 @@ function rop3MissionLeafKey(c, leaf, key) {
   if (key !== 'left' && key !== 'right' && key !== 'up' && key !== 'down') return undefined;
   const d = c.canvas.dataset;
   const g = c.rop3.session.game;
-  const delta = ROP3_MISSION_DELTA[key];
+  const delta = /** @type {any} */ (ROP3_MISSION_DELTA)[key];
   const next = Math.max(0, Math.min(ROP3_MISSION.total - 1, leaf.cursor + delta));
   leaf.cursor = next;
   d.rop3LeafTitle = c.rop3ShellCatalog(getMissionTitle, next) ?? d.rop3LeafTitle;
@@ -1258,7 +1262,7 @@ function rop3MissionLeafKey(c, leaf, key) {
 function rop3SysLeafKey(c, leaf, key) {
   if (leaf.subLeaf === 'quit' && leaf.yesno) return rop3SysQuitLeafKey(c, leaf, key);
   if (leaf.subLeaf === 'help') {
-    const code = ROP3_OPT_NATIVE_KEY[key]; // up -1, down -2, left -3, right -4, OK -5, CLR -16
+    const code = /** @type {any} */ (ROP3_OPT_NATIVE_KEY)[key]; // up -1, down -2, left -3, right -4, OK -5, CLR -16
     return c.rop3SysHelpKeyNative(Number.isInteger(code) ? code : 0, `key:${key}`);
   }
   if (!leaf.subLeaf && (key === 'up' || key === 'down' || key === 'OK')) return rop3SysMainLeafKey(c, leaf, key);
@@ -1266,9 +1270,9 @@ function rop3SysLeafKey(c, leaf, key) {
 }
 
 /**
- * QuitGame_KeyPressed @0x59284: ignored while the paper moves; LEFT/RIGHT
- * toggle _isYesNoLSel + changeCMCursorEff(0, 2) (@0x593d8/@0x593f0);
- * OK on 예 -> LoadFrame_setLoadWhat(5) (@0x59438), on 아니오 -> back.
+ * QuitGame_KeyPressed 0x59284: ignored while the paper moves; LEFT/RIGHT
+ * toggle _isYesNoLSel + changeCMCursorEff(0, 2) (0x593d8/0x593f0);
+ * OK on 예 -> LoadFrame_setLoadWhat(5) (0x59438), on 아니오 -> back.
  * @param {any} c
  * @param {any} leaf
  * @param {any} key
@@ -1295,9 +1299,9 @@ function rop3SysQuitLeafKey(c, leaf, key) {
 }
 
 /**
- * SysMenu_KeyPressed @0x59600: ignored while the paper moves (@0x59608);
+ * SysMenu_KeyPressed 0x59600: ignored while the paper moves (0x59608);
  * UP/DOWN -> MenuFrame_keyUpDown (shiftRow, wraps over the four rows) +
- * changeCMCursorEff(0, 0) (@0x59798); OK -> SysMenu_select.
+ * changeCMCursorEff(0, 0) (0x59798); OK -> SysMenu_select.
  * @param {any} c
  * @param {any} leaf
  * @param {any} key
@@ -1320,7 +1324,7 @@ function rop3SysMainLeafKey(c, leaf, key) {
 /**
  * I1 item path (src/game/rop3/items3.js). The KEY->intent table is the
  * shell-convenience mapping (the native item-leaf confirm entry past the
- * 8-state machine @0x89b6c is UNLOCATED); every word the intents execute is
+ * 8-state machine 0x89b6c is UNLOCATED); every word the intents execute is
  * the pinned native chain. Tables (mix/recipe/disasm rows) resolve HERE from
  * the served content and go down to the drivers — an absent table refuses
  * per publish, never guesses.
@@ -1382,7 +1386,7 @@ function rop3ItemLeafUse(c, want, bag, leaf, d) {
     return 'use';
   } catch (error) {
     /* expected: the item driver refuses an illegal use */
-    d.rop3MenuKey = `leaf:item:refuse:use:${String(error?.message ?? error).slice(0, 160)}`;
+    d.rop3MenuKey = `leaf:item:refuse:use:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     return 'refuse';
   }
 }
@@ -1423,7 +1427,7 @@ function rop3ItemLeafMerge(c, want, bag, leaf, d) {
     return 'merge-miss';
   } catch (error) {
     /* expected: the item driver refuses a malformed merge pair */
-    d.rop3MenuKey = `leaf:item:refuse:merge:${String(error?.message ?? error).slice(0, 160)}`;
+    d.rop3MenuKey = `leaf:item:refuse:merge:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     return 'refuse';
   }
 }
@@ -1459,16 +1463,16 @@ function rop3ItemLeafDisasm(c, want, bag, leaf, d) {
     return 'disasm-sink';
   } catch (error) {
     /* expected: the item driver refuses an illegal disassembly */
-    d.rop3MenuKey = `leaf:item:refuse:disasm:${String(error?.message ?? error).slice(0, 160)}`;
+    d.rop3MenuKey = `leaf:item:refuse:disasm:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     return 'refuse';
   }
 }
 
 /**
- * PassKey @0x89364 passes the ARMED item to the next character — the keypad
- * table (@0x893dc, PROVISIONAL context) does not pin which key/which "next":
+ * PassKey 0x89364 passes the ARMED item to the next character — the keypad
+ * table (0x893dc, PROVISIONAL context) does not pin which key/which "next":
  * +1 over the 5-char bank is the SHELL mapping, labelled as such; a disarmed
- * use takes the pinned fail sink (notice 0, @0x89390) with no m2.
+ * use takes the pinned fail sink (notice 0, 0x89390) with no m2.
  * @param {any} c
  * @param {any} want
  * @param {any[]} bag
@@ -1490,30 +1494,30 @@ function rop3ItemLeafTransfer(c, want, bag, d) {
     return 'transfer-sink';
   } catch (error) {
     /* expected: the item driver refuses an illegal transfer */
-    d.rop3MenuKey = `leaf:item:refuse:transfer:${String(error?.message ?? error).slice(0, 160)}`;
+    d.rop3MenuKey = `leaf:item:refuse:transfer:${String(/** @type {any} */ (error)?.message ?? error).slice(0, 160)}`;
     return 'refuse';
   }
 }
 
 /**
  * [p3-G3] gamemenu-digit-aliases-and-cancel-guard — GameMenu_KeyPressed
- * @0x563a8 gates the digit aliases on _isTouchPhone @0xb3357:
- * @0x563b0 loads GOT slot 0xc8c (@0xa758c, R_ARM_RELATIVE addend
- * 0xb3357), @0x563bc `ldrb r3,[r3]` and @0x563c0 `cmp r3,#0; bne
- * 0x563dc` SKIP the '1'->LEFT (@0x563c8 `cmp r0,#0x31; mvneq r0,#2`)
- * and '3'->RIGHT (@0x563d4 `cmp r0,#0x33; beq @0x56544 mvn r0,#3`)
+ * 0x563a8 gates the digit aliases on _isTouchPhone 0xb3357:
+ * 0x563b0 loads GOT slot 0xc8c (0xa758c, R_ARM_RELATIVE addend
+ * 0xb3357), 0x563bc `ldrb r3,[r3]` and 0x563c0 `cmp r3,#0; bne
+ * 0x563dc` SKIP the '1'->LEFT (0x563c8 `cmp r0,#0x31; mvneq r0,#2`)
+ * and '3'->RIGHT (0x563d4 `cmp r0,#0x33; beq 0x56544 mvn r0,#3`)
  * remaps. The byte is 1 on this build: MainFrame_IsTouchPhone
- * @0x6da7c is `mov r0,#1; bx lr` and MainFrame_Initialize stores it
+ * 0x6da7c is `mov r0,#1; bx lr` and MainFrame_Initialize stores it
  * at 0x6e6ec (`.bss` 0xb3357 is zero until then); onStartApp
- * @0x84eec calls MainFrame_Initialize unconditionally. With the gate
- * set, the jump table @0x563ec (index key+0x10) sends 0x31 (idx 0x41
- * @0x564f0) and 0x33 (idx 0x43 @0x564f8) to `b @0x5651c` = return:
+ * 0x84eec calls MainFrame_Initialize unconditionally. With the gate
+ * set, the jump table 0x563ec (index key+0x10) sends 0x31 (idx 0x41
+ * 0x564f0) and 0x33 (idx 0x43 0x564f8) to `b 0x5651c` = return:
  * the digits are INERT on the strip. LEFT(-3)/RIGHT(-4) and the
- * keypad 0x34/0x36 still run the tab arm @0x56548; it guards the
- * close-transition first: @0x56550 `ldrsb r3,[G]; @0x56554 cmp #2;
- * @0x56558 beq @0x5651c return` — a tab key is refused while the
- * paper flips (state 2). CANCEL @0x56508 keeps the SAME guard
- * (@0x56514 `cmp r3,#2`; equal -> @0x5651c pop REFUSED; else @0x565a8
+ * keypad 0x34/0x36 still run the tab arm 0x56548; it guards the
+ * close-transition first: 0x56550 `ldrsb r3,[G]; 0x56554 cmp #2;
+ * 0x56558 beq 0x5651c return` — a tab key is refused while the
+ * paper flips (state 2). CANCEL 0x56508 keeps the SAME guard
+ * (0x56514 `cmp r3,#2`; equal -> 0x5651c pop REFUSED; else 0x565a8
  * changeGmUiState(2) + [G]:=0 = the close).
  * @param {any} c
  * @param {any} key
@@ -1548,7 +1552,6 @@ function rop3GameMenuKey(c, key) {
 
 /**
  * @param {any} c
- * @param {any} session
  * @returns {any}
  */
 function rop3HostMapper(c) {
@@ -1574,18 +1577,23 @@ function rop3HostMapper(c) {
 }
 
 /**
- * Title_Render @0x3ff88 (paint + one frame step per tick) and
- * Title_KeyPressed @0x3ff44 (motion-byte dispatch).
+ * Title_Render 0x3ff88 (paint + one frame step per tick) and
+ * Title_KeyPressed 0x3ff44 (motion-byte dispatch).
  * @param {any} c
  * @returns {any}
  */
 function rop3TitleNative(c) {
   return {
     paint: () => rop3PaintTitle(c),
+    /** @param {any} code */
     key: (code) => rop3TitleNativeKey(c, code),
+    /** @param {any} curSel */
     paintMenu: (curSel) => rop3PaintMainMenu(c, curSel), // MainMenu_Render @0x70c4c
+    /** @param {any} full */
     resetMenu: (full) => c.rop3.resetMainMenu(full),
+    /** @param {any} curSel */
     menuMoved: (curSel) => c.rop3.mainMenuMoved(curSel),
+    /** @param {any} curSel @param {any} mainSel @param {any} labels */
     paintStart: (curSel, mainSel, labels) => c.rop3.paintStartMenu(curSel, mainSel, labels), // StartMenu_Render @0x8ebb8
     openStart: (fresh = true) => c.rop3.openStartMenu(fresh, { skipAnim: () => c.rop3OptionCells()[8] === 1 }),
     startMoved: () => c.rop3.startMenuMoved(),
@@ -1593,8 +1601,11 @@ function rop3TitleNative(c) {
     // StartMenu_RenderCommon @0x8e9e0 / RestartQ_Render @0x8e590 /
     // RestartSaved_Render @0x8e42c / InitComp_Render @0x8e384: the native
     // confirmation frames over the same backdrop/paper/title art.
+    /** @param {any} kind */
     openConfirm: (kind) => c.rop3.openStartConfirm(kind),
+    /** @param {any} options */
     paintConfirm: (options) => c.rop3.paintStartConfirm(options),
+    /** @param {any} yesNoSel @param {any} yes @param {any} no @param {any} prompt */
     paintQuit: (yesNoSel, yes, no, prompt) => c.rop3.paintQuitMenu(yesNoSel, yes, no, prompt), // QuitMenu_Render @0x6f8fc
     openQuit: (fresh = true) => c.rop3.openQuitMenu(fresh, { skipAnim: () => c.rop3OptionCells()[8] === 1 }),
     quitMoved: () => c.rop3.quitMenuMoved(),
@@ -1603,7 +1614,7 @@ function rop3TitleNative(c) {
 }
 
 /**
- * Title_Render @0x3ff88: SM_PlayBg(1) @0x402b4 runs BEFORE drawing graphics;
+ * Title_Render 0x3ff88: SM_PlayBg(1) 0x402b4 runs BEFORE drawing graphics;
  * the caller drains the title audio intents at both pre-draw and post-paint.
  * @param {any} c
  * @returns {Promise<any>}
@@ -1648,16 +1659,16 @@ function rop3TitleNativeKey(c, code) {
  * @returns {void}
  */
 function rop3TitleAudioIntent(c, phase) {
-  try { c.state.session.host.audio.handle({ type: 'title', phase }); } catch (error) { /* expected: title audio cue is best-effort */ c.canvas.dataset.rop3AudioDrainError = String(error?.message ?? error); }
+  try { c.state.session.host.audio.handle({ type: 'title', phase }); } catch (error) { /* expected: title audio cue is best-effort */ c.canvas.dataset.rop3AudioDrainError = String(/** @type {any} */ (error)?.message ?? error); }
 }
 
 /**
- * MainMenu_OnMsgOpen @0x712e0: MainMenu_loadRes @0x712f8 finishes BEFORE
- * SM_loadBgSoundClip(0) @0x71304 and LoadFrame_Finalize's SM_PlayBg(1)
- * @0x6d864. The deferred fresh open is consumed at that loader-completion
+ * MainMenu_OnMsgOpen 0x712e0: MainMenu_loadRes 0x712f8 finishes BEFORE
+ * SM_loadBgSoundClip(0) 0x71304 and LoadFrame_Finalize's SM_PlayBg(1)
+ * 0x6d864. The deferred fresh open is consumed at that loader-completion
  * seam, never while menu art is still loading.
- * MainFrame_HideNotify @0x6e5f4 stops the timer @0x6e624 and tails
- * SM_StopSound @0x8a434: a hide landing mid-load keeps the deferred open
+ * MainFrame_HideNotify 0x6e5f4 stops the timer 0x6e624 and tails
+ * SM_StopSound 0x8a434: a hide landing mid-load keeps the deferred open
  * pending for the next visible menu frame instead of playing while hidden;
  * an obsolete boot or owner discards it.
  * @param {any} c
@@ -1679,16 +1690,16 @@ function rop3OpenMainMenuAudio(c) {
   if (c.state.frame.appHidden) return;
   if (c.state.session.titleObserved !== 'menu') { c.state.session.pendingMainMenuAudio = false; return; }
   c.state.session.pendingMainMenuAudio = false;
-  try { c.state.session.host.audio.handle({ type: 'menu', menu: 'main', phase: 'open' }); } catch (error) { /* expected: deferred main-menu audio is best-effort */ c.canvas.dataset.rop3AudioDrainError = String(error?.message ?? error); }
+  try { c.state.session.host.audio.handle({ type: 'menu', menu: 'main', phase: 'open' }); } catch (error) { /* expected: deferred main-menu audio is best-effort */ c.canvas.dataset.rop3AudioDrainError = String(/** @type {any} */ (error)?.message ?? error); }
 }
 
 /**
  * [p3-G3] the select surface's LIVE inputs (never baked).
  * deviceSize/deviceCenter are the _lcdG halfwords (the canvas backing store
  * IS this port's live display word — boot.paintDialogue and the band painter
- * read it the same way); selectM is Map_getShowY @0x72378 (the live view the
+ * read it the same way); selectM is Map_getShowY 0x72378 (the live view the
  * renderer paints with); selectFrameNo is the pump's 50 ms-slice blink twin
- * feeding the clock's 0x11 gate (@0x420d0 frameNo%10<=4); paintAssets carries
+ * feeding the clock's 0x11 gate (0x420d0 frameNo%10<=4); paintAssets carries
  * the i/MGR_GUI gbm children (record 82, manifest order — children 17/18 are
  * the clock digit cells 0x11/0x12 per .analysis/rop3/select-paint-build.md).
  * @param {any} c
@@ -1705,9 +1716,11 @@ function rop3SelectInputs(c) {
       clockBank: c.state.art.hostArt?.banks?.['i/MGR_GUI'] ?? null,
       // [rop3-parity-select] the check sprite (MenuFrame_drawCMEff) and the
       // STimer digit sheet (i/IMG_STIMER, GM_LoadImage @0x42a64)
+      /** @param {any} ctx2d @param {any} op */
       cmEff: (ctx2d, op) => c.rop3.drawSelectCMEff?.(ctx2d, op),
       stimerImage: c.rop3StimerImage(),
     }),
+    /** @param {any} action */
     selectCmEff: (action) => c.rop3.selectCmEff?.(action),
     // [p3-G3] quicksave-done-width-baked: the done-popup width is the live
     // lcdW halfword (@0x53264 `ldrsh r2,[r3,#0x4c]`), read through the
@@ -1726,6 +1739,7 @@ function rop3SysDispatch(c) {
       const shell = c.state.shell.shell;
       return shell?.leaf?.kind === 'sys' ? (shell.leaf.cursor ?? 0) : 1;
     },
+    /** @param {any} args */
     onSysDispatchKey: ({ key, point, step }) => rop3SysDispatchKey(c, key, point, step),
   };
 }
@@ -1822,6 +1836,7 @@ function buildRop3HostCtx(c, session) {
   return {
     ctx: c.renderer.ctx,
     canvas: c.canvas,
+    /** @param {any} key @param {any} value */
     publish: (key, value) => { try { c.canvas.dataset[key] = String(value); } catch { /* expected: detached node */ } },
     mapper: rop3HostMapper(c),
     gameTickMs: 50,
@@ -1832,6 +1847,7 @@ function buildRop3HostCtx(c, session) {
     touch: () => c.state.art.touchLayouts,
     hudTouch: () => c.state.art.touchLayouts?.['td/T_D_IG'] ?? null,
     siteBase: siteBaseFromUrl(typeof location !== 'undefined' ? location.href : '/'),
+    /** @param {any} src */
     createPlayer: (src) => rop3CreatePlayer(c, src),
     session,
     titleNative: rop3TitleNative(c),
@@ -1865,7 +1881,7 @@ function rop3WipeProfileEndings(c) {
 
 /**
  * initDGameData/initKGameData/EventMgr_initValue (resetRoP3Run); modes 0/3
- * also zero the ending bank (@0x4d67c str _switchEnd) — the port's endings
+ * also zero the ending bank (0x4d67c str _switchEnd) — the port's endings
  * owner is profile.endings + its envelope, so both are wiped (options kept:
  * the "op" record is separate).
  * @param {any} c
@@ -1884,10 +1900,10 @@ function rop3ResetRun(c, wipeMeta) {
 }
 
 /**
- * GameData_loadDataType mode 2 @0x4e950 runs initDGameData @0x4d87c, which
+ * GameData_loadDataType mode 2 0x4e950 runs initDGameData 0x4d87c, which
  * never writes GameFrame+0x68: the pause latch banked by GameMenu_OnMsgOpen
- * @0x59198 survives QuitGame and loader5. Only the bank is re-stamped by
- * PlaytimeStart @0x4fd30 on the way into lw3.
+ * 0x59198 survives QuitGame and loader5. Only the bank is re-stamped by
+ * PlaytimeStart 0x4fd30 on the way into lw3.
  * @param {any} c
  * @returns {void}
  */
@@ -1911,10 +1927,12 @@ function buildRop3RunDriver(c, session, host) {
     saves: host.saves,
     // A failed restart may already have cleared the in-memory gameplay bank.
     // Reload the last committed save before accepting a new title action.
+    /** @param {any} message */
     onSaveError: (message) => c.shell?.showFrameError?.(message),
     // [P3-S21-10] StartMenu_select only installs lw3 (@0x8ee28); the next
     // host frame runs LoadFrame_Process and its Render (see stageRoP3Opening).
     newGame: () => c.stageRoP3Opening(),
+    /** @param {any} args */
     resetRun: ({ wipeMeta } = {}) => rop3ResetRun(c, wipeMeta === true),
     dgReinit: () => rop3ReinitRun(c),
     audio: host.audio,
@@ -1931,10 +1949,12 @@ function buildRop3RunDriver(c, session, host) {
 function rop3TitleSeam(c) {
   return {
     // ---- title seam (host-side actions) ----
+    /** @param {any} target */
     titleActivate: (target) => rop3TitleActivate(c, target),
     titleHasSave: () => c.state.session.host.saves.hasRunSave(),
     titleStartMenuInit: () => rop3TitleStartMenuInit(c),
     titleReadData: () => rop3TitleReadData(c),
+    /** @param {any} phase @param {any} opts */
     titleOnPhase: (phase, opts) => rop3TitleOnPhase(c, phase, opts),
     titleTouchSfx: (id = 0) => rop3TitleTouchSfx(c, id),
   };
@@ -1948,7 +1968,9 @@ function rop3TitleSeam(c) {
 function rop3FrontSeam(c) {
   return {
     frontPaper: () => rop3FrontPaper(c),
+    /** @param {any} kind */
     frontAudio: (kind) => rop3FrontAudio(c, kind),
+    /** @param {any} to @param {any} arg */
     frontExit: (to, arg = 0) => c.rop3CloseFront(to, arg),
     frontCashBank: () => rop3FrontCashBank(c),
     frontRankLoad: () => rop3FrontRankLoad(c),
@@ -1972,9 +1994,11 @@ function rop3SavesSeam(c) {
     // ---- saves seam ----
     saveGameState: () => rop3SaveGameState(c),
     saveProfileState: () => c.rop3.session.exportProfile(),
+    /** @param {any} decoded @param {any} options */
     installRunSave: (decoded, options) => rop3InstallRunSave(c, decoded, options),
     // [P3-C35] loadDataType modes 0/3 @0x4e99c-@0x4e9a0: the fresh run opens with the
     // stored collection items (saves.freshRunBag), before writeFreshRun saves the trio.
+    /** @param {any} slots */
     installFreshRunBag: (slots) => { c.rop3.session.game.itemSlots = Array.isArray(slots) ? [...slots] : []; },
   };
 }
@@ -1994,7 +2018,7 @@ function rop3TerminalSeam(c) {
     creditsText: () => c.state.art.content?.textBanks?.['t/T_S']?.entries?.[0] ?? null,
     creditsWait: () => c.rop3.terminalWaits.credits,
     creditsFinished: () => { c.canvas.dataset.rop3CreditsFinished = '1'; },
-    /** EventMgr_freeStaff @0x46120: the credits surface frees the VM park
+    /* EventMgr_freeStaff @0x46120: the credits surface frees the VM park
      *  (op30) so the interpreter resumes the staff-roll chunk tail. */
     creditsResolve: () => c.rop3.session.resolveCredits(),
     onMsgEvent: (type = 4) => rop3OnMsgEvent(c, type),
@@ -2009,8 +2033,11 @@ function rop3SelectSeam(c) {
   return {
     // ---- [p3-G3] select surface seam (the select adapter's ONLY calls) ----
     selectState: () => rop3SelectState(c),
+    /** @param {any} delta */
     selectShift: (delta) => rop3SelectShift(c, delta),
+    /** @param {any} nowMs */
     selectTimerStart: (nowMs) => rop3SelectTimerStart(c, nowMs),
+    /** @param {any} row @param {any} occurrenceId @param {any} via */
     selectConfirm: (row, occurrenceId, via) => rop3SelectConfirm(c, row, occurrenceId, via),
     selectBack: () => rop3SelectBack(c),
   };
@@ -2041,10 +2068,15 @@ function rop3RunStateSeam(c) {
 function rop3MinigameSeam(c) {
   return {
     // ---- minigame mount seam (minigames/index.js ctx + resolveMinigame) ----
+    /** @param {any} slot */
     minigameCreateCtx: (slot) => rop3MinigameCreateCtx(c, slot),
+    /** @param {any} pack */
     minigameResolve: (pack) => c.rop3.session.resolveMinigame(pack),
+    /** @param {any} deltaMs */
     minigameAdvanceClock: (deltaMs) => rop3MinigameAdvanceClock(c, deltaMs),
+    /** @param {any} deltaMs */
     minigameBankClock: (deltaMs) => rop3MinigameBankClock(c, deltaMs),
+    /** @param {any} flag @param {any} options */
     pauseRoP3Timers: (flag, options) => rop3PauseTimers(c, flag, options),
   };
 }
@@ -2057,8 +2089,10 @@ function rop3HudSeam(c) {
   return {
     // ---- HUD band input seam: the synthetic key is published AND the three
     // ---- owned leaves open (GameFrame_KeyProc @0x50ed8 contract) ----
+    /** @param {any} key @param {any} point */
     hudKey: (key, point = null) => rop3HudKey(c, key, point),
     /** The KeyProc arms themselves (run from the frame processor). */
+    /** @param {any} key */
     hudKeyArm: (key) => rop3HudKeyArm(c, key),
   };
 }
@@ -2070,7 +2104,9 @@ function rop3HudSeam(c) {
 function rop3MenuSeam(c) {
   return {
     // ---- in-game GameMenu seam (the menu adapter's ONLY session calls) ----
+    /** @param {any} lx @param {any} ly */
     menuTap: (lx, ly) => rop3MenuTap(c, lx, ly),
+    /** @param {any} key */
     menuKey: (key) => rop3MenuKey(c, key),
   };
 }
@@ -2082,6 +2118,7 @@ function rop3MenuSeam(c) {
  */
 function rop3CollectionSeam(c) {
   return {
+    /** @param {any} act @param {any} extra */
     collectionActivate: (act, extra = {}) => {
       // The hub's taps / keys run the native CollMain machine in the host
       // (rop3CollKey / handleRoP3CollectionTap); the adapter seam forwards
@@ -2152,7 +2189,9 @@ export function createRop3SessionBridgeHost(c) {
   // BEFORE the opening drains (rop3ResetWorldNav adds it again later).
   c.rop3.session.world3Hooks = {
     ...(c.rop3.session.world3Hooks ?? {}),
+    /** @param {...any} args */
     vibrate: (...args) => c.rop3WorldVibrate(...args),
+    /** @param {any} key */
     keyArm: (key) => c.state.session.sessionObj.hudKeyArm(key),
   };
   const runDriver = buildRop3RunDriver(c, sessionObj, host);

@@ -1,4 +1,5 @@
-/** RoP3 NATIVE SAVE RECORDS — pure serialize/deserialize codec (game pack 3).
+// @ts-check
+/* RoP3 NATIVE SAVE RECORDS — pure serialize/deserialize codec (game pack 3).
  *
  * Single source of truth for the THREE persistent records `guest3.arm32` owns,
  * byte-verified against the writers `GameData_saveKGameData @0x4e714`,
@@ -39,22 +40,22 @@ import { applyRoP3Patch } from './patches/policy.js';
 
 /* ------------------------------------------------------------------ sizes -- */
 
-/** Native SD record names (raw bytes @0x9fed0 'kg_h', @0x9fed8 'dg_u',
+/* Native SD record names (raw bytes @0x9fed0 'kg_h', @0x9fed8 'dg_u',
  *  @0x9fee0 'it_e'; GameData_saveKGameData @0x4e8b0 / saveDGameData
  *  GameData_saveItemData @0x4e34c each pass their literal through the GOT
  *  anchor (`lit 0xffff95d0 -> "kg_h"` at @0x4e8b0). */
 export const RECORD_NAMES = Object.freeze({ kg: 'kg_h', dg: 'dg_u', it: 'it_e' });
 
-/** "kg_h": memset(r,0,#0xca) @0x4e724, MX_sdSaveData(...,#0xca) @0x4e8b8. */
+/* "kg_h": memset(r,0,#0xca) @0x4e724, MX_sdSaveData(...,#0xca) @0x4e8b8. */
 export const PROFILE_SAVE_BYTES = 0xca; // 202
-/** "dg_u": `mov r3,#0x440; add r6,r3,#0xb` @0x4e3a8, save length #0x44b. */
+/* "dg_u": `mov r3,#0x440; add r6,r3,#0xb` @0x4e3a8, save length #0x44b. */
 export const RUN_SAVE_BYTES = 0x44b; // 1099
-/** "it_e": GameData_saveItemData `mov r1,#0x20` @0x4e368; the
+/* "it_e": GameData_saveItemData `mov r1,#0x20` @0x4e368; the
  *  Item_getSaveData walk @0x6a160 loops 16 ldrsh+UM_Int16ToByte pairs and
  *  returns r5+0x20 (@0x6a19c) — 16 s16 slots, EXACTLY 32 bytes, no tail byte. */
 export const ITEM_SAVE_BYTES = 0x20; // 32
 
-/** "kg_h" ending bank: 4 bytes / 30 endings, LSB-first (registry ROP3_PACK.
+/* "kg_h" ending bank: 4 bytes / 30 endings, LSB-first (registry ROP3_PACK.
  *  endings { count: 30, bankBytes: 4, maxId: 29 }; setSwitchEndOn guard
  *  `cmp r0,#0x1d; bls` @0x4f45c). */
 export const ENDING_BANK_BYTES = 4;
@@ -167,7 +168,7 @@ export const PROFILE_SAVE_FIELDS = Object.freeze([
 
 /* ---------------------------------------------------- "dg_u" field table -- */
 
-/**
+/*
  * The 1099-byte per-run record, contiguous and gap-free (0x000..0x44A).
  * Session paths match the RoP3 port state (`src/game/rop3/state3.js` field
  * names + GameFrame timer shape). `kind: 's16le'` is the tick-time word
@@ -329,11 +330,11 @@ export const RUN_SAVE_FIELDS = Object.freeze([
 
 /** "kg_h": name -> descriptor. */
 export const PROFILE_SAVE_FIELD_BY_NAME = Object.freeze(
-  Object.fromEntries(PROFILE_SAVE_FIELDS.map((f) => [f.name, f])),
+  Object.fromEntries(PROFILE_SAVE_FIELDS.map(/** @param {any} f */ (f) => [f.name, f])),
 );
 /** "dg_u": name -> descriptor. */
 export const RUN_SAVE_FIELD_BY_NAME = Object.freeze(
-  Object.fromEntries(RUN_SAVE_FIELDS.map((f) => [f.name, f])),
+  Object.fromEntries(RUN_SAVE_FIELDS.map(/** @param {any} f */ (f) => [f.name, f])),
 );
 
 /* ------------------------------------------- checkpoint lanes (D1-D9) ------- */
@@ -353,8 +354,8 @@ export const ROP3_CHECKPOINT_VERSION = 1;
  * lane: the native memset covers it and the codec round-trips it.
  */
 export const ROP3_SAVED_LANES = Object.freeze([
-  ...PROFILE_SAVE_FIELDS.map((f) => Object.freeze({ name: f.name, record: RECORD_NAMES.kg, offset: f.offset, width: f.width, kind: f.kind })),
-  ...RUN_SAVE_FIELDS.map((f) => Object.freeze({ name: f.name, record: RECORD_NAMES.dg, offset: f.offset, width: f.width, kind: f.kind })),
+  ...PROFILE_SAVE_FIELDS.map(/** @param {any} f */ (f) => Object.freeze({ name: f.name, record: RECORD_NAMES.kg, offset: f.offset, width: f.width, kind: f.kind })),
+  ...RUN_SAVE_FIELDS.map(/** @param {any} f */ (f) => Object.freeze({ name: f.name, record: RECORD_NAMES.dg, offset: f.offset, width: f.width, kind: f.kind })),
   Object.freeze({ name: 'itemSlots', record: RECORD_NAMES.it, offset: 0x00, width: ITEM_SAVE_BYTES, kind: 's16bag', slots: 16 }),
 ]);
 
@@ -363,15 +364,15 @@ export const ROP3_SAVED_LANE_COUNT = ROP3_SAVED_LANES.length;
 
 /** Lane name -> lane descriptor. */
 export const ROP3_SAVED_LANE_BY_NAME = Object.freeze(
-  Object.fromEntries(ROP3_SAVED_LANES.map((lane) => [lane.name, lane])),
+  Object.fromEntries(ROP3_SAVED_LANES.map(/** @param {any} lane */ (lane) => [lane.name, lane])),
 );
 
-/** Lane names carried in a record (`kg_h`, `dg_u`, or `it_e`). */
+/** Lane names carried in a record (`kg_h`, `dg_u`, or `it_e`).  @param {any} record*/
 export function rop3LaneNamesForRecord(record) {
-  return ROP3_SAVED_LANES.filter((lane) => lane.record === record).map((lane) => lane.name);
+  return ROP3_SAVED_LANES.filter(/** @param {any} lane */ (lane) => lane.record === record).map(/** @param {any} lane */ (lane) => lane.name);
 }
 
-/**
+/*
  * Serialise a checkpoint-lanes object into the THREE native byte records
  * (`GameData_saveKGameData @0x4e714` + `saveDGameData @0x4e39c` +
  * `saveItemData @0x4e34c` plaintext layouts). The codec tables stay the layout
@@ -382,15 +383,18 @@ export function rop3LaneNamesForRecord(record) {
  * `tickTime`, which has no codec default and still throws when absent —
  * exactly like `encodeRunSave`.
  */
+/**
+ * @param {any} lanes
+ */
 export function encodeRoP3CheckpointLanes(lanes) {
   if (lanes === null || typeof lanes !== 'object') {
     throw new TypeError('encodeRoP3CheckpointLanes: checkpoint-lanes object required');
   }
-  const profile = {};
+  /** @type {Record<string, any>} */ const profile = {};
   for (const name of rop3LaneNamesForRecord(RECORD_NAMES.kg)) {
     if (lanes[name] !== undefined) profile[name] = lanes[name];
   }
-  const run = {};
+  /** @type {Record<string, any>} */ const run = {};
   for (const name of rop3LaneNamesForRecord(RECORD_NAMES.dg)) {
     if (lanes[name] !== undefined) run[name] = lanes[name];
   }
@@ -406,6 +410,8 @@ export function encodeRoP3CheckpointLanes(lanes) {
  * (the inverse of `encodeRoP3CheckpointLanes`; fail-closed on any malformed
  * record exactly like the `decode*` trio). Lane names are the checkpoint wire
  * keys, so the result feeds `importRoP3Checkpoint` directly.
+ 
+ * @param {any} records
  */
 export function decodeRoP3CheckpointLanes(records) {
   if (records === null || typeof records !== 'object') {
@@ -420,7 +426,7 @@ export function decodeRoP3CheckpointLanes(records) {
 
 /* ------------------------------------------------- "it_e" item record ----- */
 
-/**
+/*
  * NATIVE ITEM-TYPE RECORD CONVENTION (settled from RoP3's own binary, NOT
  * assumed from RoP2): the 16 bag slots hold the item type as a ZERO-EXTENDED
  * u8 — value `0x00TT` — and -1 (0xFFFF) marks an empty slot.
@@ -454,7 +460,7 @@ export const ITEM_SAVE_FIELDS = Object.freeze([
  *  it, so the record NEVER legitimately holds TT > 173. */
 export const ITEM_RECORD_MAX_TYPE = 173;
 
-/** The collection-reward types Item_removeAllExceptCollItem @0x69680 keeps: 166..169.
+/* The collection-reward types Item_removeAllExceptCollItem @0x69680 keeps: 166..169.
  *  Per slot 15..0: `ldrh r3,[bag]` @0x696b8, `sub r3,r3,#0xa6` @0x696c0, `lsl
  *  r3,r3,#0x10` @0x696c4, `cmp r3,#0x30000` @0x696c8, `bls keep` @0x696cc — i.e.
  *  `(u16)(type - 0xA6) <= 3`; every other slot goes through Item_removeItem @0x695dc
@@ -466,11 +472,19 @@ export const ITEM_RECORD_MAX_TYPE = 173;
 export const COLL_ITEM_MIN = 0xa6;
 export const COLL_ITEM_MAX = 0xa9;
 
-/** The native keep-test of Item_removeAllExceptCollItem @0x69680, port space. */
+/* The native keep-test of Item_removeAllExceptCollItem @0x69680, port space. */
+/**
+ * @param {any} type
+ */
 export const isCollItemRop3 = (type) => ((((type & 0xff) - COLL_ITEM_MIN) >>> 0) & 0xffff) <= (COLL_ITEM_MAX - COLL_ITEM_MIN);
 
 /* ------------------------------------------------------- byte helpers ----- */
 
+/**
+ * @param {any} value
+ * @param {any} size
+ * @param {any} label
+ */
 function asRecordBytes(value, size, label) {
   if (value instanceof Uint8Array) {
     if (value.length !== size) throw new RangeError(`${label}: record must be exactly ${size} bytes, got ${value.length}`);
@@ -488,6 +502,11 @@ function asRecordBytes(value, size, label) {
   throw new TypeError(`${label}: expected Uint8Array/ArrayBuffer/byte array, got ${value === null ? 'null' : typeof value}`);
 }
 
+/**
+ * @param {any} value
+ * @param {any} name
+ * @param {any} dflt
+ */
 function requireS8(value, name, dflt = 0) {
   if (value === undefined || value === null) return dflt;
   if (!Number.isInteger(value) || value < -128 || value > 127) {
@@ -496,6 +515,11 @@ function requireS8(value, name, dflt = 0) {
   return value;
 }
 
+/**
+ * @param {any} value
+ * @param {any} name
+ * @param {any} dflt
+ */
 function requireU8(value, name, dflt = 0) {
   if (value === undefined || value === null) return dflt;
   if (!Number.isInteger(value) || value < 0 || value > 255) {
@@ -504,6 +528,10 @@ function requireU8(value, name, dflt = 0) {
   return value;
 }
 
+/**
+ * @param {any} value
+ * @param {any} name
+ */
 function requireS16(value, name) {
   if (!Number.isInteger(value) || value < -32768 || value > 32767) {
     throw new RangeError(`encode: ${name} must be an s16 -32768..32767, got ${String(value)}`);
@@ -511,12 +539,21 @@ function requireS16(value, name) {
   return value;
 }
 
+/**
+ * @param {any} lo
+ * @param {any} hi
+ */
 const sign16 = (lo, hi) => {
   const u = lo | (hi << 8);
   return u > 32767 ? u - 65536 : u;
 };
 
-/** UM_Int64ToByte @0x8f4f8: base[off+0..3] = lo LE, base[off+4..7] = hi LE. */
+/* UM_Int64ToByte @0x8f4f8: base[off+0..3] = lo LE, base[off+4..7] = hi LE. */
+/**
+ * @param {any} bytes
+ * @param {any} field
+ * @param {any} value
+ */
 function writeI64(bytes, field, value) {
   let big;
   if (typeof value === 'bigint') big = value;
@@ -534,6 +571,10 @@ function writeI64(bytes, field, value) {
   }
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} field
+ */
 function readI64(bytes, field) {
   let u = 0n;
   for (let i = 7; i >= 0; i -= 1) u = (u << 8n) | BigInt(bytes[field.offset + i]);
@@ -544,6 +585,11 @@ function readI64(bytes, field) {
   return Number(big);
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} field
+ * @param {any} value
+ */
 function writeBank(bytes, field, value) {
   if (value === undefined || value === null) return; // native memset already zeroed the buffer
   if (!Array.isArray(value) && !(value instanceof Uint8Array)) {
@@ -562,6 +608,11 @@ function writeBank(bytes, field, value) {
   }
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} field
+ * @param {any} value
+ */
 function writeField(bytes, field, value) {
   switch (field.kind) {
     case 'u8': bytes[field.offset] = requireU8(value, field.name); break;
@@ -579,6 +630,10 @@ function writeField(bytes, field, value) {
   }
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} field
+ */
 function readField(bytes, field) {
   switch (field.kind) {
     case 'u8': return bytes[field.offset];
@@ -590,7 +645,7 @@ function readField(bytes, field) {
   }
 }
 
-/** Table self-check: contiguous, gap-free, exact native length. */
+/** Table self-check: contiguous, gap-free, exact native length.  @param {any} fields @param {any} total @param {any} label*/
 function assertTable(fields, total, label) {
   let off = 0;
   for (const f of fields) {
@@ -606,20 +661,23 @@ assertTable(ITEM_SAVE_FIELDS, ITEM_SAVE_BYTES, 'it_e');
 
 /* ------------------------------------------------------------ "kg_h" ------ */
 
-/** `GameFrame_PlaytimeForRank @0x4f7c4` clamp: literal 0x15752618 @0x4f7fc
+/* `GameFrame_PlaytimeForRank @0x4f7c4` clamp: literal 0x15752618 @0x4f7fc
  *  (359,999,000 ms = 99:59:59). Also the `_lRankTime` seed of
  *  `GameData_initKGameData` (@0x4d6f8 ldr r8,=0x15752618 / strd @0x4d708). */
 export const ROP3_PLAYTIME_CLAMP_MS = 0x15752618;
 
-/** GameFrame_PlaytimeForRank @0x4f7c4 on the s64 pair (r0 lo, r1 hi):
+/* GameFrame_PlaytimeForRank @0x4f7c4 on the s64 pair (r0 lo, r1 hi):
  *  hi > 0 (@0x4f7d0 ble not taken) -> clamp; hi == 0 and lo > clamp unsigned
  *  (@0x4f7f0 cmp / bls) -> clamp; hi < 0 (@0x4f7e8 bne) returns unchanged. */
+/**
+ * @param {any} ms
+ */
 export function playtimeForRankRoP3(ms) {
   if (!Number.isSafeInteger(ms)) return ms;
   return ms > ROP3_PLAYTIME_CLAMP_MS ? ROP3_PLAYTIME_CLAMP_MS : ms;
 }
 
-/**
+/*
  * Serialise the 202-byte persistent record. Native write-side semantics
  * replicated faithfully (`GameData_saveKGameData @0x4e714`):
  *  - record+0xB9 is `GameFrame_PlaytimeForRank(_lPlayTime)` (@0x4e860 r6 =
@@ -629,6 +687,9 @@ export function playtimeForRankRoP3(ms) {
  *    copied into `_lRankTime` and stored at record+0xC1 (@0x4e884 cmp #1 ->
  *    @0x4e8cc `ldrd r0,r1,[r6]` — r6 is still &_lPlayTime — @0x4e8d8 strd
  *    _lRankTime). The RAM fold-back is `foldPlaytimeForSaveRoP3` (callers).
+ */
+/**
+ * @param {any} state
  */
 export function encodeProfileSave(state) {
   if (state === null || typeof state !== 'object') {
@@ -647,10 +708,13 @@ export function encodeProfileSave(state) {
   return bytes;
 }
 
-/** The RAM side of `GameData_saveKGameData`: the clamp is folded back into
+/* The RAM side of `GameData_saveKGameData`: the clamp is folded back into
  *  `_lPlayTime` (@0x4e874 strd [r6]) and, when clearCnt == 1, copied into
  *  `_lRankTime` (@0x4e8d8). Mutates the live game cells (game.playTimeMs /
  *  game.rankTimeMs, clearCnt from game.clearCount). Returns the game. */
+/**
+ * @param {any} game
+ */
 export function foldPlaytimeForSaveRoP3(game) {
   if (!game || typeof game !== 'object') return game;
   if (Number.isSafeInteger(game.playTimeMs)) {
@@ -663,17 +727,22 @@ export function foldPlaytimeForSaveRoP3(game) {
 /** Deserialize the 202-byte "kg_h" record into the plain profile field set
  *  (round-trip inverse of encodeProfileSave; banks come back at full fixed
  *  width so decode(encode(state)) re-encodes byte-identically). FAILS CLOSED
- *  on a wrong-size buffer. */
+ *  on a wrong-size buffer. 
+ * @param {any} bytes
+ */
 export function decodeProfileSave(bytes) {
   const src = asRecordBytes(bytes, PROFILE_SAVE_BYTES, 'decodeProfileSave');
-  const out = {};
+  /** @type {Record<string, any>} */ const out = {};
   for (const field of PROFILE_SAVE_FIELDS) out[field.name] = readField(src, field);
   return out;
 }
 
 /* ------------------------------------------------------------ "dg_u" ------ */
 
-/** Serialise the 1099-byte per-run record (GameData_saveDGameData @0x4e39c). */
+/* Serialise the 1099-byte per-run record (GameData_saveDGameData @0x4e39c). */
+/**
+ * @param {any} state
+ */
 export function encodeRunSave(state) {
   if (state === null || typeof state !== 'object') {
     throw new TypeError('encodeRunSave: run-state object required');
@@ -684,17 +753,19 @@ export function encodeRunSave(state) {
 }
 
 /** Deserialize the 1099-byte "dg_u" record. FAILS CLOSED on a wrong-size
- *  buffer; scalars and banks come back exactly as stored. */
+ *  buffer; scalars and banks come back exactly as stored. 
+ * @param {any} bytes
+ */
 export function decodeRunSave(bytes) {
   const src = asRecordBytes(bytes, RUN_SAVE_BYTES, 'decodeRunSave');
-  const out = {};
+  /** @type {Record<string, any>} */ const out = {};
   for (const field of RUN_SAVE_FIELDS) out[field.name] = readField(src, field);
   return out;
 }
 
 /* ------------------------------------------------- apply semantics -------- */
 
-/**
+/*
  * The THREE native load modes (`GameData_loadDataType @0x4e920`, table
  * @0x4e940, probed by `GameData_isLoadGDExist @0x4d53c` — all three records
  * must report size >= 0):
@@ -728,6 +799,12 @@ export function decodeRunSave(bytes) {
  * Mutates and returns `{ game, profile }`. Never reads storage; the "it_e"
  * half is applied by applyItemLoad beside this call.
  */
+/**
+ * @param {any} game
+ * @param {any} profile
+ * @param {any} record
+ * @param {any} arg1
+ */
 export function applyLoad(game, profile, record, { full } = {}) {
   if (game === null || typeof game !== 'object') throw new TypeError('applyLoad: game state object required');
   if (typeof full !== 'boolean') {
@@ -748,7 +825,7 @@ export function applyLoad(game, profile, record, { full } = {}) {
   return { game, profile };
 }
 
-/**
+/*
  * Apply an "it_e" item record to the live game state, implementing BOTH
  * native load branches (`GameData_loadDataType` @0x4e950/@0x4e96c):
  *   applyItemLoad(state, record, { full: true })  — CONTINUE: loadItemData
@@ -763,6 +840,11 @@ export function applyLoad(game, profile, record, { full } = {}) {
  * live state is mutated (fail closed — a corrupt "it_e" can never silently
  * yield an empty bag). Mutates and returns `state`.
  */
+/**
+ * @param {any} state
+ * @param {any} record
+ * @param {any} arg1
+ */
 export function applyItemLoad(state, record, { full } = {}) {
   if (state === null || typeof state !== 'object') {
     throw new TypeError('applyItemLoad: session state object required');
@@ -776,12 +858,12 @@ export function applyItemLoad(state, record, { full } = {}) {
   } else {
     // @0x4dc50 restores, @0x4d5a4/@0x69680 filters: the SURVIVORS of the
     // saved bag are exactly the coll items — not the live pre-restart bag.
-    state.itemSlots = loaded.itemSlots.filter((t) => Number.isInteger(t) && isCollItemRop3(t));
+    state.itemSlots = loaded.itemSlots.filter(/** @param {any} t */ (t) => Number.isInteger(t) && isCollItemRop3(t));
   }
   return state;
 }
 
-/**
+/*
  * Deserialize the 32-byte "it_e" record → { itemSlots } (dense, u8 types).
  * A slot of 0xFFFF (-1) is the empty marker (skipped); 0x0000..0x00AD (0..173) is
  * the u8 type Item_setSaveData @0x6a10c restores verbatim (native 166 decodes as
@@ -790,6 +872,9 @@ export function applyItemLoad(state, record, { full } = {}) {
  * masks with `and r4,r4,#0xff` before the `strh`, and every id comes from the
  * 174-row d/DI_02 catalog; 0x00FF would also collide with the port's -1
  * empty marker).
+ */
+/**
+ * @param {any} bytes
  */
 export function decodeItemSave(bytes) {
   const src = asRecordBytes(bytes, ITEM_SAVE_BYTES, 'decodeItemSave');
@@ -805,7 +890,7 @@ export function decodeItemSave(bytes) {
   return { itemSlots };
 }
 
-/**
+/*
  * Serialise the 32-byte "it_e" record: sixteen little-endian s16 slots
  * holding the native u8-convention item types (0x00TT, TT <= 173), -1 (0xFFFF)
  * for every empty slot (the port's live inventory is dense — removal compacts
@@ -813,6 +898,9 @@ export function decodeItemSave(bytes) {
  * writes `mvn r2,#0; strh r2,[bag,#0x1e]` @0x69660-0x69664).
  * Accepts u8 types (the live convention) and folds a legacy s8 id (-128..-2)
  * with `& 0xff` (so -90 stores as 166).
+ */
+/**
+ * @param {any} state
  */
 export function encodeItemSave(state) {
   if (state === null || typeof state !== 'object') {
@@ -853,7 +941,7 @@ export function encodeItemSave(state) {
 
 /* --------------------------------------------------- profile defaults ----- */
 
-/**
+/*
  * Defaults the native seeds when "kg_h" is ABSENT (new game: the mode-0/3
  * chain initKGameData @0x4d5dc zeroes the whole persistent record; mission
  * switch 6 auto-award only fires through incSaveCnt @0x4f0fc). The ending
@@ -884,7 +972,7 @@ export function defaultProfileSave() {
 /** Every field the RESTART branch restores (kg_h in FULL — structural, not a
  *  hand-picked subset like RoP2's six). Pinned by tests/rop3-saves.test.js. */
 export const RESTART_CARRYOVER_FIELDS = Object.freeze(
-  PROFILE_SAVE_FIELDS.map((f) => f.name),
+  PROFILE_SAVE_FIELDS.map(/** @param {any} f */ (f) => f.name),
 );
 
 /**
@@ -906,23 +994,36 @@ export const RUN_SAVE_NOT_PERSISTED = Object.freeze([
 ]);
 
 /* ------------------------------ save-time counters ---------------------- */
-/** Mission-bank bit access, LSB-first 1 bit per id (`GameData_getSwitch
+/* Mission-bank bit access, LSB-first 1 bit per id (`GameData_getSwitch
  *  @0x4c674` / `GameData_setSwitchByte @0x4c6a4` over the 3-byte
  *  `_switchMission` bank, kg_h +0x12..0x14). */
+/**
+ * @param {any} bank
+ * @param {any} id
+ */
 function missionBitGet(bank, id) {
   const b = bank[id >> 3];
   return (b >>> (id & 7)) & 1;
 }
+/**
+ * @param {any} state
+ * @param {any} id
+ */
 function pushMissionLog(state, id) {
   if (!Array.isArray(state.missionPushLog)) state.missionPushLog = [];
   state.missionPushLog.push(id);
 }
+/**
+ * @param {any} bank
+ * @param {any} id
+ * @param {any} on
+ */
 function missionBitSet(bank, id, on) {
   const mask = 1 << (id & 7);
   bank[id >> 3] = on ? (bank[id >> 3] | mask) & 0xff : bank[id >> 3] & ~mask & 0xff;
 }
 
-/**
+/*
  * GameData_setMissionSwitch(s8 id, s8 value) @0x4eda4, re-derived from the
  * binary this round: `cmp r0,#0x13; bgt pop` id>19 inert; value==1 FIRST
  * reads GameData_getMissionSwitch @0x4cfe0 and RETURNS when the bit is set
@@ -934,6 +1035,11 @@ function missionBitSet(bank, id, on) {
  * 30-saves unlock (incSaveCnt -> setMissionSwitch(6,1) @0x4f138) lands here.
  * Mutates state.swMissionBytes (the [0,0,0] bank the codec owns); returns
  * whether the bank changed.
+ */
+/**
+ * @param {any} state
+ * @param {any} id
+ * @param {any} value
  */
 export function setMissionSwitchRoP3(state, id, value) {
   if (!state || !Array.isArray(state.swMissionBytes) || state.swMissionBytes.length < 3) {
@@ -959,7 +1065,7 @@ export function setMissionSwitchRoP3(state, id, value) {
   return true;
 }
 
-/**
+/*
  * GameData_incSaveCnt @0x4f0fc, re-derived from the binary this round:
  * `ldrb _iSaveCnt; lsl #0x18; cmp #0x1d000000; bxgt` — a SIGNED byte compare:
  * 30..127 return UNCHANGED while high-bit bytes (128..255, negative) still
@@ -973,6 +1079,9 @@ export function setMissionSwitchRoP3(state, id, value) {
  * (saveType(3) @0x4f170 `pop; b GameData_saveKGameData`) never runs it.
  * Returns { incremented, saveCnt, unlockedMission6 }.
  */
+/**
+ * @param {any} state
+ */
 export function incSaveCntRoP3(state) {
   if (!state || typeof state !== 'object') throw new TypeError('incSaveCntRoP3: game state object required');
   const cnt = Number.isInteger(state.saveCnt) ? state.saveCnt & 0xff : 0;
@@ -984,9 +1093,12 @@ export function incSaveCntRoP3(state) {
   return { incremented: true, saveCnt: next, unlockedMission6: true };
 }
 
-/** GameData_incInvenCnt @0x4f0b4: kg_h+2, m7 at exactly 30.
+/* GameData_incInvenCnt @0x4f0b4: kg_h+2, m7 at exactly 30.
  *  The native cap is a SIGNED byte compare (lsl #24; cmp #0x1d000000;
  *  bxgt), so 30..127 stop while high-bit bytes still increment/wrap. */
+/**
+ * @param {any} state
+ */
 export function incInvenCntRoP3(state) {
   if (!state || typeof state !== 'object') throw new TypeError('incInvenCntRoP3: game state object required');
   const cnt = Number.isInteger(state.invenCnt) ? state.invenCnt & 0xff : 0;
@@ -998,8 +1110,11 @@ export function incInvenCntRoP3(state) {
   return { incremented: true, invenCnt: next, unlockedMission7: true };
 }
 
-/** GameData_incTimeLCnt @0x4f06c: identical signed cap/increment, kg_h+3,
+/* GameData_incTimeLCnt @0x4f06c: identical signed cap/increment, kg_h+3,
  *  mission 8. TimeLine_OnMsgOpen @0x54f08 calls this for every accepted open. */
+/**
+ * @param {any} state
+ */
 export function incTimeLCntRoP3(state) {
   if (!state || typeof state !== 'object') throw new TypeError('incTimeLCntRoP3: game state object required');
   const cnt = Number.isInteger(state.timeLCnt) ? state.timeLCnt & 0xff : 0;
@@ -1012,14 +1127,14 @@ export function incTimeLCntRoP3(state) {
 }
 
 /* ------------------------------ _lPlayTime clock -------------------------- */
-/** GameFrame_PlaytimePause @0x4fc94 mission threshold: after the fold, a
+/* GameFrame_PlaytimePause @0x4fc94 mission threshold: after the fold, a
  *  total above 0x1b77400 ms (28,800,000 = 8 h; @0x4fd14 mov r1,#0x1b40000 /
  *  add #0x37400, @0x4fd1c cmp / bls) completes mission 9 (@0x4fcf4 mov r0,#9
  *  / mov r1,#1 / b GameData_setMissionSwitch). */
 export const ROP3_PLAYTIME_MISSION_MS = 0x1b77400;
 export const ROP3_PLAYTIME_MISSION_ID = 9;
 
-/** The GameFrame playtime pair: +0x68 pause flag and the +0x60 start stamp
+/* The GameFrame playtime pair: +0x68 pause flag and the +0x60 start stamp
  *  (modelled as the run time since the stamp). RAM only — never persisted.
  *  `started` mirrors whether +0x60 was ever written by PlaytimeStart: on a
  *  cold boot the stamp is still 0 (bss), while PlaytimeInit @0x4f79c only
@@ -1028,8 +1143,11 @@ export function createRoP3PlayClock() {
   return { paused: 0, runMs: 0, started: false };
 }
 
-/** GameFrame_PlaytimeStart @0x4fd30 (LoadFrame lw3 @0x6d968): stamp := now;
+/* GameFrame_PlaytimeStart @0x4fd30 (LoadFrame lw3 @0x6d968): stamp := now;
  *  the +0x68 flag is NOT touched. */
+/**
+ * @param {any} clock
+ */
 export function playtimeStartRoP3(clock) {
   clock.runMs = 0;
   clock.started = true;
@@ -1039,17 +1157,26 @@ export function playtimeStartRoP3(clock) {
 /** Wall time while the frame runs (now - stamp grows; folded only by a
  *  0 -> 1 pause transition, so time while paused never counts because the
  *  1 -> 0 transition re-stamps).
- *  // ORIGINAL-BUG P3-S18-07: MC_knlCurrentTime uses signed wall arithmetic; negative deltas fold into playtime */
+ *  // ORIGINAL-BUG P3-S18-07: MC_knlCurrentTime uses signed wall arithmetic; negative deltas fold into playtime 
+ * @param {any} clock
+ * @param {any} dtMs
+ * @param {any} policy
+ */
 export function playtimeAdvanceRoP3(clock, dtMs, policy = null) {
   if (dtMs < 0 && applyRoP3Patch(policy, 'ROP3-B24', 'saves:playtimeAdvanceMonotonic', { dtMs })) dtMs = 0;
   if (!clock.paused && Number.isFinite(dtMs) && dtMs !== 0) clock.runMs += dtMs;
   return clock;
 }
 
-/** GameFrame_PlaytimePause(flag) @0x4fc94: same flag -> no-op (@0x4fcb4);
+/* GameFrame_PlaytimePause(flag) @0x4fc94: same flag -> no-op (@0x4fcb4);
  *  flag 1 folds `now - stamp` into _lPlayTime (@0x4fcc4-@0x4fcec) then runs
  *  the mission-9 threshold; flag 0 re-stamps (@0x4fd04). Returns whether
  *  mission 9 was newly set. */
+/**
+ * @param {any} clock
+ * @param {any} game
+ * @param {any} flag
+ */
 export function playtimePauseRoP3(clock, game, flag) {
   const want = flag ? 1 : 0;
   if (clock.paused === want) return false;
@@ -1065,23 +1192,33 @@ export function playtimePauseRoP3(clock, game, flag) {
 }
 
 /* ------------------- MissionData pop queue (mission-complete toast) ------- */
-/** MissionData_Init @0x3495c: 20-byte `_iMissionData` memset 0xff, pop/push
+/* MissionData_Init @0x3495c: 20-byte `_iMissionData` memset 0xff, pop/push
  *  indices and size 0, `_iMPopState` -1, `_iMPopFrm` 0. Created once at
  *  MainFrame_Initialize (@0x6e6f4) — it survives run changes. */
 export function createRoP3MissionPop() {
   return { data: new Array(20).fill(-1), popIdx: 0, pushIdx: 0, size: 0, state: -1, frm: 0, cur: -1 };
 }
+/**
+ * @param {any} q
+ */
 function missionPopInit(q) {
   q.data.fill(-1); q.popIdx = 0; q.pushIdx = 0; q.size = 0;
 }
-/** MissionData_pushData @0x34338 (no bound check natively; s8 indices). */
+/* MissionData_pushData @0x34338 (no bound check natively; s8 indices). */
+/**
+ * @param {any} q
+ * @param {any} id
+ */
 export function pushRoP3MissionPop(q, id) {
   if (q.pushIdx < q.data.length) q.data[q.pushIdx] = id;
   q.pushIdx = (q.pushIdx + 1) & 0xff;
   q.size = (q.size + 1) & 0xff;
   return q;
 }
-/** MissionData_popData @0x34394. */
+/* MissionData_popData @0x34394. */
+/**
+ * @param {any} q
+ */
 function popMissionPop(q) {
   if (q.popIdx < q.pushIdx) {
     const id = q.data[q.popIdx] ?? -1;
@@ -1093,10 +1230,18 @@ function popMissionPop(q) {
   if (q.popIdx === q.pushIdx && q.popIdx !== 0) { q.popIdx = 0; q.pushIdx = 0; }
   return -1;
 }
+/**
+ * @param {any} q
+ * @param {any} st
+ */
 function missionPopState(q, st) { q.state = st; q.frm = 0; }
-/** One MainFrame_Render frame of MissionData_drawPop @0x349e0. Returns the
+/* One MainFrame_Render frame of MissionData_drawPop @0x349e0. Returns the
  *  MissionData_drawBase(x, 8, a1, a2) call of this frame ({ x, y, alpha,
  *  alpha2, id }; x is relative to the lcd width W) or null when idle. */
+/**
+ * @param {any} q
+ * @param {any} W
+ */
 export function stepRoP3MissionPop(q, W = 240) {
   const has = q.size > 0; // isExistPopData @0x34444 (s8 size > 0)
   if (!has && q.state === -1) return null;
@@ -1139,7 +1284,7 @@ export function stepRoP3MissionPop(q, W = 240) {
 
 /* ------------------------------------------------------- options "o_g" -- */
 
-/** [rop3-parity-title-menu] The native options record "o_g" @0x9fef0:
+/* [rop3-parity-title-menu] The native options record "o_g" @0x9fef0:
  *  GameData_saveOptData @0x4e228 copies the ten `_iOptionSel` @0xbcdd0 cells
  *  (memcpy #0xa @0x4e264) then `_iDidAgreeSmsCnt` @0xbcacd into byte 10
  *  (`strb r3,[sp,#0xe]` @0x4e27c), MX_sdSaveData(..., #0xb) @0x4e294.
@@ -1150,22 +1295,31 @@ export function stepRoP3MissionPop(q, W = 240) {
  *  transport disposition as the other records — plaintext here.) */
 export const OPT_RECORD_NAME = 'o_g';
 export const OPT_SAVE_BYTES = 0xb; // 11
-/** OptMainMenu_setFirst @0x53d50 with _isSndVolOnOffMode = 1 (@0x53e00 arm:
+/* OptMainMenu_setFirst @0x53d50 with _isSndVolOnOffMode = 1 (@0x53e00 arm:
  *  cell 0 := 1), _iDidAgreeSmsCnt := 0 (@0x53df4). */
 export const OPT_FIRST_CELLS = Object.freeze([1, 1, 1, 1, 1, 1, 4, 1, 0, 1]);
 
+/**
+ * @param {any} v
+ */
 const s8b = (v) => ((v & 0xff) << 24) >> 24;
 
+/**
+ * @param {any} arg1
+ */
 export function encodeOptSave({ sel, didAgreeSmsCnt = 0 } = {}) {
   if (!Array.isArray(sel) || sel.length !== 10 || !sel.every(Number.isInteger)) {
     throw new TypeError('encodeOptSave: sel must be the ten _iOptionSel cells');
   }
   const out = new Uint8Array(OPT_SAVE_BYTES);
-  sel.forEach((v, i) => { out[i] = v & 0xff; });
+  sel.forEach(/** @param {any} v @param {any} i */ (v, i) => { out[i] = v & 0xff; });
   out[10] = didAgreeSmsCnt & 0xff;
   return out;
 }
 
+/**
+ * @param {any} bytes
+ */
 export function decodeOptSave(bytes) {
   if (!bytes || bytes.length !== OPT_SAVE_BYTES) {
     throw new RangeError(`decodeOptSave: expected ${OPT_SAVE_BYTES} bytes, got ${bytes?.length}`);
@@ -1177,7 +1331,9 @@ export function decodeOptSave(bytes) {
  *  the 7-row [sound level 0..5, bgm, sfx, speed 0..4, mapFx, vibrate, text]
  *  mirror) onto the native cells: only rows with the SAME native meaning carry
  *  (sound level -> the on/off cell 0, bgm -> 1, sfx -> 2, speed -> 6,
- *  vibrate -> 9); every other cell keeps the setFirst value. */
+ *  vibrate -> 9); every other cell keeps the setFirst value. 
+ * @param {any} lane
+ */
 export function migrateLegacyOptionLane(lane) {
   const sel = [...OPT_FIRST_CELLS];
   if (!Array.isArray(lane) || lane.length < 7 || !lane.slice(0, 7).every(Number.isInteger)) return sel;

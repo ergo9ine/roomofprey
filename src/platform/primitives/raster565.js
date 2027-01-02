@@ -505,6 +505,37 @@ function paintWidePartWords(ctx, fb, image, args) {
   return written;
 }
 
+/** @param {RasterCanvasContext} ctx @param {any} image @param {{ box: WideBox, blend: number, alpha255: number, mirrorU: boolean, mirrorV: boolean, transpose: boolean, makeTemp: ((w: number, h: number) => WideTempCanvas) | null | undefined, clip: [number, number, number, number] | null | undefined, leaf565: WideLeaf565Like | null | undefined }} args @returns {number} */
+function paintWidePartCanvas(ctx, image, args) {
+  const { box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565 } = args;
+  const src = wideSrcPixels(ctx, image, makeTemp);
+  const { width: sw, height: sh, px: sp } = src;
+  const { x0, y0, x1, y1 } = resolveClippedBounds(ctx.canvas.width, ctx.canvas.height, box, clip);
+  if (x1 <= x0 || y1 <= y0 || sw <= 0 || sh <= 0) return 0;
+  const sample = wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose);
+  const outW = x1 - x0;
+  const dst = ctx.getImageData(x0, y0, outW, y1 - y0);
+  const dp = dst.data;
+  const params = resolveWideLeafParams(leaf565, alpha255);
+  let written = 0;
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const rgb = wideSrcPixelAt(sp, sample, x, y);
+      if (!rgb) continue;
+      const di = ((y - y0) * outW + (x - x0)) * 4;
+      const dstWord = pack565Rgb(dp[di], dp[di + 1], dp[di + 2]);
+      const word = wideBlendedWord(rgb[0], rgb[1], rgb[2], dstWord, blend, params);
+      dp[di] = upscale5(word >> 11);
+      dp[di + 1] = upscale6((word >> 5) & 0x3f);
+      dp[di + 2] = upscale5(word & 0x1f);
+      dp[di + 3] = 255;
+      written += 1;
+    }
+  }
+  ctx.putImageData(dst, x0, y0);
+  return written;
+}
+
 /**
  * Exact RGB565 per-pixel rasterizer for one wide sprite part (`RotateEx` /
  * blending / gray leaves). Accepts optional `leaf565 = { tableValue, alphaRevision }`
@@ -524,33 +555,9 @@ export function paintWidePart565(ctx, image, box, blend, alpha255, ...rest) {
       box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565,
     });
   }
-  const src = wideSrcPixels(ctx, image, makeTemp);
-  const { width: sw, height: sh, px: sp } = src;
-  const { x0, y0, x1, y1 } = resolveClippedBounds(ctx.canvas.width, ctx.canvas.height, box, clip);
-  if (x1 <= x0 || y1 <= y0 || sw <= 0 || sh <= 0) return 0;
-  const sample = wideSampleContext(sw, sh, box, mirrorU, mirrorV, transpose);
-  const outW = x1 - x0;
-  const dst = ctx.getImageData(x0, y0, outW, y1 - y0);
-  const dp = dst.data;
-  const params = resolveWideLeafParams(leaf565, alpha255);
-
-  let written = 0;
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 1) {
-      const rgb = wideSrcPixelAt(sp, sample, x, y);
-      if (!rgb) continue;
-      const di = ((y - y0) * outW + (x - x0)) * 4;
-      const dstWord = pack565Rgb(dp[di], dp[di + 1], dp[di + 2]);
-      const word = wideBlendedWord(rgb[0], rgb[1], rgb[2], dstWord, blend, params);
-      dp[di] = upscale5(word >> 11);
-      dp[di + 1] = upscale6((word >> 5) & 0x3f);
-      dp[di + 2] = upscale5(word & 0x1f);
-      dp[di + 3] = 255;
-      written += 1;
-    }
-  }
-  ctx.putImageData(dst, x0, y0);
-  return written;
+  return paintWidePartCanvas(ctx, image, {
+    box, blend, alpha255, mirrorU, mirrorV, transpose, makeTemp, clip, leaf565,
+  });
 }
 
 /** @param {RasterCanvasContext} ctx @param {any} image @param {WideBox} box @param {number} alpha255 @param {boolean} mirrorX @param {boolean} mirrorY @returns {void} */

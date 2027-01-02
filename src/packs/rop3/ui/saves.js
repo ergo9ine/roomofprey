@@ -1,4 +1,5 @@
-/** RoP3 host ADAPTER — SAVE STORAGE (the ONLY localStorage touchpoint for
+// @ts-check
+/* RoP3 host ADAPTER — SAVE STORAGE (the ONLY localStorage touchpoint for
  *  game pack 3).
  *
  * Transport over the pure native codec src/game/rop3/saves3.js: the 1099-byte
@@ -44,16 +45,24 @@ import { ROP3_PACK } from '../../../game/packs/rop3-pack.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
 import { createRoP3SaveStorage } from './save-storage.js';
 import { computeRoP3CompPercent } from '../core/checkpoint.js';
-import { makePublisher, callSeam, jsonCap } from '../../../platform/shell/surface-contract.js';
+import { makePublisher, callSeam as callSeamBase, jsonCap } from '../../../platform/shell/surface-contract.js';
 import {
   createRoP3QuickSaveMachine, SAVE_STEP, SAVE_STATE,
   QUICKSAVE_POPUP_WIDTH_BUSY, QUICKSAVE_POPUP_WIDTH_DONE,
 } from './quicksave.js';
 
+/** @type {any} */
+const callSeam = callSeamBase;
+
 const NATIVE_RUN_FORMAT = 'roomofprey3-native-save-v1';
 const SV_ANSWER_COUNT = 10;
 const DEFAULT_SV_ANSWER = 7;
 
+/**
+ * @param {any} raw
+ * @param {any} fallback
+ * @returns {any}
+ */
 function normalizeSvAnswers(raw, fallback = DEFAULT_SV_ANSWER) {
   const out = new Array(SV_ANSWER_COUNT).fill(fallback);
   if (!Array.isArray(raw)) return out;
@@ -64,16 +73,30 @@ function normalizeSvAnswers(raw, fallback = DEFAULT_SV_ANSWER) {
   return out;
 }
 
+/**
+ * @param {any} values
+ * @param {any} size
+ * @returns {any}
+ */
 function numericBank(values, size) {
   return Array.isArray(values) && values.length === size && values.every(Number.isInteger);
 }
 
+/**
+ * @param {any} env
+ * @returns {any}
+ */
 function validCashRecord(env) {
   return env && !env.corrupt && env.format === 'rop3-c_d'
     && numericBank(env.cash, 5) && numericBank(env.collItem, 4)
     && (env.svAnswers === undefined || numericBank(env.svAnswers, SV_ANSWER_COUNT));
 }
 
+/**
+ * @param {any} prev
+ * @param {any} _
+ * @returns {any}
+ */
 function cashRecord(prev, { cash, collItem, svAnswers }) {
   if (prev && !validCashRecord(prev)) throw new Error('rop3 saves: cannot update unreadable c_d');
   const next = {
@@ -87,6 +110,11 @@ function cashRecord(prev, { cash, collItem, svAnswers }) {
   return next;
 }
 
+/**
+ * @param {any} readEnvelope
+ * @param {any} cashKey
+ * @returns {any}
+ */
 function readCashRecord(readEnvelope, cashKey) {
   const env = readEnvelope(cashKey);
   const ok = validCashRecord(env);
@@ -98,14 +126,29 @@ function readCashRecord(readEnvelope, cashKey) {
   };
 }
 
+/**
+ * @param {any} endings
+ * @returns {any}
+ */
 function validEndings(endings) {
-  return numericBank(endings, 4) && endings.every((n) => n >= 0 && n <= 255);
+  return numericBank(endings, 4) && endings.every((/** @type {any} */ n) => n >= 0 && n <= 255);
 }
 
+/**
+ * @param {any} env
+ * @param {any} format
+ * @returns {any}
+ */
 function validGallery(env, format) {
   return env && !env.corrupt && env.format === format && Array.isArray(env.options) && validEndings(env.endings);
 }
 
+/**
+ * @param {any} readEnvelope
+ * @param {any} profileKey
+ * @param {any} profileFormat
+ * @returns {any}
+ */
 function readProfileRecord(readEnvelope, profileKey, profileFormat) {
   const env = readEnvelope(profileKey);
   if (validGallery(env, profileFormat)) {
@@ -115,12 +158,21 @@ function readProfileRecord(readEnvelope, profileKey, profileFormat) {
   return { options: [5, 1, 1, 4, 0, 1, 0], endings: [...d.endSwitchBytes], via: 'default' };
 }
 
+/**
+ * @param {any} record
+ * @param {any} size
+ * @returns {any}
+ */
 function validHex(record, size) {
   return typeof record === 'string' && record.length === size * 2 && !/[^0-9a-f]/i.test(record);
 }
 
 // A collection or cash write can legitimately precede the first full save.
 // Keep every existing lane intact and refuse to treat an unreadable one as absent.
+/**
+ * @param {any} env
+ * @returns {any}
+ */
 function runForUpdate(env) {
   if (env && (env.corrupt || env.format !== NATIVE_RUN_FORMAT
     || ('kg_h' in env && !validHex(env.kg_h, PROFILE_SAVE_BYTES))
@@ -131,6 +183,11 @@ function runForUpdate(env) {
   return { ...env, format: NATIVE_RUN_FORMAT, savedAtMs: Date.now() };
 }
 
+/**
+ * @param {any} readEnvelope
+ * @param {any} runKey
+ * @returns {any}
+ */
 function hasValidRunEnvelope(readEnvelope, runKey) {
   const env = readEnvelope(runKey);
   // Native GameData_isLoadGDExist @0x4d53c: all THREE of kg_h/dg_u/it_e must
@@ -142,6 +199,10 @@ function hasValidRunEnvelope(readEnvelope, runKey) {
     && validHex(env.it_e, ITEM_SAVE_BYTES);
 }
 
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 function buildSavesStatus({ mounted, hasRun, runKey, profileKey, quickSave }) {
   return {
     mounted,
@@ -154,6 +215,12 @@ function buildSavesStatus({ mounted, hasRun, runKey, profileKey, quickSave }) {
   };
 }
 
+/**
+ * @param {any} storage
+ * @param {any} publish
+ * @param {any} keysToDelete
+ * @returns {any}
+ */
 function clearAdapterStorage(storage, publish, keysToDelete) {
   if (!storage) return false;
   try {
@@ -164,6 +231,12 @@ function clearAdapterStorage(storage, publish, keysToDelete) {
   return true;
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} adapter
+ * @param {any} publish
+ * @returns {any}
+ */
 function makeRoP3QuickSave(ctx, adapter, publish) {
   return createRoP3QuickSaveMachine({
     saves: {
@@ -172,7 +245,7 @@ function makeRoP3QuickSave(ctx, adapter, publish) {
     },
     session: ctx.session,
     publish,
-    textFor: (id) => rop3SysNoticeText(ctx, id),
+    textFor: (/** @type {any} */ id) => rop3SysNoticeText(ctx, id),
     doneWidth: () => {
       if (typeof ctx.lcdWidth === 'function') return ctx.lcdWidth();
       const w = ctx.canvas?.width;
@@ -184,7 +257,15 @@ function makeRoP3QuickSave(ctx, adapter, publish) {
   });
 }
 
+/**
+ * @param {any} bytes
+ * @returns {any}
+ */
 const toHex = (bytes) => Array.from(bytes, (v) => v.toString(16).padStart(2, '0')).join('');
+/**
+ * @param {any} hex
+ * @returns {any}
+ */
 function fromHex(hex) {
   if (typeof hex !== 'string' || hex.length % 2 !== 0 || /[^0-9a-f]/i.test(hex)) {
     throw new RangeError(`rop3 saves: not a hex record (${String(hex).slice(0, 16)}…)`);
@@ -195,6 +276,12 @@ function fromHex(hex) {
 }
 
 /** One record half: exact hex width check (never a silent truncation). */
+/**
+ * @param {any} value
+ * @param {any} bytes
+ * @param {any} label
+ * @returns {any}
+ */
 function expectHex(value, bytes, label) {
   if (typeof value !== 'string' || value.length !== bytes * 2) {
     throw new RangeError(`rop3 saves: run envelope carries no ${bytes}-byte "${label}" record — refusing a load that would silently install half a run`);
@@ -203,7 +290,7 @@ function expectHex(value, bytes, label) {
 }
 
 /* ------------------------- kg_h seam projection (WRITE side) --------------- */
-/**
+/*
  * Build the codec-shaped `kg_h` source object from the LIVE session banks.
  * This is the write half of the pack-3 save seam fix (field map:
  * `.analysis/packs23/rop3-save-fix.md`): the codec (`saves3.js`) is
@@ -236,10 +323,24 @@ function expectHex(value, bytes, label) {
  * Returns a FRESH object on every call (the adapter's applyLoad mutates its
  * bundle, which must never be live state).
  */
+/**
+ * @param {any} game
+ * @param {any} profile
+ * @returns {any}
+ */
 export function projectProfileSave(game, profile) {
   const g = (game !== null && typeof game === 'object') ? game : {};
   const p = (profile !== null && typeof profile === 'object') ? profile : {};
+    /**
+   * @param {any} name
+   * @returns {any}
+   */
   const widthOf = (name) => PROFILE_SAVE_FIELD_BY_NAME[name].width;
+    /**
+   * @param {any} value
+   * @param {any} width
+   * @returns {any}
+   */
   const bankOf = (value, width) => {
     const out = new Array(width).fill(0);
     if (Array.isArray(value)) {
@@ -254,7 +355,15 @@ export function projectProfileSave(game, profile) {
   };
   const clearCnt = (Number.isInteger(g.clearCount) && g.clearCount >= 0 && g.clearCount <= 255)
     ? g.clearCount : 0;
+    /**
+   * @param {any} value
+   * @returns {any}
+   */
   const u8Of = (value) => (Number.isInteger(value) && value >= 0 && value <= 255 ? value : 0);
+    /**
+   * @param {any} value
+   * @returns {any}
+   */
   const i64Of = (value) => {
     if (typeof value === 'bigint') {
       return (value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= -BigInt(Number.MAX_SAFE_INTEGER))
@@ -300,7 +409,7 @@ export function projectProfileSave(game, profile) {
 }
 
 /* ------------------------- kg_h seam landing (READ side) ------------------- */
-/**
+/*
  * Land a decoded `kg_h` record onto the keys gameplay actually reads (the
  * read half of the seam fix). The codec's `applyLoad` writes codec names
  * onto `profile.*SwitchBytes` keys the VM never consults; this lands on:
@@ -322,12 +431,27 @@ export function projectProfileSave(game, profile) {
  * Mutates and returns { game, profile }. Throws on a malformed record
  * (fail closed; the app landing wraps this in try/catch).
  */
+/**
+ * @param {any} game
+ * @param {any} profile
+ * @param {any} decoded
+ * @param {any} _
+ * @returns {any}
+ */
 export function applyProfileSave(game, profile, decoded, { full } = {}) {
   void full; // kg_h lands in both modes (native loadKGameData in both)
   if (game === null || typeof game !== 'object') throw new TypeError('applyProfileSave: game state object required');
   if (profile === null || typeof profile !== 'object') throw new TypeError('applyProfileSave: profile object required');
   if (decoded === null || typeof decoded !== 'object') throw new TypeError('applyProfileSave: decoded kg_h object required');
+    /**
+   * @param {any} name
+   * @returns {any}
+   */
   const widthOf = (name) => PROFILE_SAVE_FIELD_BY_NAME[name].width;
+    /**
+   * @param {any} name
+   * @returns {any}
+   */
   const requireBank = (name) => {
     const value = decoded[name];
     if (!Array.isArray(value) || value.length !== widthOf(name)) {
@@ -352,6 +476,10 @@ export function applyProfileSave(game, profile, decoded, { full } = {}) {
   game.swProfileBytes = requireBank('profileSwitchBytes');
   game.swSelectBytes = requireBank('selectSwitchBytes');
   game.swKeywordBytes = requireBank('keywordSwitchBytes');
+    /**
+   * @param {any} name
+   * @returns {any}
+   */
   const requireU8 = (name) => {
     const value = decoded[name];
     if (!Number.isInteger(value) || value < 0 || value > 255) {
@@ -359,6 +487,10 @@ export function applyProfileSave(game, profile, decoded, { full } = {}) {
     }
     return value;
   };
+    /**
+   * @param {any} name
+   * @returns {any}
+   */
   const requireI64 = (name) => {
     const value = decoded[name];
     if (!Number.isSafeInteger(value)) {
@@ -381,9 +513,14 @@ export function applyProfileSave(game, profile, decoded, { full } = {}) {
   return { game, profile };
 }
 
-/** MenuFrame_setPopupMsg @0x7750c prints word `id` of t/T_SYS (bank 0): the v6 bank
+/* MenuFrame_setPopupMsg @0x7750c prints word `id` of t/T_SYS (bank 0): the v6 bank
  *  reads 0x10 저장중, 0x11 저장완료, 0x12 컬렉션 저장중, 0x13 컬렉션 저장완료,
  *  0x14 특전 루트에서는 저장 불가. A host without staged content keeps a blank word. */
+/**
+ * @param {any} ctx
+ * @param {any} id
+ * @returns {any}
+ */
 function rop3SysNoticeText(ctx, id) {
   const content = typeof ctx.content === 'function' ? ctx.content() : null;
   const bank = content?.textBanks?.['t/T_SYS'];
@@ -394,9 +531,15 @@ function rop3SysNoticeText(ctx, id) {
 // op95 may have persisted the gallery just before the save popup was closed.
 // Recover only real ending IDs and the rewards that follow unconditionally
 // from DI_05. Patch the bytes in place so play/rank time and padding survive.
+/**
+ * @param {any} kgHex
+ * @param {any} gallery
+ * @param {any} sections
+ * @returns {any}
+ */
 function repairCollection(kgHex, gallery, sections) {
   const bytes = kgHex ? fromHex(kgHex) : new Uint8Array(PROFILE_SAVE_BYTES);
-  const kg = decodeProfileSave(bytes);
+  const kg = /** @type {any} */ (decodeProfileSave(bytes));
   const endings = [...kg.endSwitchBytes];
   const bank = {
     swMissionBytes: kg.missionSwitchBytes,
@@ -426,9 +569,19 @@ function repairCollection(kgHex, gallery, sections) {
   return toHex(bytes);
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} keys
+ * @param {any} io
+ * @param {any} publish
+ * @returns {any}
+ */
 function createGalleryAccess(ctx, keys, io, publish) {
   const { readEnvelope, writeEnvelope, writePair } = io;
   const { profileKey, runKey } = keys;
+    /**
+   * @returns {any}
+   */
   function readGallery() {
     const prev = readEnvelope(profileKey);
     if (prev && !validGallery(prev, keys.profileFormat)) throw new Error('rop3 saves: cannot update unreadable gallery');
@@ -437,12 +590,16 @@ function createGalleryAccess(ctx, keys, io, publish) {
 
   // A queued op95 effect can follow a transient read failure. Keep the bits on
   // disk even if this session did not import them. Only a fresh run may clear.
+    /**
+   * @param {any} profile
+   * @returns {any}
+   */
   function saveProfile(profile) {
     try {
       const p = profile ?? callSeam(ctx.session, 'saveProfileState');
       if (!validEndings(p?.endings)) throw new Error('rop3 saves: profile object with endings[] required');
       const prev = readGallery();
-      const endings = p.endings.map((byte, i) => byte | (prev?.endings[i] ?? 0));
+      const endings = p.endings.map((/** @type {any} */ byte, /** @type {any} */ i) => byte | (prev?.endings[i] ?? 0));
       endings[3] &= 0x3f;
       const ok = writeEnvelope(profileKey, {
         format: keys.profileFormat, version: 1, options: [...(p.options ?? prev?.options ?? [])], endings,
@@ -450,18 +607,24 @@ function createGalleryAccess(ctx, keys, io, publish) {
       if (ok) publish('rop3SaveProfile', endings.join(','));
       return ok;
     } catch (error) {
-      publish('rop3SaveError', String(error?.message ?? error));
+      publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
       return false;
     }
   }
 
+    /**
+   * @param {any} run
+   * @param {any} profile
+   * @param {any} _
+   * @returns {any}
+   */
   function writeGallery(run, profile, { reset = false } = {}) {
     const prev = readGallery();
     if (prev && !reset) run.kg_h = repairCollection(run.kg_h, prev, ctx.endSections ?? []) ?? run.kg_h;
     const gallery = {
       format: keys.profileFormat, version: 1,
       options: profile?.options ?? prev?.options ?? [5, 1, 1, 4, 0, 1, 0],
-      endings: decodeProfileSave(fromHex(run.kg_h)).endSwitchBytes,
+      endings: /** @type {any} */ (decodeProfileSave(fromHex(run.kg_h))).endSwitchBytes,
     };
     gallery.endings[3] &= 0x3f;
     // On a clean device there is no second record to reset.
@@ -471,6 +634,9 @@ function createGalleryAccess(ctx, keys, io, publish) {
     return true;
   }
 
+    /**
+   * @returns {any}
+   */
   function storedRun() {
     const env = readEnvelope(runKey);
     const gallery = readEnvelope(profileKey);
@@ -484,13 +650,17 @@ function createGalleryAccess(ctx, keys, io, publish) {
       result = { ...run, kg_h: repair };
       writeGallery(result, gallery);
     } catch (error) {
-      publish('rop3SaveError', String(error?.message ?? error));
+      publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
     }
     return result;
   }
   return { readGallery, saveProfile, writeGallery, storedRun };
 }
 
+/**
+ * @param {any} storageKeys
+ * @returns {any}
+ */
 function saveKeys(storageKeys) {
   const { savePrefix, profileKey, profileFormat } = { ...ROP3_PACK.storage, ...storageKeys };
   return {
@@ -499,25 +669,31 @@ function saveKeys(storageKeys) {
   };
 }
 
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 function createProgressSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
   const { readEnvelope, writeEnvelope } = io;
   const { writeGallery } = gallery;
   const { runKey } = keys;
   return {
-    /** Native GameData_saveType(0) @0x4f144: saveKGameData + saveDGameData +
+    /* Native GameData_saveType(0) @0x4f144: saveKGameData + saveDGameData +
      *  saveItemData — the whole trio in ONE envelope.
      *  [p3-G3] The arm @0x4f180 RUNS GameData_incSaveCnt @0x4f0fc FIRST (the
      *  counter then rides this save's kg_h — cap 0x1D, mission 6 at exactly
      *  30), so the manual write goes through the session's incSaveCnt seam
      *  BEFORE the state projection; a host without the seam fails loudly,
      *  never silently skips the counter. */
+        /**
+     */
     saveRun() {
       if (typeof ctx.session?.incSaveCnt !== 'function') {
         publish('rop3SaveError', 'rop3 saves: session seam incSaveCnt MISSING (GameData_incSaveCnt @0x4f0fc must run inside saveType(0) @0x4f180)');
         return false;
       }
       try { ctx.session.incSaveCnt(); } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
       // saveKGameData @0x4e874/@0x4e8d8: the PlaytimeForRank clamp (and the
@@ -543,11 +719,11 @@ function createProgressSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
         publish('rop3SaveHasRun', ok || hasRunSave() ? '1' : '0');
         return ok;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
-    /** Native COLLECTION save — `QuickSave_OnMsgOpen(1)` -> `SysMenu_ProcessSave`
+    /* Native COLLECTION save — `QuickSave_OnMsgOpen(1)` -> `SysMenu_ProcessSave`
      *  step 2 -> `GameData_saveType(3) @0x4f170` -> `GameData_saveKGameData`
      *  @0x4e714: the 202-byte `kg_h` meta bank ONLY. The dead run's `dg_u`/`it_e`
      *  checkpoint is deliberately NOT clobbered (a gameover must not turn the
@@ -555,6 +731,9 @@ function createProgressSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
      *  `compPercent` recomputed by `computeRoP3CompPercent` (native @0x4e774).
      *  The port's `{endings,options}` profile envelope is the pack-3 owner of
      *  the gallery bits, so it is flushed here too (RoP1/RoP2 mirror policy). */
+        /**
+     * @param {any} profile
+     */
     flushCollectionSave(profile) {
       callSeam(ctx.session, 'foldPlaytimeForSave', { pause: false }); // saveKGameData @0x4e874/@0x4e8d8
       const bundle = callSeam(ctx.session, 'saveGameState');
@@ -571,11 +750,13 @@ function createProgressSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
         publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
         return true;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
     hasRunSave,
+        /**
+     */
     canStartWithoutSave() {
       const env = readEnvelope(runKey);
       if (!env) return true;
@@ -584,11 +765,15 @@ function createProgressSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
   };
 }
 
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 function createRewardSaves({ ctx, io, keys, publish, hasRunSave }) {
   const { readEnvelope, writeEnvelope, writePair } = io;
   const { runKey, cashKey } = keys;
   return {
-    /** `GameData_saveType(2)` — CollMain_Proc state 5 @0x8dae8 `mov r0,#2; bl @0x4f144`
+    /* `GameData_saveType(2)` — CollMain_Proc state 5 @0x8dae8 `mov r0,#2; bl @0x4f144`
      *  (state := 6 @0x8daf0). Table slot @0x4f15c -> case @0x4f168: saveCashData
      *  @0x4e2b0, saveItemData @0x4e34c, then the case-3 tail @0x4f170-@0x4f174 `pop;
      *  b GameData_saveKGameData @0x4e714` — cash + item + K and NO incSaveCnt (that is
@@ -601,6 +786,9 @@ function createRewardSaves({ ctx, io, keys, publish, hasRunSave }) {
      *  (@0x4e868/@0x4e874), then the 18-lane projection with compPercent recomputed
      *  (@0x4e774). The cash record's _switchCash / _switchCollItem cells ride the
      *  pack-3 JSON lane (`<prefix>c_d`). Without the seam nothing is written. */
+        /**
+     * @param {any} _
+     */
     saveCollectionReward({ itemSlots, cash, collItem, svAnswers }) {
       try {
         callSeam(ctx.session, 'foldPlaytimeForSave', { pause: false }); // saveKGameData @0x4e874/@0x4e8d8
@@ -619,15 +807,18 @@ function createRewardSaves({ ctx, io, keys, publish, hasRunSave }) {
         publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
         return true;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
-    /** `GameData_saveType(1) @0x4f194` — the purchase-completion save
+    /* `GameData_saveType(1) @0x4f194` — the purchase-completion save
      *  (MTX_Result_CB @0x7f9d4 / Network_buyComp @0x7f70c run
      *  setCashSwitch(sel,1) then saveType(1)): saveCashData @0x4e2b0 +
      *  saveItemData @0x4e34c, no kg_h and no incSaveCnt. Case 1 @0x4f194 has no K leg
      *  (Unicorn: saveType(1) -> saveCashData, saveItemData), unlike saveType(2). */
+        /**
+     * @param {any} _
+     */
     saveCashPurchase({ itemSlots, cash, collItem, svAnswers }) {
       try {
         const out = runForUpdate(readEnvelope(runKey));
@@ -639,35 +830,47 @@ function createRewardSaves({ ctx, io, keys, publish, hasRunSave }) {
         publish('rop3SavePurchase', `${itemSlots == null ? 'keep' : itemSlots.length}:${[...collItem].join('')}`);
         return true;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
-    /** GameData_saveCashData @0x4e2b0: persist the c_d lane without writing it_e/run. */
+    /* GameData_saveCashData @0x4e2b0: persist the c_d lane without writing it_e/run. */
+        /**
+     * @param {any} _
+     */
     saveCashData({ cash, collItem, svAnswers } = {}) {
       try {
         return writeEnvelope(cashKey, cashRecord(readEnvelope(cashKey), { cash, collItem, svAnswers }));
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
     /** GameData_loadCashData analog: the c_d lane (zeros on a fresh profile; svAnswers defaults to [7 x 10]). */
+        /**
+     */
     loadCashData() { return readCashRecord(readEnvelope, cashKey); },
   };
 }
 
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 function createStartSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
   const { readEnvelope, writeEnvelope } = io;
   const { readGallery, writeGallery, storedRun } = gallery;
   const { runKey } = keys;
   return {
-    /** [rop3-parity-lifecycle] Decode the stored trio WITHOUT installing it
+    /* [rop3-parity-lifecycle] Decode the stored trio WITHOUT installing it
      *  (StartMenu_initVal @0x8eed8 probes isExistDGData/isExistKGData and
      *  reads the records for the start-menu RAM). Returns { hasKg, hasDg,
      *  profile|null, run|null, item|null }; corrupt halves read as absent. */
+        /**
+     */
     peekStoredRun() {
       const env = storedRun();
+      /** @type {any} */
       const out = { hasKg: false, hasDg: false, profile: null, run: null, item: null };
       if (!env) return out;
       try {
@@ -682,12 +885,12 @@ function createStartSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
           out.item = decodeItemSave(fromHex(env.it_e));
         }
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return { ...out, readFailed: true };
       }
       return out;
     },
-    /** GameData_loadDataType modes 0/3 @0x4e99c-@0x4e9a0 (and the mode-1 no-save
+    /* GameData_loadDataType modes 0/3 @0x4e99c-@0x4e9a0 (and the mode-1 no-save
      *  fallback): loadItemData @0x4dc50 (MX_sdLoadData "it_e" -> the RAM bag), then
      *  initItemData @0x4d5a4 — record present -> Item_removeAllExceptCollItem @0x69680
      *  (166..169, order kept); absent -> Item_createItem @0x6943c (empty). Returns the
@@ -696,6 +899,9 @@ function createStartSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
      *  Absent / foreign / corrupt -> [] (a corrupt half also publishes rop3SaveError;
      *  native would load the bytes and filter them — the port fails closed). Never
      *  writes. */
+        /**
+     * @param {any} _
+     */
     freshRunBag({ requireReadable = false } = {}) {
       const env = readEnvelope(runKey);
       if (requireReadable) {
@@ -707,15 +913,18 @@ function createStartSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
       try {
         return decodeItemSave(fromHex(env.it_e)).itemSlots.filter((t) => isCollItemRop3(t));
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return [];
       }
     },
-    /** [rop3-parity-lifecycle] The run-start writes of `GameData_loadDataType`:
+    /* [rop3-parity-lifecycle] The run-start writes of `GameData_loadDataType`:
      *  modes 0/3 (@0x4e9a4-@0x4e9b0) write dg_u + kg_h + it_e from the fresh
      *  RAM (`withKg: true`); mode 2 (@0x4e960/@0x4e968) writes it_e + dg_u
      *  only — kg_h stays exactly as stored (`withKg: false`). No incSaveCnt
      *  (that is saveType(0) @0x4f180 only). */
+        /**
+     * @param {any} _
+     */
     writeFreshRun({ withKg } = {}) {
       if (typeof withKg !== 'boolean') throw new TypeError('writeFreshRun: options.withKg must be an explicit boolean');
       // GameData_loadDataType modes 0/3 @0x4e98c-@0x4e9a8 call PlaytimeInit
@@ -750,19 +959,23 @@ function createStartSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
         publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
         return ok;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
   };
 }
 
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 function createRunLoads({ ctx, io, keys, gallery, publish }) {
   const { open } = io;
   const { storedRun } = gallery;
   const { runKey } = keys;
   return {
-    /** Native GameData_loadDataType branches (mode table @0x4e940): full
+    /* Native GameData_loadDataType branches (mode table @0x4e940): full
      *  (mode 1 Continue, @0x4e96c) vs restart-keeping-meta (mode 2, @0x4e950:
      *  kg_h restored, dg_u re-initialised, bag filtered to coll 166..169).
      *  Installs EVERY decoded record — applyLoad for kg_h+dg_u and
@@ -770,6 +983,9 @@ function createRunLoads({ ctx, io, keys, gallery, publish }) {
      *  hex halves before mutating anything: a corrupt record installs
      *  NOTHING (returns null with rop3SaveError published, live state
      *  untouched). */
+        /**
+     * @param {any} _
+     */
     loadRun({ full = true, handoff = true } = {}) {
       const env = storedRun();
       if (!env) return null;
@@ -801,18 +1017,24 @@ function createRunLoads({ ctx, io, keys, gallery, publish }) {
         if (handoff !== false) callSeam(ctx.session, 'installRunSave', decoded, { full });
         return decoded;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return null;
       }
     },
-    /** [P3-S21-10] ContinueMenu_KeyPressed @0x8f258..@0x8f268 runs
+    /* [P3-S21-10] ContinueMenu_KeyPressed @0x8f258..@0x8f268 runs
      *  loadDataType(1) and LoadFrame_setLoadWhat(3); setLoadWhat @0x6d750 only
      *  stores the request and installs LoadFrame_Process/Render. The host's
      *  installRunSave stages the map handoff for the next timer frame
      *  (LoadFrame_Process @0x6d964 lw3) and returns its promise. */
+        /**
+     * @param {any} decoded
+     * @param {any} options
+     */
     installRunSave(decoded, options = { full: true }) {
       return callSeam(ctx.session, 'installRunSave', decoded, options);
     },
+        /**
+     */
     clearRun() {
       try { open().removeItem(runKey); } catch { return false; }
       publish('rop3SaveHasRun', '0');
@@ -821,10 +1043,17 @@ function createRunLoads({ ctx, io, keys, gallery, publish }) {
   };
 }
 
+/**
+ * @param {any} ctx
+ * @returns {any}
+ */
 export function createRoP3SavesAdapter(ctx = {}) {
   const publish = makePublisher(ctx);
   const keys = saveKeys(ctx.storageKeys);
   const { runKey, profileKey, optKey, cashKey, pendingKey } = keys;
+    /**
+   * @returns {any}
+   */
   const storageOf = () => safeBrowserStorage(ctx.storage);
   const state = { mounted: false };
 
@@ -832,15 +1061,24 @@ export function createRoP3SavesAdapter(ctx = {}) {
   const { readEnvelope, writeEnvelope } = io;
   const gallery = createGalleryAccess(ctx, keys, io, publish);
 
+    /**
+   * @returns {any}
+   */
   const hasRunSave = () => hasValidRunEnvelope(readEnvelope, runKey);
   const records = { ctx, io, keys, gallery, publish, hasRunSave };
 
+  /** @type {any} */
   let quickSave = null;
 
+    /**
+   * @returns {any}
+   */
   const status = () => buildSavesStatus({ mounted: state.mounted, hasRun: hasRunSave(), runKey, profileKey, quickSave });
 
   const adapter = Object.freeze({
     surface: 'saves',
+        /**
+     */
     mount() {
       state.mounted = true;
       publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
@@ -851,8 +1089,11 @@ export function createRoP3SavesAdapter(ctx = {}) {
     ...createStartSaves(records),
     ...createRunLoads(records),
     saveProfile: gallery.saveProfile,
-    /** GameData_saveOptData @0x4e228 (GameData_saveType(4) @0x4f17c): the
+    /* GameData_saveOptData @0x4e228 (GameData_saveType(4) @0x4f17c): the
      *  11-byte "o_g" record (ten _iOptionSel cells + _iDidAgreeSmsCnt). */
+        /**
+     * @param {any} opt
+     */
     saveOptData(opt) {
       try {
         const bytes = encodeOptSave(opt);
@@ -860,21 +1101,23 @@ export function createRoP3SavesAdapter(ctx = {}) {
         if (ok) publish('rop3SaveOpt', [...bytes].join(','));
         return ok;
       } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
+        publish('rop3SaveError', String(/** @type {any} */ (error)?.message ?? error));
         return false;
       }
     },
-    /** GameData_loadOptData @0x4dbac: the "o_g" bytes, else (first boot) the
+    /* GameData_loadOptData @0x4dbac: the "o_g" bytes, else (first boot) the
      *  migrated pre-native profile lane — written back as "o_g" once — else
      *  GameData_initOptData @0x4d4e0 (setFirst cells, written as native does
      *  through GameData_saveType(4) @0x53dfc). */
+        /**
+     */
     loadOptData() {
       const env = readEnvelope(optKey);
       if (env && !env.corrupt && env.format === 'rop3-o_g' && typeof env.o_g === 'string' && env.o_g.length === OPT_SAVE_BYTES * 2) {
         try {
           const bytes = fromHex(env.o_g);
           return { ...decodeOptSave(bytes), via: 'o_g' };
-        } catch { /* corrupt -> initOptData */ }
+        } catch { /* expected: corrupt opt record falls through to initOptData */ }
       }
       const prof = readEnvelope(profileKey);
       const legacy = prof && !prof.corrupt && prof.format === keys.profileFormat && Array.isArray(prof.options) ? prof.options : null;
@@ -883,50 +1126,99 @@ export function createRoP3SavesAdapter(ctx = {}) {
       if (!env?.readFailed && !prof?.readFailed) this.saveOptData(out);
       return out;
     },
+        /**
+     */
     loadProfile() { return readProfileRecord(readEnvelope, profileKey, keys.profileFormat); },
+        /**
+     */
     clearAll() { return clearAdapterStorage(storageOf(), publish, [pendingKey, runKey, profileKey, optKey, cashKey]); },
+        /**
+     * @param {any} effect
+     */
     requestQuickSave(effect) { return quickSave.requestQuickSave(effect); },
     // SysMenu_OnMsgOpen @0x555e8-@0x555f4: both save words are zeroed on
     // every entry, cancelling a notice parked by the CLR bypass.
+        /**
+     */
     sysMenuOpen() { return quickSave.sysMenuOpen(); },
+        /**
+     */
     processSave() { return quickSave.processSave(); },
-    /** [S15-07] A canvas tap on the notice: manual saves latch the touch until
+    /* [S15-07] A canvas tap on the notice: manual saves latch the touch until
      *  the render that reaches step 1 (SysMenu_checkTouchPoint @0x55cf8 runs
      *  after SysMenu_ProcessSave); scripted saves keep the immediate
      *  QuickSave_checkTouchPoint @0x52444 swallow. */
+        /**
+     * @param {any} lx
+     * @param {any} ly
+     * @param {any} act
+     */
     tap(lx, ly, act) { return quickSave.tap(lx, ly, act); },
+        /** @returns {any} */
     get saveStep() { return quickSave.saveStep; },
+        /** @returns {any} */
     get quickSaveState() { return quickSave.quickSaveState; },
+        /** @returns {any} */
     get quickSavePopup() { return quickSave.popup; },
+        /** @returns {any} */
     get quickSave() { return quickSave; },
+        /** @returns {any} */
     get pendingTouch() { return quickSave.pendingTouch; },
+        /** @returns {any} */
     get pendingPoint() { return quickSave.pendingPoint; },
+        /**
+     */
     advanceSave() { return quickSave.advanceSave(); },
+        /**
+     * @param {any} fn
+     */
     consumePendingTouch(fn) { return quickSave.consumePendingTouch(fn); },
-    /** [S08-V01-STALE-ACT] A popup-closed press superseded the retained
+    /* [S08-V01-STALE-ACT] A popup-closed press superseded the retained
      *  manual-save point (stuOnEvent @0x8fc5c overwrites the live act on every
      *  press): void the older snapshot so the render consumes the touch once. */
+        /**
+     */
     supersedePendingTouch() { return quickSave.supersedePendingTouch(); },
+        /**
+     * @param {any} dtMs
+     */
     tick(dtMs) { return quickSave.tick(dtMs); },
+        /**
+     */
     paint() { return null; },
+        /**
+     */
     handlePointer() { return null; },
+        /**
+     */
     handleClientPointer() { return null; },
+        /**
+     * @param {any} key
+     */
     handleKey(key) {
       if (quickSave.popup) return quickSave.handleKey(key);
       return null;
     },
+        /**
+     */
     resetQuickSave() {
       quickSave.reset();
       return true;
     },
+        /**
+     */
     dismiss() {
       if (quickSave.popup) return quickSave.dismiss();
       return false;
     },
+        /**
+     */
     unmount() { state.mounted = false; return true; },
     status,
     // Pure codec mirror for the harness:
     envelopeKeys: Object.freeze({ runKey, profileKey }),
+        /**
+     */
     json() { return jsonCap(status()); },
   });
 

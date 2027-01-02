@@ -17,7 +17,7 @@
 import { BoundedAssetCache } from '../../../platform/adapters/resource-scope.js';
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from '../../../resources/maps.js';
 import { createGestureGate } from '../../../ui/gesture-gate.js';
-import { applyRoP3Patch, createRoP3PatchPolicy, getActiveRoP3PatchPolicy } from '../core/patches/policy.js';
+import { applyRoP3Patch, createRoP3PatchPolicy, getActiveRoP3PatchPolicy } from '../core/patches/index.js';
 import { createRoP3MissionPop, createRoP3PlayClock } from '../core/saves.js';
 import { ROP3_DESCRIPTOR } from '../descriptor.js';
 import { rop3SkipZone } from '../resources/hud-descriptor.js';

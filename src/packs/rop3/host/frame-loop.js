@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host frame loop lane.
  *
  * Owns the single rAF pump (`timerCB` @0x7ea48 shape): the frame clock
@@ -44,7 +45,7 @@ const ROP3_NB_LEAF_KINDS = Object.freeze(['char', 'keyword', 'timeline']);
  * @returns {void}
  */
 function recordHostError(c, error) {
-  c.canvas.dataset.rop3HostError = String(error?.message ?? error);
+  c.canvas.dataset.rop3HostError = String((/** @type {any} */ (error))?.message ?? error);
 }
 
 // [S18-07] MC_knlCurrentTime @0x9a78c is ftime's signed SECONDS*1000 +
@@ -55,7 +56,7 @@ function recordHostError(c, error) {
 // ORIGINAL-BUG P3-S18-07: the original's elapsed-time arithmetic follows
 // the non-monotonic wall clock, so a clock correction jumps countdowns.
 /**
- * Pack-3 integer wall clock (`MC_knlCurrentTime` @0x9a78c): the injected
+ * Pack-3 integer wall clock (`MC_knlCurrentTime` 0x9a78c): the injected
  * `c.nowMs` test clock wins, `Date.now()` otherwise.
  * @param {any} c
  * @returns {number}
@@ -107,8 +108,8 @@ function shellOf(c) {
 // ---------------------------- frame rate seams ----------------------------
 
 /**
- * MyTimer_setFrameRateDefault @0x7e914 through GameFrame_SetElementFunc
- * @0x503b8: period = 1000 / the configured speed cell.
+ * MyTimer_setFrameRateDefault 0x7e914 through GameFrame_SetElementFunc
+ * 0x503b8: period = 1000 / the configured speed cell.
  * @param {any} c
  * @returns {void}
  */
@@ -119,12 +120,12 @@ function rop3SetElementFrameRate(c) {
   c.canvas.dataset.rop3FramePeriod = String(frame.periodMs);
 }
 
-/** [P3-S21-07] GameFrame_SetElementFunc @0x503b8 is the ONE caller of
- *  MyTimer_setFrameRateDefault @0x7e914: the live period keeps the 20 fps
- *  menu timer (@0x7e934) through every loader/title/opening event and only
+/** [P3-S21-07] GameFrame_SetElementFunc 0x503b8 is the ONE caller of
+ *  MyTimer_setFrameRateDefault 0x7e914: the live period keeps the 20 fps
+ *  menu timer (0x7e934) through every loader/title/opening event and only
  *  the element-entry notifications switch it to the configured default.
- *  The VM publishes those entries (event completion @0x4bf60/@0x4bfc8/
- *  @0x4bfd0 and the event-free map load @0x4c480).
+ *  The VM publishes those entries (event completion 0x4bf60/0x4bfc8/
+ *  0x4bfd0 and the event-free map load 0x4c480).
  * @param {any} c
  * @returns {void} */
 function rop3SyncElementFrameRate(c) {
@@ -140,11 +141,11 @@ function rop3SyncElementFrameRate(c) {
 
 /**
  * [rop3-parity-lifecycle] The hide/show callbacks are per ELEMENT
- * (MainFrame_ElementAt @0x6dcb8): while EventMgr owns the frame,
- * EventMgr_OnMsgEvent @0x41f80-@0x41fac installs MainFrame_GameHideNotifySM
- * @0x6e568 / GameShowNotifySM @0x6e534, which only stop/replay the sound and
- * never pause a clock. The pausing EventMgr_HideNotify @0x42958 exists but
- * is not installed by the event owner. GameFrame_HideNotify @0x50180 does
+ * (MainFrame_ElementAt 0x6dcb8): while EventMgr owns the frame,
+ * EventMgr_OnMsgEvent 0x41f80-0x41fac installs MainFrame_GameHideNotifySM
+ * 0x6e568 / GameShowNotifySM 0x6e534, which only stop/replay the sound and
+ * never pause a clock. The pausing EventMgr_HideNotify 0x42958 exists but
+ * is not installed by the event owner. GameFrame_HideNotify 0x50180 does
  * run the pause trio for the room element.
  * @param {any} c
  * @returns {boolean}
@@ -160,7 +161,7 @@ function rop3HideEventOwnsFrame(c) {
 }
 
 /**
- * GameFrame_HideNotify @0x5018c-@0x5019c load arm: pause playtime while the
+ * GameFrame_HideNotify 0x5018c-0x5019c load arm: pause playtime while the
  * loader owns the frame.
  * @param {any} c
  * @returns {void}
@@ -177,7 +178,7 @@ function pauseHideLoadPlayClock(c) {
 }
 
 /**
- * GameFrame_HideNotify @0x50180 pause trio for an event/menu owner.
+ * GameFrame_HideNotify 0x50180 pause trio for an event/menu owner.
  * @param {any} c
  * @returns {void}
  */
@@ -196,7 +197,7 @@ function pauseHideEventClocks(c) {
 }
 
 /**
- * MiniGame_TimerPause @0x790f8 at hide.
+ * MiniGame_TimerPause 0x790f8 at hide.
  * @param {any} c
  * @returns {void}
  */
@@ -210,7 +211,7 @@ function pauseHideMiniTimer(c) {
 }
 
 /**
- * onPauseApp @0x84e18 -> MainFrame_HideNotify @0x6e5f4 pause trio.
+ * onPauseApp 0x84e18 -> MainFrame_HideNotify 0x6e5f4 pause trio.
  * @param {any} c
  * @returns {void}
  */
@@ -221,7 +222,7 @@ function handleRoP3AppHideClocks(c) {
 }
 
 /**
- * MiniGame_TimerSet @0x79180 resume, dropping the hidden interval from the
+ * MiniGame_TimerSet 0x79180 resume, dropping the hidden interval from the
  * minigame pending bank.
  * @param {any} c
  * @param {number} hiddenGap
@@ -239,7 +240,7 @@ function resumeShowMiniTimer(c, hiddenGap) {
 }
 
 /**
- * GameFrame_ShowNotify @0x50154 unpause trio: playtime and select timers.
+ * GameFrame_ShowNotify 0x50154 unpause trio: playtime and select timers.
  * @param {any} c
  * @param {number} hiddenGap
  * @returns {void}
@@ -267,7 +268,7 @@ function resumeShowPlayClocks(c, hiddenGap) {
 }
 
 /**
- * GameFrame_ShowNotify @0x50154 room clock resume, kept paused under a
+ * GameFrame_ShowNotify 0x50154 room clock resume, kept paused under a
  * minigame popup (ROP3-B23).
  * @param {any} c
  * @param {any} sess
@@ -283,7 +284,7 @@ function resumeShowRoomTimersIfAllowed(c, sess) {
 }
 
 /**
- * GameFrame_ShowNotify @0x50154 unpause pair.
+ * GameFrame_ShowNotify 0x50154 unpause pair.
  * @param {any} c
  * @param {number} hiddenGap
  * @returns {void}
@@ -344,7 +345,7 @@ function clearCollPendingOnRelease(c) {
 }
 
 /**
- * TimeLine_KeyProc @0x59f6c deferred arm: retain the key until the paper
+ * TimeLine_KeyProc 0x59f6c deferred arm: retain the key until the paper
  * settles, then release it through `nbTimeLineRelease`.
  * @param {any} c
  * @param {any} nb
@@ -380,7 +381,7 @@ function releaseTimelineDeferredHold(c, nb, leaf, hold) {
 }
 
 /** [P3-S21-V02] MainFrame_Get(): the one global word MainFrame_Process
- *  @0x6e4d8 owns (EventMgr_drawDnArrow @0x42214 reads it).
+ *  0x6e4d8 owns (EventMgr_drawDnArrow 0x42214 reads it).
  * @param {any} c
  * @returns {number} */
 function rop3MainFrameWord(c) {
@@ -394,7 +395,7 @@ function rop3MainFrameWord(c) {
 // before the toast composite; this tail is the last one started.
 /**
  * Track the active element paint tail so the mission-pop toast can be laid
- * after the owner's Render (MainFrame_Render @0x6e654).
+ * after the owner's Render (MainFrame_Render 0x6e654).
  * @param {any} c
  * @param {any} promise
  * @returns {Promise<void>}
@@ -413,7 +414,7 @@ function rop3TrackActivePaint(c, promise) {
 // game.missionPushLog and are moved here in call order.
 /**
  * Move GameData_setMissionSwitch pushes into the MissionData queue in call
- * order (MainFrame_Initialize @0x6e6f4 MissionData_Init).
+ * order (MainFrame_Initialize 0x6e6f4 MissionData_Init).
  * @param {any} c
  * @returns {void}
  */
@@ -439,7 +440,7 @@ function missionPopArt(c) {
  *   `d/DI_MISSION` catalog, every other row reads its text bank).
  */
 function missionPopText(c) {
-  return (op) => (op.role === 'title'
+  return /** @param {any} op @returns {any} */ (op) => (op.role === 'title'
     ? c.rop3ShellCatalog(getMissionTitle, op.missionId)
     : c.rop3ShellText(op.bank, op.textId));
 }
@@ -457,7 +458,7 @@ function paintMissionPop(c, ops) {
 }
 
 /**
- * MainFrame_Render @0x6e654 tail (MissionData_drawPop): paint the wait frame's
+ * MainFrame_Render 0x6e654 tail (MissionData_drawPop): paint the wait frame's
  * overlay op list.
  * @param {any} c
  * @returns {void}
@@ -473,8 +474,8 @@ function rop3PaintMissionPopupOverlay(c) {
   }
 }
 
-/** MainFrame_Render @0x6e654 tail (MissionData_drawPop) and QuickSave_Render
- *  @0x53398 (EventMgr_Render arm, state 1): over a dialogue/select frame the
+/** MainFrame_Render 0x6e654 tail (MissionData_drawPop) and QuickSave_Render
+ *  0x53398 (EventMgr_Render arm, state 1): over a dialogue/select frame the
  *  overlays are painted right after that slice's EventMgr repaint.
  * @param {any} c
  * @returns {void} */
@@ -611,7 +612,7 @@ function paintMissionPopOwnerFrame(c, draw, loaderOwnerPainted) {
   }
   return c.rop3RenderRoomWithBand()
     .then(paintOverActive)
-    .catch((error) => { recordHostError(c, error); })
+    .catch(/** @param {any} error @returns {any} */ (error) => { recordHostError(c, error); })
     .finally(() => { frame.missionPopBusy = false; });
 }
 
@@ -622,7 +623,7 @@ function paintMissionPopOwnerFrame(c, draw, loaderOwnerPainted) {
 // painters return promises); the toast waits for the active frame's paint
 // to complete instead of landing underneath it.
 /**
- * MissionData_drawPop @0x349e0: [P3-S21-05] MainFrame_Render @0x6e654
+ * MissionData_drawPop 0x349e0: [P3-S21-05] MainFrame_Render 0x6e654
  * tail-calls it after EVERY owner Render, so the main-menu collection screen
  * shows its toast over the owner's frame like any in-game owner.
  * @param {any} c
@@ -765,7 +766,7 @@ function gameMenuQuitPlan(c, leaf) {
 }
 
 /**
- * Help sub-sheet plan: MenuFrame_initPageText @0x7824c scroll step + clamp.
+ * Help sub-sheet plan: MenuFrame_initPageText 0x7824c scroll step + clamp.
  * @param {any} c
  * @param {any} leaf
  * @returns {any}
@@ -787,7 +788,7 @@ function gameMenuHelpPlan(c, leaf) {
 }
 
 /**
- * System list plan (SysMenu_OnMsgOpen @0x5561c: changeCMCursorEff(0, 1)).
+ * System list plan (SysMenu_OnMsgOpen 0x5561c: changeCMCursorEff(0, 1)).
  * @param {any} c
  * @param {any} leaf
  * @returns {any}
@@ -797,7 +798,7 @@ function gameMenuSysPlan(c, leaf) {
   const popup = hostOf(c).saves.quickSavePopup;
   return {
     kind: 'sys', curSel: leaf.cursor ?? 0, cm: leaf.cm,
-    labels: [0, 1, 2, 3].map((i) => c.rop3ShellText('t/T_GM', i) ?? ''),
+    labels: [0, 1, 2, 3].map(/** @param {any} i @returns {any} */ (i) => c.rop3ShellText('t/T_GM', i) ?? ''),
     saving: popup ? { text: popup.text ?? '' } : null,
   };
 }
@@ -813,7 +814,7 @@ function gameMenuLeafPlan(c, leaf) {
   if (leaf?.kind === 'sys' && leaf.subLeaf === 'quit' && leaf.yesno) return gameMenuQuitPlan(c, leaf);
   if (leaf?.kind === 'sys' && leaf.subLeaf === 'help' && leaf.help) return gameMenuHelpPlan(c, leaf);
   if (leaf?.kind === 'opt' && leaf.st) {
-    return { kind: 'opt', st: leaf.st, text: (id) => c.rop3ShellText('t/T_SYS', id) ?? '' };
+    return { kind: 'opt', st: leaf.st, text: /** @param {any} id @returns {any} */ (id) => c.rop3ShellText('t/T_SYS', id) ?? '' };
   }
   if (leaf?.nb && ROP3_NB_LEAF_KINDS.includes(leaf.kind)) return c.rop3NbLeafPlan(leaf);
   if (leaf?.kind === 'sys' && !leaf.subLeaf) return gameMenuSysPlan(c, leaf);
@@ -874,7 +875,7 @@ function finishOutOfGameMenuPaint(c, menu, r) {
     return;
   }
   if (events.includes('opened')) d.rop3MenuUi = `${menu.uiFrom}->${menu.ui.gmUiState}:opened`;
-  const to = events.find((e) => e.startsWith('to-'));
+  const to = events.find(/** @param {any} e @returns {any} */ (e) => e.startsWith('to-'));
   if (to) d.rop3MenuUi = `${menu.uiFrom}->${menu.ui.gmUiState}:${to}`;
   d.rop3MenuFrame = JSON.stringify({ state: menu.ui.gmUiState, paper: r.paperMot });
 }
@@ -888,14 +889,14 @@ function finishOutOfGameMenuPaint(c, menu, r) {
  */
 function paintOutOfGameMenu(c, menu) {
   if (typeof c.rop3OwnerPaintStart === 'function') c.rop3OwnerPaintStart();
-  const trackOutPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+  const trackOutPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : /** @param {any} p @returns {any} */ (p) => p;
   trackOutPaint(c.rop3.paintCollectionFrame({
     paper: menu.paper,
     describe: () => [['GameMenu_drawDefaultBg']],
     text: c.rop3NotebookTextOf, cat: c.state.art.catalogs, mainSel: 2,
   })
-    .then((r) => finishOutOfGameMenuPaint(c, menu, r))
-    .catch((error) => { c.canvas.dataset.rop3MenuError = String(error?.message ?? error); })
+    .then(/** @param {any} r @returns {any} */ (r) => finishOutOfGameMenuPaint(c, menu, r))
+    .catch(/** @param {any} error @returns {any} */ (error) => { c.canvas.dataset.rop3MenuError = String((/** @type {any} */ (error))?.message ?? error); })
     .finally(() => {
       c.state.shell.gameMenuBusy = false;
       if (typeof c.rop3OwnerPaintDone === 'function') c.rop3OwnerPaintDone();
@@ -934,7 +935,7 @@ function finishGameMenuPaint(c, paint, r) {
   // older owner/page can never consume the act of the new one.
   consumeGameMenuStoredAct(c, paint);
   if (r.events.includes('opened')) d.rop3MenuUi = `${menu.uiFrom}->${menu.ui.gmUiState}:opened`;
-  const to = r.events.find((e) => e.startsWith('to-'));
+  const to = r.events.find(/** @param {any} e @returns {any} */ (e) => e.startsWith('to-'));
   if (to) d.rop3MenuUi = `${menu.uiFrom}->${menu.ui.gmUiState}:${to}`;
   d.rop3MenuFrame = JSON.stringify({ state: r.state, paper: r.paperMot });
 }
@@ -965,11 +966,11 @@ function paintInGameMenu(c, menu) {
   try { c.rop3.stepOwnerFrame?.(); } catch { /* expected: shared MainFrame_Process counter */ }
   const leafPlan = gameMenuLeafPlan(c, leaf);
   if (typeof c.rop3OwnerPaintStart === 'function') c.rop3OwnerPaintStart();
-  const trackGmPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+  const trackGmPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : /** @param {any} p @returns {any} */ (p) => p;
   const paint = { menu, leaf, leafPlan, paintGen };
   trackGmPaint(c.rop3.paintGameMenuFrame({ ui: menu.ui, paper: menu.paper, tab: menu.tab, isMain: !shell.leaf, snapshot: menu.snapshot, leaf: leafPlan })
-    .then((r) => finishGameMenuPaint(c, paint, r))
-    .catch((error) => { c.canvas.dataset.rop3MenuError = String(error?.message ?? error); })
+    .then(/** @param {any} r @returns {any} */ (r) => finishGameMenuPaint(c, paint, r))
+    .catch(/** @param {any} error @returns {any} */ (error) => { c.canvas.dataset.rop3MenuError = String((/** @type {any} */ (error))?.message ?? error); })
     .finally(() => {
       c.state.shell.gameMenuBusy = false;
       if (typeof c.rop3OwnerPaintDone === 'function') c.rop3OwnerPaintDone();
@@ -978,7 +979,7 @@ function paintInGameMenu(c, menu) {
 
 /**
  * One native in-game GameMenu frame per 50 ms slice (GameMenu_drawDefaultBg
- * @0x56a3c + changeGmUiFrm LAST): the machines step HERE, so the open
+ * 0x56a3c + changeGmUiFrm LAST): the machines step HERE, so the open
  * (state 1, 6 frames) and tab cursor (state 4, 3 frames) run at native pace.
  * @param {any} c
  * @returns {void}
@@ -1004,7 +1005,7 @@ function rop3GameMenuSlice(c) {
 // ------------------------------ quick save --------------------------------
 
 /**
- * QuickSave_Render @0x532c8: GameFrame_Render then the mode-3 band + the
+ * QuickSave_Render 0x532c8: GameFrame_Render then the mode-3 band + the
  * outlined notice, every frame while the in-room save popup is up; one
  * more room repaint clears it.
  * @param {any} c
@@ -1028,10 +1029,10 @@ function rop3QuickSaveBandSlice(c) {
   frame.quickSaveShown = !!popup;
   const text = popup?.text ?? '';
   if (typeof c.rop3OwnerPaintStart === 'function') c.rop3OwnerPaintStart();
-  const trackQsPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : (p) => p;
+  const trackQsPaint = typeof c.rop3TrackActivePaint === 'function' ? c.rop3TrackActivePaint : /** @param {any} p @returns {any} */ (p) => p;
   trackQsPaint(c.rop3RenderRoomWithBand()
     .then(() => (popup ? c.rop3.paintQuickSaveBand(text) : null))
-    .catch((error) => { c.canvas.dataset.rop3SaveError = String(error?.message ?? error); })
+    .catch(/** @param {any} error @returns {any} */ (error) => { c.canvas.dataset.rop3SaveError = String((/** @type {any} */ (error))?.message ?? error); })
     .finally(() => {
       frame.quickSaveBusy = false;
       if (typeof c.rop3OwnerPaintDone === 'function') c.rop3OwnerPaintDone();
@@ -1063,7 +1064,7 @@ function rop3MissionPopSlice(c) {
 // (@0x5919c), MissionMenu (@0x87acc), TimeLine (@0x54fb8) and QuickSave
 // (@0x53138) fold+pause it (PlaytimePause(1)). MiniMap/QuickMenu never
 // touch it (timers only), and minigames keep it running.
-/** TimeLine_OnMsgOpen @0x54fb4 calls GameFrame_PlaytimePause(1) @0x4fc94
+/** TimeLine_OnMsgOpen 0x54fb4 calls GameFrame_PlaytimePause(1) 0x4fc94
  *  without any _bInGame test. On a never-stamped clock (+0x60 still 0 on
  *  a cold title) the fold adds epoch-scale time (P3-P3L3-01); a stamped
  *  running clock folds only the real interval its anchor holds, which is
@@ -1153,7 +1154,7 @@ function finishTerminalFrame(c) {
 }
 
 /**
- * drawGameOver @0x4c270 / loadGameOver @0x43914.
+ * drawGameOver 0x4c270 / loadGameOver 0x43914.
  * @param {any} c
  * @param {number} terminalFrameMs
  * @returns {any}
@@ -1171,7 +1172,7 @@ function drawGameOverTerminalFrame(c, terminalFrameMs) {
 }
 
 /**
- * drawStaff @0x4c264 / loadStaff @0x4637c.
+ * drawStaff 0x4c264 / loadStaff 0x4637c.
  * @param {any} c
  * @param {number} terminalFrameMs
  * @returns {any}
@@ -1189,10 +1190,10 @@ function drawCreditsTerminalFrame(c, terminalFrameMs) {
   return finishTerminalFrame(c);
 }
 
-/** [P3-S21-07] EventMgr_Render @0x4bfe4 draws the terminal the current
- *  tick just entered: gameover @0x4c040-@0x4c048 -> drawGameOver @0x4c270
- *  (loadGameOver @0x43914) and staff @0x4c04c-@0x4c054 -> drawStaff
- *  @0x4c264 (loadStaff @0x4637c), in the same Render. Returns true when the
+/** [P3-S21-07] EventMgr_Render 0x4bfe4 draws the terminal the current
+ *  tick just entered: gameover 0x4c040-0x4c048 -> drawGameOver 0x4c270
+ *  (loadGameOver 0x43914) and staff 0x4c04c-0x4c054 -> drawStaff
+ *  0x4c264 (loadStaff 0x4637c), in the same Render. Returns true when the
  *  frame was a terminal frame and has been painted.
  * @param {any} c
  * @param {any} live
@@ -1209,8 +1210,8 @@ function rop3DrawTerminalFrame(c, live) {
 // ------------------------------- game slice -------------------------------
 
 /**
- * [P3-S21-01] timerCB @0x7ea48 runs one Process/Render/flush transaction per
- * timer delivery and MyTimer_setTimerAfterPaint @0x7e94c re-arms only after it:
+ * [P3-S21-01] timerCB 0x7ea48 runs one Process/Render/flush transaction per
+ * timer delivery and MyTimer_setTimerAfterPaint 0x7e94c re-arms only after it:
  * both out-of-game owner paints (front/collection/title/menu leaves) and in-game
  * slices hold the slice busy flag, so rop3Pump runs no second frame while pending.
  * @param {any} c
@@ -1247,8 +1248,8 @@ async function runGameSlice(c) {
 
 /**
  * [S19-05] The timer callback after LoadFrame_setLoadWhat(3) (StartMenu_select
- * @0x8ee28, InitComp_KeyPressed @0x8e348, RestartSaved_KeyPressed @0x8e380):
- * LoadFrame_Process @0x6d8cc owns this whole frame (no title tick, no room
+ * 0x8ee28, InitComp_KeyPressed 0x8e348, RestartSaved_KeyPressed 0x8e380):
+ * LoadFrame_Process 0x6d8cc owns this whole frame (no title tick, no room
  * slice).
  * @param {any} c
  * @returns {Promise<boolean>} true when this delivery was the run-loader leg.
@@ -1357,8 +1358,8 @@ async function runPreGameSlice(c) {
 
 /**
  * [P3-S21-10] The staged StartMenu/Continue lw3 request runs on THIS timer
- * frame (LoadFrame_Process @0x6d8cc: free the old owner, PlaytimeStart
- * @0x6d968, load the game and render the entry state), never in the title key
+ * frame (LoadFrame_Process 0x6d8cc: free the old owner, PlaytimeStart
+ * 0x6d968, load the game and render the entry state), never in the title key
  * callback.
  * @param {any} c
  * @returns {Promise<void>}
@@ -1438,7 +1439,7 @@ async function rop3DispatchPreGameOwner(c, preGameHoldStepped) {
 }
 
 /**
- * [S17-05] LoadFrame_Process @0x6d8cc: execute staged lw5 return in next Process phase.
+ * [S17-05] LoadFrame_Process 0x6d8cc: execute staged lw5 return in next Process phase.
  * Frame-head leg: flush the owner tail and poll audio.
  * @param {any} c
  * @returns {Promise<boolean>} true when this delivery was the hand-off leg.
@@ -1595,8 +1596,8 @@ function terminalFramePeriod(c) {
 }
 
 /**
- * EventMgr_tickMovie gameover cleanup arm (black fill @0x442e4 / free
- * @0x43548): the wait, the teardown and the resolve belong to the next slice.
+ * EventMgr_tickMovie gameover cleanup arm (black fill 0x442e4 / free
+ * 0x43548): the wait, the teardown and the resolve belong to the next slice.
  * @param {any} c
  * @returns {boolean}
  */
@@ -1623,7 +1624,7 @@ function dispatchCleanupFrame(c) {
 }
 
 /**
- * drawGameOver @0x4c270 / freeGameOver @0x43548.
+ * drawGameOver 0x4c270 / freeGameOver 0x43548.
  * @param {any} c
  * @param {number} terminalFrameMs
  * @returns {any}
@@ -1645,7 +1646,7 @@ function dispatchGameOverTerminal(c, terminalFrameMs) {
 }
 
 /**
- * drawStaff @0x4c264 / loadStaff @0x4637c.
+ * drawStaff 0x4c264 / loadStaff 0x4637c.
  * @param {any} c
  * @param {number} terminalFrameMs
  * @returns {any}
@@ -1668,10 +1669,10 @@ function dispatchCreditsTerminal(c, terminalFrameMs) {
 }
 
 /**
- * EventMgr_Render @0x4bfe4 terminal dispatch (drawGameOver / drawStaff).
+ * EventMgr_Render 0x4bfe4 terminal dispatch (drawGameOver / drawStaff).
  * @param {any} c
  * @param {string} owner
- * @param {any} [opts]
+ * @param {any} opts
  * @param {boolean} isCleanupFrame
  * @returns {any}
  */
@@ -1702,7 +1703,7 @@ function maybeDispatchRoP3Terminal(c, wait, opts, slice) {
   const owner = rop3TerminalOwner(c, wait);
   if (owner === null) return false;
   /** @param {any} handled @returns {boolean} */
-  const finishPoll = (handled) => {
+  const finishPoll = /** @param {any} handled @returns {any} */ (handled) => {
     if (!handled) return false;
     if (!rop3SliceRetired(c)) {
       audioPoll(c);
@@ -1884,12 +1885,12 @@ async function rop3PaintSelectBattleLayer(c) {
       ? await c.rop3.prepareBattleArt({ isCurrent: selectStageCurrent }) : true;
     if (battleReady === true) {
       c.rop3.paintBattleFrame?.({
-        nameOf: (src) => (src?.kind === 'char'
+        nameOf: /** @param {any} src @returns {any} */ (src) => (src?.kind === 'char'
           ? c.rop3ShellCatalog(getCharName, src.id)
           : (c.rop3.pack3?.contentJson?.textBanks?.['t/T_GAME']?.entries?.[src?.index] ?? null)),
       });
     }
-  } catch (error) { c.canvas.dataset.rop3BattleError = String(error?.message ?? error); }
+  } catch (error) { c.canvas.dataset.rop3BattleError = String((/** @type {any} */ (error))?.message ?? error); }
 }
 
 /**
@@ -1906,7 +1907,7 @@ function rop3ResolvePopupFrameNo(c, includeMainWord) {
 }
 
 /**
- * EventMgr_Render @0x4c168 isNtPopup -> @0x4c350 drawEvtPopup @0x42368 over
+ * EventMgr_Render 0x4c168 isNtPopup -> 0x4c350 drawEvtPopup 0x42368 over
  * the room, in this same frame (the QuickMenu owns its own notice).
  * @param {any} c
  * @param {any} live
@@ -1919,20 +1920,20 @@ async function paintProducedPopup(c, live) {
   const p = live.popup ?? c.rop3.session.popup;
   const gm = c.state.art.content?.textBanks?.['t/T_GM']?.entries ?? [];
   c.rop3.paintAcquisition(p, {
-    item: (id) => c.rop3ShellCatalog(getRoP3ItemName, id),
-    char: (id) => c.rop3ShellCatalog(getCharName, id),
-    keyword: (id) => c.rop3ShellCatalog(getKeywordSubect, id),
-    profile: (id) => c.rop3ShellCatalog(getProfileSubect, id),
-    message: (id) => gm[id] ?? null,
+    item: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getRoP3ItemName, id),
+    char: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getCharName, id),
+    keyword: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getKeywordSubect, id),
+    profile: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getProfileSubect, id),
+    message: /** @param {any} id @returns {any} */ (id) => gm[id] ?? null,
   }, { frameNo });
 }
 
 /**
- * Paint the wait a deferred tickEvent (@0x4bf08/@0x4bf6c) has just produced
+ * Paint the wait a deferred tickEvent (0x4bf08/0x4bf6c) has just produced
  * in THIS scheduled EventMgr_Render frame. The caller's one session.tick
- * already owns the frame's clock advance (@0x4c024), so this runs only the
- * wait's own draw: drawText/drawBattleSelect @0x4c284/@0x4c368,
- * drawEvtPopup @0x4c350, or the room render. Never tick again.
+ * already owns the frame's clock advance (0x4c024), so this runs only the
+ * wait's own draw: drawText/drawBattleSelect 0x4c284/0x4c368,
+ * drawEvtPopup 0x4c350, or the room render. Never tick again.
  * @param {any} c
  * @param {any} live
  * @param {number} sliceWallMs
@@ -1956,7 +1957,7 @@ async function rop3PaintProducedWait(c, live, sliceWallMs) {
     await c.rop3PaintRoomAndDialogue(live.dialogue?.rawText ?? '');
     await rop3PaintSelectBattleLayer(c);
     const sliceNow = wallNow(c);
-    try { hostOf(c).select.paint(sliceWallMs, sliceNow); } catch (error) { c.canvas.dataset.rop3SelectError = String(error?.message ?? error); }
+    try { hostOf(c).select.paint(sliceWallMs, sliceNow); } catch (error) { c.canvas.dataset.rop3SelectError = String((/** @type {any} */ (error))?.message ?? error); }
     return;
   }
   if (live.wait === 'popup') {
@@ -1976,11 +1977,11 @@ async function rop3PaintProducedWait(c, live, sliceWallMs) {
 
 /**
  * [P3-S21-06] The resumed script installed a select (op90 via
- * EventMgr_onFunctions @0x4aef0 -> EventMgr_setSelect @0x430c8): the SAME
- * EventMgr_Render @0x4bfe4 draws the prompt and the select
- * (@0x4c284/@0x4c32c -> drawSelect @0x491e0). Mount and paint that owner now,
+ * EventMgr_onFunctions 0x4aef0 -> EventMgr_setSelect 0x430c8): the SAME
+ * EventMgr_Render 0x4bfe4 draws the prompt and the select
+ * (0x4c284/0x4c32c -> drawSelect 0x491e0). Mount and paint that owner now,
  * exactly like a live select frame — but without a second interpreter tick
- * (the retire above is this frame's tickEvent @0x4c024).
+ * (the retire above is this frame's tickEvent 0x4c024).
  * @param {any} c
  * @param {any} live
  * @param {number} sliceWallMs
@@ -1997,7 +1998,7 @@ async function rop3PaintResumedSelectAfterTapClose(c, live, sliceWallMs) {
   // clock before @0x48ff8 draws the strip, so this frame's
   // pending interval belongs to THIS draw (S21-18).
   const sliceNow = wallNow(c);
-  try { hostOf(c).select.paint(sliceWallMs, sliceNow); } catch (error) { c.canvas.dataset.rop3SelectError = String(error?.message ?? error); }
+  try { hostOf(c).select.paint(sliceWallMs, sliceNow); } catch (error) { c.canvas.dataset.rop3SelectError = String((/** @type {any} */ (error))?.message ?? error); }
 }
 
 /**
@@ -2037,10 +2038,10 @@ async function rop3PaintResumedAfterTapClose(c, live, slice) {
 }
 
 /**
- * [P3-S21-06] EventMgr_checkTouchPoint @0x49878 injects the latched -5 during
- * EventMgr_Proc @0x49948..@0x49958. In the SAME delivery EventMgr_Render
- * @0x4bfe4 runs tickEvent @0x4c024: tickMovie @0x4bf08 finds textId -1
- * (initTextBox @0x48b8c cleared it in the key arm @0x48c84) and @0x4bf6c
+ * [P3-S21-06] EventMgr_checkTouchPoint 0x49878 injects the latched -5 during
+ * EventMgr_Proc 0x49948..0x49958. In the SAME delivery EventMgr_Render
+ * 0x4bfe4 runs tickEvent 0x4c024: tickMovie 0x4bf08 finds textId -1
+ * (initTextBox 0x48b8c cleared it in the key arm 0x48c84) and 0x4bf6c
  * resumes the script, installing the next owner. Paint that owner now — never
  * a blank box with the script parked until the following frame.
  * @param {any} c
@@ -2083,7 +2084,7 @@ async function rop3PaintDialogueTouchStep(c, live, extraOpts) {
 
 /**
  * [S05-02] Process pending touch point for dialogue during EventMgr_Proc
- * phase (EventMgr_Proc @0x49924 -> checkTouchPoint @0x49878: calls
+ * phase (EventMgr_Proc 0x49924 -> checkTouchPoint 0x49878: calls
  * EventMgr_KeyPressed(-5)).
  * @param {any} c
  * @param {any} curSnap
@@ -2116,8 +2117,8 @@ function rop3HandleDialogueTouch(c, curSnap, slice) {
 /**
  * [rop3-parity-vm] a COUNTED box (op48/54/55 dwell != 1) closes itself on the
  * event frame clock and ignores OK. Native frame order: EventMgr_Render
- * @0x4c024 tickEvent -> tickMovie (tickTextBox's setCurLineLength step, THEN
- * the reveal test + the [em+0x80] dwell @0x49f40-0x49f6c) and only then
+ * 0x4c024 tickEvent -> tickMovie (tickTextBox's setCurLineLength step, THEN
+ * the reveal test + the [em+0x80] dwell 0x49f40-0x49f6c) and only then
  * drawText. The VM tick reads the reveal the PREVIOUS paint left (frame k
  * sees k glyph steps, like native), then this frame paints.
  * @param {any} c
@@ -2167,7 +2168,7 @@ async function rop3HandleDialogueDwellSlice(c, slice) {
 }
 
 /**
- * Fast-forward owns progress (EventMgr_movieSkip @0x37a5c via tickSkipping:
+ * Fast-forward owns progress (EventMgr_movieSkip 0x37a5c via tickSkipping:
  * dialogue waits are discarded in the same tick). advanceDialogue would be a
  * skip-gated no-op here and stall the drain, so the frame is ticked, never
  * single-stepped.
@@ -2182,7 +2183,7 @@ async function rop3HandleDialogueSkipSlice(c, slice) {
   // EventMgr_movieSkip's op44/45 arm @0x49b6c draws the battle face
   // inside this frame's tickEvent; paint that recorded call list at
   // its native point, before Render's own draws.
-  try { session.paintBattleMovieSkip?.(); } catch (error) { c.canvas.dataset.rop3BattleError = String(error?.message ?? error); }
+  try { session.paintBattleMovieSkip?.(); } catch (error) { c.canvas.dataset.rop3BattleError = String((/** @type {any} */ (error))?.message ?? error); }
   const live = session.snapshot();
   const skipTerm = maybeDispatchRoP3Terminal(c, live.wait, undefined, slice);
   if ((skipTerm && typeof skipTerm.then === 'function') ? await skipTerm : skipTerm) return true;
@@ -2209,8 +2210,8 @@ async function rop3HandleDialogueSkipSlice(c, slice) {
 }
 
 /**
- * EventMgr_tickEvent @0x4bf08/@0x4bf6c: the frame after keyPressedInTextBox
- * @0x48c84 (initTextBox) or @0x48ccc (initBattleTextBox) dispatches the next
+ * EventMgr_tickEvent 0x4bf08/0x4bf6c: the frame after keyPressedInTextBox
+ * 0x48c84 (initTextBox) or 0x48ccc (initBattleTextBox) dispatches the next
  * instruction. Render then draws that result. The tick returns before the
  * select timer, so this opening frame does not also advance it.
  * @param {any} c
@@ -2321,7 +2322,7 @@ async function rop3HandleSelectSlice(c, curSnap, slice) {
     // timestamp (native bank + now - start @0x48ec0-0x48f18), never
     // the pump-to-pump slice interval or the rAF origin.
     sliceNow = wallNow(c);
-    try { hostOf(c).select.paint(slice.sliceWallMs, sliceNow); } catch (error) { c.canvas.dataset.rop3SelectError = String(error?.message ?? error); }
+    try { hostOf(c).select.paint(slice.sliceWallMs, sliceNow); } catch (error) { c.canvas.dataset.rop3SelectError = String((/** @type {any} */ (error))?.message ?? error); }
   }
   // EventMgr_STimerOn/Pause/drawSTimer @0x429f8/@0x4288c/@0x48d64 read
   // MC_knlCurrentTime: the select countdown accrues the draw-time
@@ -2358,11 +2359,11 @@ async function rop3HandlePopupSlice(c, curSnap, slice) {
   const p = curSnap.popup ?? c.rop3.session.popup;
   const gm = c.state.art.content?.textBanks?.['t/T_GM']?.entries ?? [];
   c.rop3.paintAcquisition(p, {
-    item: (id) => c.rop3ShellCatalog(getRoP3ItemName, id),
-    char: (id) => c.rop3ShellCatalog(getCharName, id),
-    keyword: (id) => c.rop3ShellCatalog(getKeywordSubect, id),
-    profile: (id) => c.rop3ShellCatalog(getProfileSubect, id),
-    message: (id) => gm[id] ?? null,
+    item: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getRoP3ItemName, id),
+    char: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getCharName, id),
+    keyword: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getKeywordSubect, id),
+    profile: /** @param {any} id @returns {any} */ (id) => c.rop3ShellCatalog(getProfileSubect, id),
+    message: /** @param {any} id @returns {any} */ (id) => gm[id] ?? null,
     // [P3-S21-V02] EventMgr_drawDnArrow @0x42204 reads the global
     // MainFrame_Get() word ([0] read at 0x42214-0x4221c, signed
     // remainder 10 at 0x42220-0x42238, draw while <= 4 at
@@ -2372,10 +2373,10 @@ async function rop3HandlePopupSlice(c, curSnap, slice) {
 }
 
 /**
- * [P3-C20] op53 close-up hold: the player's OK (KeyPressed @0x497dc-@0x497f4
+ * [P3-C20] op53 close-up hold: the player's OK (KeyPressed 0x497dc-0x497f4
  * clears [em+0x7c]) is the only release, but the frame still runs tickMovie's
- * close-up class @0x4a060 (BUSY while [0x7c] != 0, @0x4a06c), so a released
- * hold frees and resumes on the NEXT frame (@0x4a070). The VM accrues no
+ * close-up class 0x4a060 (BUSY while [0x7c] != 0, 0x4a06c), so a released
+ * hold frees and resumes on the NEXT frame (0x4a070). The VM accrues no
  * clock here (it banks only at room idle).
  * @param {any} c
  * @param {any} slice
@@ -2453,8 +2454,8 @@ function rop3HandleMiniSlice(c, sliceWallMs) {
 /**
  * [P3-S21-04] A delay/title/ramp frame that resumes the script into a text box
  * draws that resumed box in the SAME native Render (EventMgr_tickEvent ->
- * tickMovie release -> drawText @0x4c284). [S19-26] ...except on an op24 chain
- * hand-off frame (lastFrameNoDraw), where EventMgr_Render returns at @0x4c02c
+ * tickMovie release -> drawText 0x4c284). [S19-26] ...except on an op24 chain
+ * hand-off frame (lastFrameNoDraw), where EventMgr_Render returns at 0x4c02c
  * before drawText.
  * @param {any} c
  * @param {any} waitBefore
@@ -2512,14 +2513,14 @@ function rop3HandleRoomShellOverlay(c, sliceWallMs) {
 /**
  * Room-idle / timed wait frame (delay, yield, screenFx, op62 title):
  * real elapsed ms for the clock cells (a direct slice without a pump
- * keeps the 50 ms frame). EventMgr_Render @0x4bfe4 ticks the script
- * (@0x4c024) and draws THIS frame (@0x4c294 / the title tail
- * @0x4c190-@0x4c1a0), so the rAF pump renders every slice, banner
+ * keeps the 50 ms frame). EventMgr_Render 0x4bfe4 ticks the script
+ * (0x4c024) and draws THIS frame (0x4c294 / the title tail
+ * 0x4c190-0x4c1a0), so the rAF pump renders every slice, banner
  * included: the extra rAF repaints replay this plan (S21-08).
- * GameFrame_Process @0x51ef4-@0x51ef8: after the entry poll, the
- * first-draw flag SetFirstDraw @0x50338/@0x50344 arms SM_PlayBg(1) on
+ * GameFrame_Process 0x51ef4-0x51ef8: after the entry poll, the
+ * first-draw flag SetFirstDraw 0x50338/0x50344 arms SM_PlayBg(1) on
  * the loaded latch. It runs once per GameFrame entry, before the tick
- * that clears [gf+4] (@0x51eb8..@0x51ee0 / _parFirstDrawReset).
+ * that clears [gf+4] (0x51eb8..0x51ee0 / _parFirstDrawReset).
  * @param {any} c
  * @param {any} curSnap
  * @param {any} slice
@@ -2602,9 +2603,9 @@ function rop3ApplyCleanupFrame(c, active) {
 // base) from an extra one (keep the frame, no lone toast composite).
 /**
  * [P3-S21-01] `admitted` is true only while a native timer delivery owns
- * this callback (MIDASKernelManager::timerLoop @0x9a7c0 dispatches strictly
- * when now + 10 > deadline, @0x9a810-@0x9a8f8). The op62 banner Render
- * belongs to timerCB @0x7ea68/@0x7ea6c, so it starts only then: a paint
+ * this callback (MIDASKernelManager::timerLoop 0x9a7c0 dispatches strictly
+ * when now + 10 > deadline, 0x9a810-0x9a8f8). The op62 banner Render
+ * belongs to timerCB 0x7ea68/0x7ea6c, so it starts only then: a paint
  * started on a non-due rAF would run outside any tracked transaction and
  * wrongly hold the next due Process.
  * @param {any} c
@@ -2656,7 +2657,7 @@ function rop3PaintFrame(c, admitted = true) {
       // (@0x51e00-@0x51e54). Hand the promise back to the pump so the
       // timer transaction stays open until the banner paint finishes.
       const bannerPromise = c.rop3RenderRoomWithBand()
-        .catch((error) => { recordHostError(c, error); })
+        .catch(/** @param {any} error @returns {any} */ (error) => { recordHostError(c, error); })
         .finally(() => {
           frame.bannerRenderBusy = false;
           frame.bannerPaintTail = null;
@@ -2706,7 +2707,7 @@ function cancelHostFrame(c, handle) {
 function schedulePump(c) {
   const frame = c.state.frame;
   if (frame.appHidden || !c.gate.isCurrent(c.token) || c.state.session.nativeFaulted) return;
-  const pump = typeof c.rop3Pump === 'function' ? c.rop3Pump : (ts) => rop3Pump(c, ts);
+  const pump = typeof c.rop3Pump === 'function' ? c.rop3Pump : /** @param {any} ts @returns {any} */ (ts) => rop3Pump(c, ts);
   const nextRaf = requestHostFrame(c, pump);
   frame.pumpRaf = nextRaf || 0;
 }
@@ -2775,11 +2776,11 @@ function addPumpPending(c, clock) {
 }
 
 /**
- * [P3-S21-12] MIDASKernelManager::timerLoop @0x9a7c0: one live one-shot
+ * [P3-S21-12] MIDASKernelManager::timerLoop 0x9a7c0: one live one-shot
  * deadline. For a future deadline the kernel compares now + 10 ms
- * (slack `mov r0,#0xa` @0x9a7d4, `adds` @0x9a810-@0x9a81c) against it and
- * dispatches only when now+10 > deadline STRICTLY (@0x9a8f4-@0x9a8f8).
- * Both sides are MC_knlCurrentTime (@0x9a7e4): ftime's CLOCK_REALTIME value,
+ * (slack `mov r0,#0xa` 0x9a7d4, `adds` 0x9a810-0x9a81c) against it and
+ * dispatches only when now+10 > deadline STRICTLY (0x9a8f4-0x9a8f8).
+ * Both sides are MC_knlCurrentTime (0x9a7e4): ftime's CLOCK_REALTIME value,
  * not a monotonic tick. ORIGINAL-BUG P3-S18-R2-02: the original's frame
  * deadline follows the non-monotonic wall clock, so an OS clock rollback
  * stalls frame delivery until the wall clock catches up.
@@ -2804,12 +2805,12 @@ function pumpAdmission(c, now) {
 
 /**
  * [P3-P3R2J-INT-01] QuitGame_KeyPressed only installs the load word: Yes
- * releases BGM @0x5942c, puts 5 in r0 @0x59430 and tail-branches to
- * LoadFrame_setLoadWhat @0x59438 -> @0x6d750 (str r0,[@loadWhat] @0x6d764).
- * The word is consumed only by LoadFrame_Process @0x6d8cc, which clears it
- * @0x6d934 and tail-calls LoadFrame_Finalize @0x6d944 (MainMenu_OnMsgOpen
- * @0x6d85c). Process runs from MainFrame_Process @0x6e510 [pc] inside
- * timerCB @0x7ea68, i.e. only in an admitted timer callback; a callback
+ * releases BGM 0x5942c, puts 5 in r0 0x59430 and tail-branches to
+ * LoadFrame_setLoadWhat 0x59438 -> 0x6d750 (str r0,[@loadWhat] 0x6d764).
+ * The word is consumed only by LoadFrame_Process 0x6d8cc, which clears it
+ * 0x6d934 and tail-calls LoadFrame_Finalize 0x6d944 (MainMenu_OnMsgOpen
+ * 0x6d85c). Process runs from MainFrame_Process 0x6e510 [pc] inside
+ * timerCB 0x7ea68, i.e. only in an admitted timer callback; a callback
  * still awaiting its Render/paint must not finalize the loader or mount
  * MainMenu early.
  * @param {any} c
@@ -2886,7 +2887,7 @@ function beginPumpFrame(c, now) {
 }
 
 /**
- * MyTimer_setTimerAfterPaint @0x7e94c: re-arm the one-shot kernel deadline.
+ * MyTimer_setTimerAfterPaint 0x7e94c: re-arm the one-shot kernel deadline.
  * @param {any} c
  * @param {number} frameStart
  * @param {number} completionStart
@@ -2941,10 +2942,10 @@ function manualSaveState(c, savePopup) {
 }
 
 /**
- * [S15-07 / S08-04] SysMenu_Render @0x5700c: SysMenu_ProcessSave @0x531e8
+ * [S15-07 / S08-04] SysMenu_Render 0x5700c: SysMenu_ProcessSave 0x531e8
  * runs BEFORE paint (only once the SysMenu sheet has settled to paper 0x0d
- * @0x5702c). SysMenu_Render only runs while the sys MenuFrame owns the frame;
- * the CLR tail (SysMenu_KeyPressed @0x59760) closes the leaf and leaves the
+ * 0x5702c). SysMenu_Render only runs while the sys MenuFrame owns the frame;
+ * the CLR tail (SysMenu_KeyPressed 0x59760) closes the leaf and leaves the
  * notice parked off-screen, so a deferred notice stops being driven here.
  * @param {any} c
  * @returns {any}
@@ -2990,7 +2991,7 @@ function pumpOwnerSlices(c, menuSliceMs) {
   const host = hostOf(c);
   if (gate.canAdvanceSave) {
     try { host.saves.advanceSave(); } catch (error) {
-      c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+      c.canvas.dataset.rop3SaveError = String((/** @type {any} */ (error))?.message ?? error);
     }
   }
   rop3GameMenuSlice(c); // GameMenu_drawDefaultBg (in-game menu frame)
@@ -3009,7 +3010,7 @@ function pumpOwnerSlices(c, menuSliceMs) {
         if (typeof c.publishRoP3VmState === 'function') c.publishRoP3VmState();
       }
     } catch (error) {
-      c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+      c.canvas.dataset.rop3SaveError = String((/** @type {any} */ (error))?.message ?? error);
     }
   }
   c.rop3QuickMenuSlice(menuSliceMs); // QuickMenu_Render (HUD '3' item bag)
@@ -3030,7 +3031,7 @@ async function awaitPumpBanner(c, bannerTail, completeFrame) {
   pumpState._hostFrameInFlight = true;
   pumpState._hostCallbackPending = true;
   c.canvas.dataset.rop3FrameBusy = '1';
-  return Promise.resolve(bannerTail).then(() => undefined, (error) => {
+  return Promise.resolve(bannerTail).then(() => undefined, /** @param {any} error @returns {any} */ (error) => {
     recordHostError(c, error);
   }).finally(() => {
     pumpState._hostFrameBusy = false;
@@ -3113,10 +3114,10 @@ async function awaitPumpSlicePaint(c, sliceResult, slicePending, ownerTail, pipe
 }
 
 /**
- * [P3-S21-01 / S21-02 / S18-01 / S04-01] timerCB @0x7ea48 runs one whole
- * Process/Render/flush/audio transaction (with MissionData_drawPop @0x6e674
+ * [P3-S21-01 / S21-02 / S18-01 / S04-01] timerCB 0x7ea48 runs one whole
+ * Process/Render/flush/audio transaction (with MissionData_drawPop 0x6e674
  * running inside rop3GameSlice after the awaited owner Render) before
- * tail-calling MyTimer_setTimerAfterPaint @0x7eaac.
+ * tail-calling MyTimer_setTimerAfterPaint 0x7eaac.
  * @param {any} c
  * @param {any} pipe
  * @returns {any}
@@ -3223,7 +3224,7 @@ function rop3Pump(c, ts) {
 // ------------------------------ app lifecycle -----------------------------
 
 /**
- * GameFrame_HideNotify @0x50180 / the sound-only SM pair @0x6e568.
+ * GameFrame_HideNotify 0x50180 / the sound-only SM pair 0x6e568.
  * @param {any} c
  * @returns {void}
  */
@@ -3263,7 +3264,7 @@ function rop3OnAppHide(c) {
 }
 
 /**
- * EventMgr_tickEvent @0x4bf6c-@0x4bf80 retains ownership even after the queue
+ * EventMgr_tickEvent 0x4bf6c-0x4bf80 retains ownership even after the queue
  * drains while a moving-camera tail is busy.
  * @param {any} c
  * @returns {boolean}
@@ -3361,7 +3362,7 @@ function bankMiniHiddenInterval(c) {
 }
 
 /**
- * MainFrame_GameShowNotifySM @0x6e534 (sound only) gap accounting.
+ * MainFrame_GameShowNotifySM 0x6e534 (sound only) gap accounting.
  * ORIGINAL-BUG P3-S18-02: event/menu notifications leave running playtime and
  * STimer counting while hidden.
  * @param {any} c
@@ -3385,7 +3386,7 @@ function applyShowSoundOnlyGap(c, hasWall, hiddenGap) {
 }
 
 /**
- * GameFrame_ShowNotify @0x50154 running-owner arm.
+ * GameFrame_ShowNotify 0x50154 running-owner arm.
  * @param {any} c
  * @param {any} mini
  * @param {number} hiddenGap
@@ -3444,8 +3445,8 @@ function showStartedGame(c, host, hasWall, hiddenGap) {
 }
 
 /**
- * MainFrame_ShowNotify @0x6e594 installed element show callback
- * (Title_ShowNotify @0x3f970 re-arms the pre-draw SM_PlayBg).
+ * MainFrame_ShowNotify 0x6e594 installed element show callback
+ * (Title_ShowNotify 0x3f970 re-arms the pre-draw SM_PlayBg).
  * @param {any} c
  * @param {any} host
  * @returns {void}
@@ -3493,7 +3494,7 @@ function resumePumpLoop(c) {
 }
 
 /**
- * GameFrame_ShowNotify @0x50154 / the sound-only SM pair @0x6e534.
+ * GameFrame_ShowNotify 0x50154 / the sound-only SM pair 0x6e534.
  * @param {any} c
  * @returns {void}
  */
@@ -3542,11 +3543,11 @@ function rop3VisibilityRoute(c) {
 
 /**
  * [p3-G3] no-hide-show-lifecycle-pack3: pack 3's OWN lifecycle owner, the
- * same shape pack 2 got in 987f39d. The native GameFrame_HideNotify @0x50180
- * runs SM_StopSound @0x8a438 + PlaytimePause/RTimerPause/TimerPause(1);
- * GameFrame_ShowNotify @0x50154 runs SM_PlayBg(1) @0x8a564 + the unpause
- * trio + ResumeSound @0x8a1ac. Event/menu owners install the sound-only
- * SM pair @0x6e568/@0x6e534 instead. Pack 3 registers its own set, gated
+ * same shape pack 2 got in 987f39d. The native GameFrame_HideNotify 0x50180
+ * runs SM_StopSound 0x8a438 + PlaytimePause/RTimerPause/TimerPause(1);
+ * GameFrame_ShowNotify 0x50154 runs SM_PlayBg(1) 0x8a564 + the unpause
+ * trio + ResumeSound 0x8a1ac. Event/menu owners install the sound-only
+ * SM pair 0x6e568/0x6e534 instead. Pack 3 registers its own set, gated
  * on this boot's token.
  * @param {any} c
  * @returns {void}
@@ -3604,13 +3605,13 @@ function installFrameClockApi(c) {
     /** @returns {void} */
     handleRoP3AppHideClocks: () => handleRoP3AppHideClocks(c),
     /** @param {number} hiddenGap @returns {void} */
-    resumeShowMiniTimer: (hiddenGap) => resumeShowMiniTimer(c, hiddenGap),
+    resumeShowMiniTimer: /** @param {any} hiddenGap @returns {any} */ (hiddenGap) => resumeShowMiniTimer(c, hiddenGap),
     /** @param {number} hiddenGap @returns {void} */
-    resumeShowPlayClocks: (hiddenGap) => resumeShowPlayClocks(c, hiddenGap),
+    resumeShowPlayClocks: /** @param {any} hiddenGap @returns {any} */ (hiddenGap) => resumeShowPlayClocks(c, hiddenGap),
     /** @param {any} sess @returns {void} */
-    resumeShowRoomTimersIfAllowed: (sess) => resumeShowRoomTimersIfAllowed(c, sess),
+    resumeShowRoomTimersIfAllowed: /** @param {any} sess @returns {any} */ (sess) => resumeShowRoomTimersIfAllowed(c, sess),
     /** @param {number} hiddenGap @returns {void} */
-    handleRoP3AppShowClocks: (hiddenGap) => handleRoP3AppShowClocks(c, hiddenGap),
+    handleRoP3AppShowClocks: /** @param {any} hiddenGap @returns {any} */ (hiddenGap) => handleRoP3AppShowClocks(c, hiddenGap),
   };
 }
 
@@ -3630,13 +3631,13 @@ function installNotebookShellApi(c) {
     /** @returns {void} */
     clearCollPendingOnRelease: () => clearCollPendingOnRelease(c),
     /** @param {any} nb @param {any} leaf @param {number} key @param {boolean} paperMoving @returns {string} */
-    applyTimelineKey: (nb, leaf, key, paperMoving) => applyTimelineKey(c, nb, leaf, key, paperMoving),
+    applyTimelineKey: /** @param {any} nb @param {any} leaf @param {any} key @param {any} paperMoving @returns {any} */ (nb, leaf, key, paperMoving) => applyTimelineKey(c, nb, leaf, key, paperMoving),
     /** @param {any} nb @param {any} leaf @param {any} hold @returns {any} */
-    releaseTimelineDeferredHold: (nb, leaf, hold) => releaseTimelineDeferredHold(c, nb, leaf, hold),
+    releaseTimelineDeferredHold: /** @param {any} nb @param {any} leaf @param {any} hold @returns {any} */ (nb, leaf, hold) => releaseTimelineDeferredHold(c, nb, leaf, hold),
     /** @returns {number} */
     rop3MainFrameWord: () => rop3MainFrameWord(c),
     /** @param {any} promise @returns {Promise<void>} */
-    rop3TrackActivePaint: (promise) => rop3TrackActivePaint(c, promise),
+    rop3TrackActivePaint: /** @param {any} promise @returns {any} */ (promise) => rop3TrackActivePaint(c, promise),
   };
 }
 
@@ -3654,7 +3655,7 @@ function installMissionPopApi(c) {
     /** @returns {void} */
     rop3PaintWaitOverlays: () => rop3PaintWaitOverlays(c),
     /** @param {any} ops @returns {void} */
-    rop3PaintMissionPopOps: (ops) => rop3PaintMissionPopOps(c, ops),
+    rop3PaintMissionPopOps: /** @param {any} ops @returns {any} */ (ops) => rop3PaintMissionPopOps(c, ops),
     /** @returns {void} */
     rop3MissionPopOverOwner: () => rop3MissionPopOverOwner(c),
     /** @returns {void} */
@@ -3662,9 +3663,9 @@ function installMissionPopApi(c) {
     /** @returns {void} */
     rop3OwnerPaintDone: () => rop3OwnerPaintDone(c),
     /** @param {any} draw @returns {any} */
-    rop3MissionPopPaint: (draw) => rop3MissionPopPaint(c, draw),
+    rop3MissionPopPaint: /** @param {any} draw @returns {any} */ (draw) => rop3MissionPopPaint(c, draw),
     /** @param {number} lx @param {number} ly @returns {string} */
-    rop3DeferShellTap: (lx, ly) => rop3DeferShellTap(c, lx, ly),
+    rop3DeferShellTap: /** @param {any} lx @param {any} ly @returns {any} */ (lx, ly) => rop3DeferShellTap(c, lx, ly),
     /** @returns {boolean} */
     rop3ShellMenuSettled: () => rop3ShellMenuSettled(c),
   };
@@ -3684,11 +3685,11 @@ function installSliceApi(c) {
     /** @returns {any} */
     rop3MissionPopSlice: () => rop3MissionPopSlice(c),
     /** @param {any} g @returns {boolean} */
-    rop3PauseForTitleTimeline: (g) => rop3PauseForTitleTimeline(c, g),
+    rop3PauseForTitleTimeline: /** @param {any} g @returns {any} */ (g) => rop3PauseForTitleTimeline(c, g),
     /** @param {number} dtMs @returns {void} */
-    rop3PlaytimeSlice: (dtMs) => rop3PlaytimeSlice(c, dtMs),
+    rop3PlaytimeSlice: /** @param {any} dtMs @returns {any} */ (dtMs) => rop3PlaytimeSlice(c, dtMs),
     /** @param {any} live @returns {any} */
-    rop3DrawTerminalFrame: (live) => rop3DrawTerminalFrame(c, live),
+    rop3DrawTerminalFrame: /** @param {any} live @returns {any} */ (live) => rop3DrawTerminalFrame(c, live),
     /** @returns {Promise<void>} */
     rop3GameSlice: () => rop3GameSlice(c),
   };
@@ -3702,9 +3703,9 @@ function installSliceApi(c) {
 function installPaintPumpApi(c) {
   return {
     /** @param {boolean} [admitted] @returns {any} */
-    rop3PaintFrame: (admitted = true) => rop3PaintFrame(c, admitted),
+    rop3PaintFrame: /** @param {any} admitted @returns {any} */ (admitted = true) => rop3PaintFrame(c, admitted),
     /** @param {number} ts @returns {any} */
-    rop3Pump: (ts) => rop3Pump(c, ts),
+    rop3Pump: /** @param {any} ts @returns {any} */ (ts) => rop3Pump(c, ts),
   };
 }
 

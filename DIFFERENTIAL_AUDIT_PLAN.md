@@ -15,8 +15,8 @@
 | 3 | **M2** | ✅ 완료 (`45dbddbe9`) | 공통 | `Shared→Pack` 48→0건, `src/platform/` strict 포트, `classic`/`myst` 뼈대·`types/*.d.ts`, `qa-gate --parity` 편입 |
 | 4 | **M3** | ✅ 완료 (`bf0b4e0f3`) | 팩 1 | 팩 1 0-결함, 선언형 `patch-policy`, `ClassicRenderer` 이관, `renderer.js` Strangler 대체 |
 | 5 | **M4** | ✅ 완료 (`75844da7e`) | 팩 2 | 팩 2 0-결함, `ClassicSurfaceRenderer` 승격, 92/92 strict(`ESNext`), 복잡도 27/73→0/0, `scratch`/`.venv-audit` 정리 |
-| 6 | **M4.5** | ✅ 완료 | 팩 3~6 | 팩 3~6 실포팅 버그·검증기 불일치 박멸 → **전 팩 30/30 `ok`, 결함 0건** (`--skip-ui-diff`) |
-| 7 | **M5** | ⏭ 다음 단계 | 팩 1~4 | Classic Deep Core 일괄 통합, 팩 1 레거시 흡수, 4계층 + `kebab-case` 개명, 테스트 병합 |
+| 6 | **M4.5** | ✅ 완료 (`822dfe99e`) | 팩 3~6 | 팩 3~6 실포팅 버그·검증기 불일치 박멸 → **전 팩 30/30 `ok`, 결함 0건** (`--skip-ui-diff`) |
+| 7 | **M5** | 🟡 진행 중 (`M5a` 완료, 다음 `M5b`) | 팩 1~4 | Classic Deep Core 일괄 통합, 팩 1 레거시 흡수, 4계층 + `kebab-case` 개명, 테스트 병합 |
 | 8 | **M6** | 예정 | 팩 5~6 | `rop5/6_ui_diff` 분할 진입 게이트 + Myst Deep Core 일괄 통합, 4계층 + `kebab-case` 개명, 테스트 병합 |
 | 9 | **M7** | 예정 | 전체 | 비팩 `src/`·`server/`·`scripts/` 0면제, `oxlint`+`acorn` 의존성 최소화, 결함주입 스위트, 문서/테스트 통합, 최종 게이트 |
 
@@ -96,13 +96,13 @@
 - [x] 전 팩 `run-pack-audit.mjs --pack all --skip-ui-diff` **30/30 `ok`, 결함 0건, 오류 0건** + 회귀 테스트 추가 (`platform-native.test.js`, `rop6-core-p6.test.js`)
 - [x] 전체 검증 게이트 통과 후 자동 커밋·푸시 체크포인트 (결정 12)
 
-### M5 — Classic Deep Core Rewrite (팩 1~4 일괄 통합) ⏭ 다음 단계
+### M5 — Classic Deep Core Rewrite (팩 1~4 일괄 통합) 🟡 진행 중 (`M5a` 완료)
 
-- [ ] 단일 `ClassicSessionVM` · `ClassicSurfaceRenderer` · `ClassicHostKernel`를 `src/platform/classic/`로 합병하고 팩 1~4는 op 핸들러·시나리오·미니게임·화면 스펙·선언형 `patch-policy`만 보유
-- [ ] 팩 1 레거시(`src/game/`, `src/render/native-*`, `src/ui/native-*` — 공용 런처/쉘 제외)를 `classic/` 또는 `rop1/`로 완전 흡수·소멸
-- [ ] `domain/` ← `application/` & `presentation/` ← `adapters/` 4계층 폴더 전면 재편 + 역할 기반 `kebab-case` 파일명 통일(중복 `ropN-` 접두사 제거, 1회 이동+개명)
-- [ ] 갓-파일(`≤ 600~800 LOC`) 분할, `c.state.*` → 명시적 상태 슬라이스·DI, 모듈 싱글턴 0, `PackError` 통일, `#private`/ESNext, `AbortController`/`async-guard`, 혼재 접두사·데드 export·`@param {any}` 압축
-- [ ] 팩 1~4 파편 테스트를 도메인별 고응집 스위트(`~6~10개/팩`)로 병합 및 잔여 화이트박스/스탬프(`rop3-domain-p5` 등) Strangler 폐기
+- [x] **`M5a` 완료**: `src/platform/primitives/{int-math,async-guard}.js`, `ClassicFb565`/`ClassicSurfaceRenderer`/`ClassicHostKernel` 승격, `scripts/lib/qa-static-arch.mjs` 4계층 DAG 래칫(역전 `0/0`, 도달불가 `0/0`), `src/platform/` 복잡도 `3/3 → 0/0`, **팩 3(`rop3`) 105/105파일 `tsconfig.strict.json` 0오류 + 복잡도 `32/76 → 0/0` + 선언형 `patches/{host-policy,index}.js`**, `complexity-baseline.json` `180/379 → 145/300` (`qa-static legacy-over 279 → 209`), 신규 테스트(`platform-m5-classic-core.test.js` 11/11, `rop3-m5-classic-core.test.js` 5/5), 팩 1~3 5종 감사 5/5 `ok`, `rop3` 2,463/2,463 통과
+- [ ] **`M5b` (⏭ 다음 단계)**: 팩 4(`rop4`) 전량 이관 (`ClassicFb565`/`ClassicSurfaceRenderer`, 선언형 `host-policy.js`, `strict` 100%, 복잡도 `38/61 → 0/0`)
+- [ ] **`M5c`**: 팩 1 레거시(`src/game/`, `src/render/native-*`, `src/ui/native-*`, `src/minigames/` — 공용 런처/쉘 제외)를 `classic/` 또는 `rop1/`로 완전 흡수·소멸 (복잡도 `22/35 → 0/0`)
+- [ ] **`M5d`**: `domain/` ← `application/` & `presentation/` ← `adapters/` 4계층 폴더 전면 재편 + 역할 기반 `kebab-case` 파일명 통일(1회 이동+개명), 갓-파일(`≤ 600~800 LOC`) 분할, DI / 모듈 싱글턴 0 / `PackError` / `#private` / ESNext / `AbortController` / 데드 코드 0
+- [ ] **`M5e`**: 팩 1~4 파편 테스트를 도메인별 고응집 스위트(`225 → ~30~36개`)로 병합(`tiers.json` 동기화) 및 잔여 화이트박스 Strangler 폐기 + 전체 M5 게이트
 - [ ] Classic 전 영역 `tsconfig.strict.json` 100% + 복잡도 면제 0 + `qa-standards --all` 0 + 5종 스위트 0-결함
 - [ ] 전체 검증 게이트 통과 후 자동 커밋·푸시 체크포인트 (결정 12)
 

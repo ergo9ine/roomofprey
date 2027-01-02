@@ -1,4 +1,5 @@
-/** RoP3 QUICK-SAVE request module and step machine (native guest3.arm32).
+// @ts-check
+/* RoP3 QUICK-SAVE request module and step machine (native guest3.arm32).
  *
  *  Two native openers share one step machine (_iSaveStep @0xbccac,
  *  _iQuickSaveState @0xbcdb2) and one writer:
@@ -30,25 +31,28 @@ import {
 import {
   ROP3_KEYS, isOkKey,
 } from './frames.js';
-import { callSeam } from '../../../platform/shell/surface-contract.js';
+import { callSeam as callSeamBase } from '../../../platform/shell/surface-contract.js';
 import { applyRoP3Patch, isRoP3PatchEnabled, fireRoP3Patch } from '../core/patches/policy.js';
 
-export const SAVE_STEP = Object.freeze({
+/** @type {any} */
+const callSeam = callSeamBase;
+
+export const SAVE_STEP = /** @type {any} */ (Object.freeze({
   IDLE: 0,
   DONE: 1,
   PROCESS: 2,
   BUSY: 3,
   BLOCKED: 4, // SysMenu_select @0x567f4-@0x567f8: the noSave refusal parks the step at 4
   FAILED: 5,  // Approved ROP3-B06 (S15-V02): write error notice instead of false 저장완료
-});
+}));
 
-export const SAVE_STATE = Object.freeze({
+export const SAVE_STATE = /** @type {any} */ (Object.freeze({
   MANUAL: 0,
   SCRIPTED: 1,
-});
+}));
 
 export const QUICKSAVE_POPUP_WIDTH_BUSY = 0x50; // 80
-/** FALLBACK ONLY — the native done-popup arm passes the LIVE lcdW halfword
+/* FALLBACK ONLY — the native done-popup arm passes the LIVE lcdW halfword
  *  (`ldrsh r2,[r3,#0x4c]` @0x53264/@0x53298, SysMenu_ProcessSave), never a
  *  constant; the host wires `doneWidth` to that word. This value stands only
  *  when a caller supplies no live supplier, and the machine then publishes
@@ -56,24 +60,32 @@ export const QUICKSAVE_POPUP_WIDTH_BUSY = 0x50; // 80
 export const QUICKSAVE_POPUP_WIDTH_DONE = 240;
 export const QUICKSAVE_POPUP_WIDTH_BLOCKED = 0x50; // 80
 
+const NATIVE_KEY_CODE_BY_NAME = new Map([
+  ['OK', ROP3_KEYS.OK], ['Enter', ROP3_KEYS.OK], [' ', ROP3_KEYS.OK], ['5', ROP3_KEYS.OK],
+  ['CLR', ROP3_KEYS.CANCEL], ['Escape', ROP3_KEYS.CANCEL], ['Backspace', ROP3_KEYS.CANCEL],
+  ['up', ROP3_KEYS.UP], ['ArrowUp', ROP3_KEYS.UP],
+  ['down', ROP3_KEYS.DOWN], ['ArrowDown', ROP3_KEYS.DOWN],
+  ['left', ROP3_KEYS.LEFT], ['ArrowLeft', ROP3_KEYS.LEFT],
+  ['right', ROP3_KEYS.RIGHT], ['ArrowRight', ROP3_KEYS.RIGHT],
+]);
+
 /** Native key code resolver for string or numeric key inputs. */
+/**
+ * @param {any} key
+ * @returns {any}
+ */
 function toNativeKeyCode(key) {
   if (typeof key === 'number') return key;
-  switch (key) {
-    case 'OK': case 'Enter': case ' ': case '5': return ROP3_KEYS.OK; // -5
-    case 'CLR': case 'Escape': case 'Backspace': return ROP3_KEYS.CANCEL; // -16
-    case 'up': case 'ArrowUp': return ROP3_KEYS.UP; // -1
-    case 'down': case 'ArrowDown': return ROP3_KEYS.DOWN; // -2
-    case 'left': case 'ArrowLeft': return ROP3_KEYS.LEFT; // -3
-    case 'right': case 'ArrowRight': return ROP3_KEYS.RIGHT; // -4
-    default: return 0;
-  }
+  return NATIVE_KEY_CODE_BY_NAME.get(key) ?? 0;
 }
 
 export class RoP3QuickSaveMachine {
-  /** `textFor(msgId) -> string` resolves a notice word from the t/T_SYS bank
+  /* `textFor(msgId) -> string` resolves a notice word from the t/T_SYS bank
    *  (`MenuFrame_setPopupMsg @0x7750c` reads the bank by id); default yields
    *  '' so a caller that does not need the label keeps the prior behaviour. */
+    /**
+   * @param {any} _
+   */
   constructor({ saves = null, session = null, publish = () => {}, menu = null, textFor = null, doneWidth = null, onDispatchKey = null, dispatchKey = null, currentRow = null, policy = null } = {}) {
     this.saves = saves;
     this.session = session;
@@ -81,7 +93,7 @@ export class RoP3QuickSaveMachine {
     this.menu = menu;
     this.policy = policy;
     this.textFor = typeof textFor === 'function' ? textFor : () => '';
-    /** [p3-G3] Live _lcdG lcdW halfword supplier (number or fn) for the DONE
+    /* [p3-G3] Live _lcdG lcdW halfword supplier (number or fn) for the DONE
      *  popup width: `ldrsh r2,[r3,#0x4c]` @0x53264/@0x53298. Absent => the
      *  constant fallback below, published by name (never silent). */
     this.doneWidth = doneWidth;
@@ -93,7 +105,7 @@ export class RoP3QuickSaveMachine {
     this.writeCount = 0;
     this.lastResult = null;
     this.lastWriteKind = null;
-    /** [S15-07] A manual-save canvas tap that lands while the notice is busy:
+    /* [S15-07] A manual-save canvas tap that lands while the notice is busy:
      *  SysMenu_checkTouchPoint @0x55cf8 is evaluated AFTER SysMenu_ProcessSave
      *  @0x5703c in SysMenu_Render, so the pending touch stays latched
      *  (MainFrame_setTouchPoint @0x6e0f4) until the render that reaches step 1
@@ -102,17 +114,21 @@ export class RoP3QuickSaveMachine {
     this.pendingPoint = null;
   }
 
+    /** @returns {any} */
   get currentRow() {
     if (typeof this._currentRow === 'function') return this._currentRow();
     if (Number.isInteger(this._currentRow)) return this._currentRow;
     return 1;
   }
 
+    /**
+   * @param {any} v
+   */
   set currentRow(v) {
     this._currentRow = v;
   }
 
-  /** SysMenu_OnMsgOpen @0x555cc: BEFORE either install arm the native zeroes
+  /* SysMenu_OnMsgOpen @0x555cc: BEFORE either install arm the native zeroes
    *  _iQuickSaveState and _iSaveStep (`mov r1,#0` @0x555e8 then the two
    *  `strb r1` stores @0x555f0/@0x555f4, on the a0==0 = @0x55680 and the
    *  a0!=0 = @0x55614 paths alike). A notice parked by the CLR bypass is
@@ -120,6 +136,8 @@ export class RoP3QuickSaveMachine {
    *  does not happen and no popup survives. (ORIGINAL-BUG P3-S06-19: the
    *  notice is not modal for CLR, so the player can close it and cancel the
    *  save this way.) */
+    /**
+   */
   sysMenuOpen() {
     const hadPopup = !!this.popup;
     this.saveStep = SAVE_STEP.IDLE;
@@ -133,9 +151,11 @@ export class RoP3QuickSaveMachine {
     return { reset: true, hadPopup };
   }
 
-  /** SysMenu_ProcessSave @0x53260-@0x53268: `ldr r3,[G]; ldrsh r2,[r3,#0x4c]`
+  /* SysMenu_ProcessSave @0x53260-@0x53268: `ldr r3,[G]; ldrsh r2,[r3,#0x4c]`
    *  — the width is the live display word. A host without one gets the
    *  documented fallback AND a greppable publish naming the missing word. */
+    /**
+   */
   resolveDoneWidth() {
     const v = typeof this.doneWidth === 'function' ? this.doneWidth() : this.doneWidth;
     if (Number.isInteger(v) && v > 0) {
@@ -146,6 +166,8 @@ export class RoP3QuickSaveMachine {
     return QUICKSAVE_POPUP_WIDTH_DONE;
   }
 
+    /**
+   */
   status() {
     return {
       saveStep: this.saveStep,
@@ -160,7 +182,7 @@ export class RoP3QuickSaveMachine {
     };
   }
 
-  /**
+  /*
    * Opens a save request. Mode 0 = the manual save (SysMenu_select row 1); mode 1 =
    * the scripted collection save (QuickSave_OnMsgOpen(1): op95 / the gameover modal).
    *  - A notice already standing (any step, incl. the step-4 refusal) IGNORES the
@@ -176,6 +198,9 @@ export class RoP3QuickSaveMachine {
    *  - Mode 0 otherwise: step 3, state 0, popup (0, 0x10, 0x50).
    *  - Mode 1 (never consults the flag): step 3, state 1, popup (0, 0x12, 0x50).
    *  Every opening arm pauses with r0 = 1 (@0x53124-@0x53138).
+   */
+    /**
+   * @param {any} effect
    */
   requestQuickSave(effect = {}) {
     if (this.saveStep !== SAVE_STEP.IDLE || (this.popup && this.popup.open)) {
@@ -241,10 +266,12 @@ export class RoP3QuickSaveMachine {
     return { ok: true, step: this.saveStep, msgId: this.popup.msgId, width: this.popup.width };
   }
 
-  /**
+  /*
    * SysMenu_ProcessSave @0x531e8:
    * step 3 -> step 2
    * step 2 -> saveType(state) write; done msg 0x13 (state 1) else 0x11, width 240; step 1
+   */
+    /**
    */
   processSave() {
     if (this.saveStep === SAVE_STEP.BUSY) {
@@ -313,7 +340,7 @@ export class RoP3QuickSaveMachine {
     return { step: this.saveStep, written: false };
   }
 
-  /**
+  /*
    * A canvas tap on the notice. Native split:
    *  - manual save (SysMenu_checkTouchPoint @0x55cf8, run by SysMenu_Render
    *    @0x5700c AFTER SysMenu_ProcessSave @0x5703c): only step 1 (or step 0)
@@ -324,6 +351,11 @@ export class RoP3QuickSaveMachine {
    *    MainFrame_KeyPressed(-5)): immediate, and QuickSave_KeyPressed
    *    @0x53020 swallows it while step != 1.
    * Returns { consumed, closed, deferred?, step }.
+   */
+    /**
+   * @param {any} lx
+   * @param {any} ly
+   * @param {any} act
    */
   tap(lx = null, ly = null, act = -1) {
     if (lx !== null && typeof lx === 'object') {
@@ -364,7 +396,7 @@ export class RoP3QuickSaveMachine {
     return this.handleKey('OK');
   }
 
-  /** A newer press superseded the retained point: void it so it never
+  /* A newer press superseded the retained point: void it so it never
    *  dispatches. Native MainFrame_PointPress @0x6e464 runs stuOnEvent @0x6e498
    *  for EVERY press, which overwrites the live act even on a miss (-1
    *  @0x8fd58-@0x8fd74); only one act is ever live, and the render consumes
@@ -373,6 +405,8 @@ export class RoP3QuickSaveMachine {
    *  coordinate latch @0x6e118-@0x6e120 is unobservable here: every admitted
    *  press lands in-screen, and the System arms read the act at step 0 and
    *  any in-screen point at step 1.) Returns { superseded }. */
+    /**
+   */
   supersedePendingTouch() {
     if (!this.pendingTouch) return { superseded: false, step: this.saveStep };
     this.pendingTouch = false;
@@ -380,11 +414,14 @@ export class RoP3QuickSaveMachine {
     return { superseded: true, step: this.saveStep };
   }
 
-  /** The render's input phase: SysMenu_checkTouchPoint runs after that frame's
+  /* The render's input phase: SysMenu_checkTouchPoint runs after that frame's
    *  SysMenu_ProcessSave. SysMenu_checkTouchPoint @0x55d94 -> MainFrame_initTouchPoint
    *  @0x6e1d8 clears touch coordinates unconditionally whenever the frame is not at
    *  step 1 (0x55d20), so an early step-3 tap is cleared after the 3->2 tick and does
    *  not survive to step 1. A late step-2 tap reaches step 1 and closes. */
+    /**
+   * @param {any} dispatchFn
+   */
   applyPendingTouch(dispatchFn) {
     if (!this.pendingTouch) return { closed: false, step: this.saveStep };
     this.pendingTouch = false;
@@ -405,8 +442,8 @@ export class RoP3QuickSaveMachine {
       // the notice, Help opens and leaves _iSaveStep at 1. The host installs
       // onManualRetain for that row; a machine with no System sheet keeps the
       // OK close (the Save row's own result).
-      if (this.quickSaveState === SAVE_STATE.MANUAL && typeof this.onManualRetain === 'function') {
-        const r = this.onManualRetain();
+      if (this.quickSaveState === SAVE_STATE.MANUAL && typeof /** @type {any} */ (this).onManualRetain === 'function') {
+        const r = /** @type {any} */ (this).onManualRetain();
         return { closed: r?.closed === true, step: r?.step ?? this.saveStep, point: pt };
       }
       const curRow = this.currentRow;
@@ -434,10 +471,13 @@ export class RoP3QuickSaveMachine {
     return { closed: false, step: this.saveStep };
   }
 
-  /**
+  /*
    * QuickSave_KeyPressed @0x53020:
    * step 1 / state 1 -> strb 4->[em+0x503] @0x530a8/0x530ac + OnMsgEvent @0x41f54 + popup(-5)
    * step 1 / state 0 -> popup(-5) -> return to room
+   */
+    /**
+   * @param {any} key
    */
   handleKey(key) {
     if (!this.popup || !this.popup.open) {
@@ -504,7 +544,9 @@ export class RoP3QuickSaveMachine {
     return { consumed: true, closed: false, step: this.saveStep };
   }
 
-  /** SysMenu_ProcessSave @0x531e8: advance save state machine. */
+  /* SysMenu_ProcessSave @0x531e8: advance save state machine. */
+    /**
+   */
   advanceSave() {
     if (this.saveStep === SAVE_STEP.BUSY || this.saveStep === SAVE_STEP.PROCESS) {
       return this.processSave();
@@ -512,11 +554,17 @@ export class RoP3QuickSaveMachine {
     return { step: this.saveStep, written: false };
   }
 
-  /** SysMenu_checkTouchPoint @0x55cf8: consume pending touch after drawing. */
+  /* SysMenu_checkTouchPoint @0x55cf8: consume pending touch after drawing. */
+    /**
+   * @param {any} [dispatchFn]
+   */
   consumePendingTouch(dispatchFn) {
     return this.applyPendingTouch(dispatchFn);
   }
 
+    /**
+   * @param {any} dtMs
+   */
   tick(dtMs = 0) {
     void dtMs;
     const r = this.advanceSave();
@@ -526,6 +574,8 @@ export class RoP3QuickSaveMachine {
     return stepped;
   }
 
+    /**
+   */
   reset() {
     this.popup = null;
     this.saveStep = SAVE_STEP.IDLE;
@@ -535,6 +585,8 @@ export class RoP3QuickSaveMachine {
     this.publish('rop3MenuPopup', 'closed');
   }
 
+    /**
+   */
   dismiss() {
     if (!this.popup) return false;
     this.reset();
@@ -542,11 +594,20 @@ export class RoP3QuickSaveMachine {
   }
 }
 
+/**
+ * @param {any} options
+ * @returns {any}
+ */
 export function createRoP3QuickSaveMachine(options = {}) {
   return new RoP3QuickSaveMachine(options);
 }
 
 /** Standalone request helper for host / test calls. */
+/**
+ * @param {any} effect
+ * @param {any} host
+ * @returns {any}
+ */
 export function requestRoP3QuickSave(effect = {}, host = {}) {
   const saves = host.saves ?? host.rop3Host?.saves;
   if (saves && typeof saves.requestQuickSave === 'function') {

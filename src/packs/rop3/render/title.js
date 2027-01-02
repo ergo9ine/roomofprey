@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) TITLE surface — pure, ordered draw-plan + key handling.
+// @ts-check
+/* GAME-PACK 3 (RoP3) TITLE surface — pure, ordered draw-plan + key handling.
  *  ~55% reusable from src/render/rop2/title.js (same SHAPE: black fill, title
  *  sprite at centre, press sprite below it, logo blits, version string, any-key
  *  to advance), but RoP3's own art records, offsets, anchors and — critically —
@@ -23,14 +24,14 @@ import { ROP3_LEAF565, rop3Css565, paintWidePartOp } from './prim565.js';
 import { blitRop3Image, blitRop3SpritePart } from './rop3-draw.js';
 import { rop3Cells, rop3DrawWalk, rop3DrawGlyph, rop3DrawOutlineGlyphs } from './textbox.js';
 
-/** _lcdG metrics (DM_Initialize @0x3f5e0). _lcdG[0x48]=CX=120, +0x4a=CY=200. */
-export const ROP3_TITLE_LCD = Object.freeze({
+/* _lcdG metrics (DM_Initialize @0x3f5e0). _lcdG[0x48]=CX=120, +0x4a=CY=200. */
+export const /** @type {any} */ ROP3_TITLE_LCD = Object.freeze({
   W: 240, H: 400, CX: 120, CY: 200, // 0x3f648/0x3f660 asr/mov pairs; W/H from DM_GET_FRAME_BUFFER_INFO
 });
 
-/** Title resources (Title_Initialize @0x406bc): every record the title loads.
+/* Title resources (Title_Initialize @0x406bc): every record the title loads.
  *  These are the manifest names + NUMERIC dims only (never viewed). */
-export const ROP3_TITLE_ART = Object.freeze({
+export const /** @type {any} */ ROP3_TITLE_ART = Object.freeze({
   eaImage: Object.freeze({ name: 'i/IMG_EA', width: 152, height: 25 }), // 0x406d8
   press: Object.freeze({ definition: 's/SPR_PRESS', container: 'i/MGR_PRESS', children: 10 }), // 0x406f4
   titleGra: Object.freeze({ name: 'i/IMG_TITLE_GRA', width: 120, height: 58 }), // 0x40708
@@ -41,10 +42,10 @@ export const ROP3_TITLE_ART = Object.freeze({
   touch: 'td/T_D_MM', // 0x4078c (stuInitWithResource)
 });
 
-/** Per-frame offsets (Title_Render @0x3ff88). y offsets are ADDs to CY; the
+/* Per-frame offsets (Title_Render @0x3ff88). y offsets are ADDs to CY; the
  *  press is +0x51, the EA logo +0x7e (00040060 / 000401ac — the spec PROSE's
  *  "= 278" for EA is a decimal typo; the byte is `add r2,r7,#0x7e` -> CY+126). */
-export const ROP3_TITLE_LAYOUT = Object.freeze({
+export const /** @type {any} */ ROP3_TITLE_LAYOUT = Object.freeze({
   title: Object.freeze({ x: 120, y: 200, flags: 0x12 }), // (CX,CY) SP flags 0x12 (auto-centre, no offset)
   press: Object.freeze({ x: 120, y: 200 + 0x51, dy: 0x51, flags: 0x12 }), // 00040060 add ip,ip,#0x51
   ea: Object.freeze({ x: 120, y: 200 + 0x7e, dy: 0x7e, anchor: 0x11 }), // 00040174 anchor 0x11 / 000401ac +0x7e
@@ -53,15 +54,15 @@ export const ROP3_TITLE_LAYOUT = Object.freeze({
   version: Object.freeze({ x: 120, y: 200 - 0x65, text: 'v.1.0.2', fill: '#a1855a', outline: '#282828', mode: 1 }), // 000402a0 "v.1.0.2" / 00040274 #a1855a
 });
 
-/** changeSprMot @0x3f8dc / Title_KeyPressed @0x3ff44. Motion ids used by the
+/* changeSprMot @0x3f8dc / Title_KeyPressed @0x3ff44. Motion ids used by the
  *  shell: 1 = idle (only entered when _iPressMot == -1), 5 = the press
  *  animation; UM_Rand(2,4) picks the idle variant cell. */
-export const ROP3_TITLE_MOT = Object.freeze({ IDLE: 1, PRESS: 5 });
+export const /** @type {any} */ ROP3_TITLE_MOT = Object.freeze({ IDLE: 1, PRESS: 5 });
 
-/** Table-relative struct offsets into the shared title table (base
+/* Table-relative struct offsets into the shared title table (base
  *  materialized PC-relative `add r4,pc,r4` @0x3f8ec, lit 0x6700c @0x3f95c).
  *  Offsets only — no absolute base, so they hold at any load base. */
-export const ROP3_TITLE_MOTION = Object.freeze({
+export const /** @type {any} */ ROP3_TITLE_MOTION = Object.freeze({
   TITLE_SPRITE_OFF: 0xb3c, // TITLE sprite struct ptr (lit @0x3f960); cell byte @ +0x40
   TITLE_MOT_OFF: 0xc34, // TITLE motion byte (lit @0x3f964)
   PRESS_SPRITE_OFF: 0x80c, // PRESS sprite struct ptr (lit @0x3f96c); cell byte @ +0x40
@@ -69,22 +70,22 @@ export const ROP3_TITLE_MOTION = Object.freeze({
   FLAG_OFF: 0xc8c, // variant-flag struct ptr (lits @0x3f888/@0x3f8d4)
 });
 
-const s8 = (v) => ((v | 0) << 24) >> 24;
-const u8 = (v) => (v | 0) & 0xff;
+const s8 = (/** @type {any} */ v) => ((v | 0) << 24) >> 24;
+const u8 = (/** @type {any} */ v) => (v | 0) & 0xff;
 
-function require(cond, msg) { if (!cond) throw new Error(`rop3 title: ${msg}`); }
+function require(/** @type {any} */ cond, /** @type {any} */ msg) { if (!cond) throw new Error(`rop3 title: ${msg}`); }
 
-/** Shared +3 core (helpers @0x3f84c pure / @0x3f88c store): r =
+/* Shared +3 core (helpers @0x3f84c pure / @0x3f88c store): r =
  *  (~arg)>>>31 (1 iff arg>=0, `mvn`+`lsr #0x1f`); killed when the flag byte
  *  (`ldrb [[base+0xc8c]]`) is 0 (`moveq`); result = (s8)(arg + (r ? 3 : 0)).
  *  Negative args never gain +3. */
-export function pressVariant(arg, flag) {
+export function pressVariant(/** @type {any} */ arg, /** @type {any} */ flag) {
   let r = (~(arg | 0) >>> 31) & 1;
   if ((flag | 0) === 0) r = 0;
   return s8(arg + (r !== 0 ? 3 : 0));
 }
 
-/** First-entry state: { motion 0, titleCell 0, pressMot -1, pressCell 0,
+/* First-entry state: { motion 0, titleCell 0, pressMot -1, pressCell 0,
  *  flag 1 }. The title is entered through LoadFrame_Finalize @0x6d88c ->
  *  Title_SetElementFunc @0x3fb1c, which stores motion 0 (`strb r5=0`
  *  @0x3fb3c) and Title_setPressMot(-1) (`mvn r0,#0` @0x3fb38 / bl @0x3fb40):
@@ -97,14 +98,14 @@ export function initialRoP3TitleState() {
   return { motion: 0, titleCell: 0, pressMot: -1, pressCell: 0, flag: 1 };
 }
 
-/** Title_changeSprMot @0x3f8dc: TITLE cell = 0 ALWAYS (`strb r5=0` @0x3f8fc)
+/* Title_changeSprMot @0x3f8dc: TITLE cell = 0 ALWAYS (`strb r5=0` @0x3f8fc)
  *  and TITLE motion = m ALWAYS (`strb r0` @0x3f904), both before any branch.
  *  m==1 gates on SIGNED pressMot (`ldrsb` @0x3f920, `cmn #1` @0x3f924): if
  *  != -1 the PRESS side is untouched (`bne` @0x3f928); if == -1, pressMot =
  *  helper(0) and PRESS cell = 0. m==5: pressMot = helper(2), PRESS cell = 0.
  *  Anything else returns with the PRESS side untouched. */
-export function changeTitleSprMot(state, m) {
-  const next = { ...state, titleCell: 0, motion: u8(m) };
+export function changeTitleSprMot(/** @type {any} */ state, /** @type {any} */ m) {
+  const /** @type {any} */ next = { ...state, titleCell: 0, motion: u8(m) };
   if (m === 1) {
     if (s8(next.pressMot) !== -1) return next;
     next.pressMot = pressVariant(0, next.flag);
@@ -118,49 +119,49 @@ export function changeTitleSprMot(state, m) {
   return next;
 }
 
-/** Overrun detect: s8(cell) > s8(maxFrame) — SIGNED byte compare (Render
+/* Overrun detect: s8(cell) > s8(maxFrame) — SIGNED byte compare (Render
  *  @0x40204-0x40210 `ble`, PRESS check @0x4036c-0x40378 `ble`). maxTitle /
  *  maxPress are runtime SP_getMaxFrame results (passed in, never pinned). */
-export function titleOverruns(cell, maxFrame) {
+export function titleOverruns(/** @type {any} */ cell, /** @type {any} */ maxFrame) {
   return s8(cell) > s8(maxFrame);
 }
 
-/** PRESS gate, runs EVERY frame (Render @0x4023c-0x40258 `beq`): the PRESS
+/* PRESS gate, runs EVERY frame (Render @0x4023c-0x40258 `beq`): the PRESS
  *  wrap check runs iff s8(pressMot) == s8(pure-helper(0)). */
-export function pressGateOpen(state) {
+export function pressGateOpen(/** @type {any} */ state) {
   return s8(state.pressMot) === s8(pressVariant(0, state.flag));
 }
 
-/** PRESS draw gate (Render @0x40028 `ldrsb` / @0x4002c `cmn #1` / @0x40030
+/* PRESS draw gate (Render @0x40028 `ldrsb` / @0x4002c `cmn #1` / @0x40030
  *  `beq` skip): the PRESS cell draws iff pressMot != -1. */
-export function pressVisible(state) {
+export function pressVisible(/** @type {any} */ state) {
   return s8(state.pressMot ?? state.pressMotion ?? 0) !== -1;
 }
 
-/** [P3-C24] SP_drawSprite @0x8af58's cell rule, as Title_Render stores it back:
+/* [P3-C24] SP_drawSprite @0x8af58's cell rule, as Title_Render stores it back:
  *  the s8 cell draws (and is RETURNED) as itself inside [0, maxFrame] and as 0
  *  outside — `cmp sb,r0,asr #24` @0x8afc4, `movgt r2,#1` @0x8afcc, `orrs
  *  r2,r2,sb,lsr #31` @0x8afd4, `movne r1,#0` @0x8afdc, `movne sb,r1` @0x8aff4,
  *  `mov r0,sb` @0x8afa0 — and Title_Render writes the return into the cell
  *  byte (`strb r0,[r7,#0x40]` @0x4001c TITLE / @0x4006c PRESS). */
-export function titleDrawnCell(cell, maxFrame) {
+export function titleDrawnCell(/** @type {any} */ cell, /** @type {any} */ maxFrame) {
   const c = s8(cell);
   return c > s8(maxFrame) || c < 0 ? 0 : c;
 }
 
-/** [P3-C24] The draw half of one Title_Render @0x3ff88 frame: TITLE always
+/* [P3-C24] The draw half of one Title_Render @0x3ff88 frame: TITLE always
  *  (bl SP_drawSprite @0x40014 -> strb @0x4001c), PRESS only while pressMot !=
  *  -1 (@0x40028-@0x40030 -> bl @0x40068 -> strb @0x4006c). `maxFrameOf(sprite,
  *  action)` = SP_getMaxFrame @0x8a930 (dir 0) of the loaded 'TITLE' / 'PRESS'
  *  record. Returns the state whose cells this frame PAINTS
  *  (describeRoP3TitleDraw) and then steps (stepRoP3Title). */
-export function titleDrawPhase(state, maxFrameOf) {
-  const next = { ...state, titleCell: titleDrawnCell(state.titleCell, maxFrameOf('TITLE', s8(state.motion))) };
+export function titleDrawPhase(/** @type {any} */ state, /** @type {any} */ maxFrameOf) {
+  const /** @type {any} */ next = { ...state, titleCell: titleDrawnCell(state.titleCell, maxFrameOf('TITLE', s8(state.motion))) };
   if (pressVisible(state)) next.pressCell = titleDrawnCell(state.pressCell, maxFrameOf('PRESS', s8(state.pressMot)));
   return next;
 }
 
-/** Full frame-end overrun dispatch (Render @0x401f8-0x4038c): TITLE overrun
+/* Full frame-end overrun dispatch (Render @0x401f8-0x4038c): TITLE overrun
  *  dispatch, then the every-frame PRESS gate + PRESS wrap. `maxFrameOf(sprite,
  *  action)` is SP_getMaxFrame: the TITLE max is read with the PRE-dispatch
  *  motion (`ldrsb r1,[r6]` @0x401fc -> bl @0x40200), the PRESS max with the
@@ -173,9 +174,9 @@ export function titleDrawPhase(state, maxFrameOf) {
  *  'mot1:variant', 'mot2/3/4:idle', 'goNext' (mot5 -> Title_goNextState
  *  @0x3fedc, no motion write) and 'press-wrap' (pressMot = store-helper(1) = 1,
  *  or 4 iff flag). */
-export function titleOverrun(state, maxFrameOf, rand24) {
-  let next = { ...state };
-  const events = [];
+export function titleOverrun(/** @type {any} */ state, /** @type {any} */ maxFrameOf, /** @type {any} */ rand24) {
+  let /** @type {any} */ next = { ...state };
+  const /** @type {any} */ events = [];
   const drawRand24 = () => (typeof rand24 === 'function' ? rand24() : rand24);
   if (titleOverruns(next.titleCell, maxFrameOf('TITLE', s8(next.motion)))) { // ldrsb r1,[r6] @0x401fc -> bl @0x40200; @0x40204-@0x40210
     const m = u8(next.motion); // ldrb @0x40214
@@ -206,14 +207,14 @@ export function titleOverrun(state, maxFrameOf, rand24) {
   return { state: next, events };
 }
 
-/** [P3-C24] The tail half of one Title_Render frame (after titleDrawPhase and
+/* [P3-C24] The tail half of one Title_Render frame (after titleDrawPhase and
  *  the paint): both cell BYTES +1 only on an even MainFrame[0] (`bl
  *  MainFrame_Get` @0x401b8, `ldr r3,[r0]` @0x401bc, `tst r3,#1` @0x401c0, `bne`
  *  @0x401c4 over the ldrb/add/strb pairs @0x401d4-@0x401e8 — u8 stores), then
  *  titleOverrun. `frameNo` = the counter MainFrame_Process @0x6e4d8 set for this
  *  frame (boot.js mainFrameNo; the first title frame reads 1). */
-export function stepRoP3Title(state, frameNo, maxFrameOf, rand24) {
-  const advanced = { ...state };
+export function stepRoP3Title(/** @type {any} */ state, /** @type {any} */ frameNo, /** @type {any} */ maxFrameOf, /** @type {any} */ rand24) {
+  const /** @type {any} */ advanced = { ...state };
   if (((frameNo | 0) & 1) === 0) {
     advanced.titleCell = u8((state.titleCell | 0) + 1);
     advanced.pressCell = u8((state.pressCell | 0) + 1);
@@ -221,7 +222,7 @@ export function stepRoP3Title(state, frameNo, maxFrameOf, rand24) {
   return titleOverrun(advanced, maxFrameOf, rand24);
 }
 
-/** The ordered per-frame draw ops (Title_Render @0x3ff88 EXACT order). `state`
+/* The ordered per-frame draw ops (Title_Render @0x3ff88 EXACT order). `state`
  *  carries the two sprite cells (_cSprMTitle[0x40], _cSprPress[0x40]) plus the
  *  motion bytes. Canonical keys are motion/pressMot (changeTitleSprMot
  *  shape); the legacy titleMotion/pressMotion aliases are still read.
@@ -229,13 +230,13 @@ export function stepRoP3Title(state, frameNo, maxFrameOf, rand24) {
  *  `ldrsb` action @0x3fff8); PRESS draws action pressMot IFF visible
  *  (pressMot != -1, @0x40028-0x40030). The raw i/MGR_TITLE container is
  *  NEVER drawn — only SPR_TITLE/SPR_PRESS cells. [TS-02] the version and EA ride motions 1..4 only. */
-export function describeRoP3TitleDraw(state = {}) {
+export function describeRoP3TitleDraw(/** @type {any} */ state = {}) {
   const titleCell = state.titleCell | 0;
   const pressCell = state.pressCell | 0;
   const motion = state.motion ?? state.titleMotion ?? 0;
   const pressMot = state.pressMot ?? state.pressMotion ?? 0;
   const L = ROP3_TITLE_LAYOUT;
-  const draws = [
+  const /** @type {any} */ draws = [
     { kind: 'clear', x: 0, y: 0, w: ROP3_TITLE_LCD.W, h: ROP3_TITLE_LCD.H, color: '#000000' }, // 0003ffd4 DM_FillRectRGB rgb 0
     { kind: 'sprite', sprite: 'TITLE', action: motion, dir: 0, cell: titleCell, x: L.title.x, y: L.title.y, flags: L.title.flags }, // 00040014
   ];
@@ -256,7 +257,7 @@ export function describeRoP3TitleDraw(state = {}) {
   return { kind: 'rop3-title', draws };
 }
 
-/** Title_drawUDGra @0x3fc14 (also GameMenu_drawBg @0x55bf0 out of game):
+/* Title_drawUDGra @0x3fc14 (also GameMenu_drawBg @0x55bf0 out of game):
  *  FOUR GM_DrawEffect @0x5bfd0 blits of _imgTitleGra (120x58) with blend
  *  slot 3 (`mov sb,#3` -> [sp,#0x24], the SP_drawSprite p8>>2 slot @0x8b120)
  *  = MULTIPLY, alpha 0xff ([sp,#0x28]), scales 100, anchor 9:
@@ -269,10 +270,10 @@ export function describeRoP3TitleDraw(state = {}) {
  *  Blit 4's placement: GM_CalcAnchorR @0x5add8 angle 180 / anchor 9 subtracts
  *  w>>1 and h>>1 (@0x5aee8/@0x5ae2c), the rotate leaf then centres (0x12) —
  *  top-left (CX+w-2*(w>>1), CY+0x66+h-2*(h>>1)). */
-export function describeRoP3TitleUDGra({ CX = ROP3_TITLE_LCD.CX, CY = ROP3_TITLE_LCD.CY, W = ROP3_TITLE_LCD.W, H = ROP3_TITLE_LCD.H } = {}) {
+export function describeRoP3TitleUDGra(/** @type {any} */ { CX = ROP3_TITLE_LCD.CX, CY = ROP3_TITLE_LCD.CY, W = ROP3_TITLE_LCD.W, H = ROP3_TITLE_LCD.H } = {}) {
   const { width: w, height: h } = ROP3_TITLE_ART.titleGra;
-  const base = { kind: 'gm-image', bank: 'TITLE_GRA', child: 0, scale: [100, 100], blend: 3, alpha255: 0xff, mode: 5, anchor: 9 };
-  const out = [
+  const /** @type {any} */ base = { kind: 'gm-image', bank: 'TITLE_GRA', child: 0, scale: [100, 100], blend: 3, alpha255: 0xff, mode: 5, anchor: 9 };
+  const /** @type {any} */ out = [
     { ...base, x: CX - 0x78, y: CY - 0xa0, flip: 0x10, angle: 0 },
     { ...base, x: CX, y: CY - 0xa0, flip: 0x8, angle: 0 },
     { ...base, x: CX - 0x78, y: CY + 0x66, flip: 0x4, angle: 0 },
@@ -289,13 +290,13 @@ export function describeRoP3TitleUDGra({ CX = ROP3_TITLE_LCD.CX, CY = ROP3_TITLE
 /** Resolve every GM_DrawEffect op's drawn top-left through RoP3's anchor table
  *  (frames.js `gmAnchorTopLeft`, from `_ERRATA.md` §2). Exposed so a test can
  *  pin the anchor arithmetic on the title's OWN art. */
-export function resolveTitleGmTopLefts(draws) {
-  const dims = {
+export function resolveTitleGmTopLefts(/** @type {any} */ draws) {
+  const /** @type {any} */ dims = {
     'i/IMG_TITLE_GRA': [120, 58],
     'i/IMG_GRADE_12': [70, 82],
     'i/IMG_EA': [152, 25],
   };
-  return draws.filter((d) => d.kind === 'gm-image').map((d) => {
+  return draws.filter((/** @type {any} */ d) => d.kind === 'gm-image').map((/** @type {any} */ d) => {
     const name = d.bank === 'EA' ? 'i/IMG_EA' : d.bank === 'GRADE' ? 'i/IMG_GRADE_12' : 'i/IMG_TITLE_GRA';
     const [w, h] = dims[name];
     const [x, y] = gmAnchorTopLeft(d.x, d.y, w, h, d.anchor);
@@ -303,21 +304,21 @@ export function resolveTitleGmTopLefts(draws) {
   });
 }
 
-/** Title_KeyPressed @0x3ff44 ignores the key code (every key, and a tap via
+/* Title_KeyPressed @0x3ff44 ignores the key code (every key, and a tap via
  *  MainFrame_PressAnyPointOK @0x6dc40 = key -5, lands here unfiltered): it
  *  switches on the TITLE motion byte (`ldrb` @0x3ff54): motion 1..4
  *  (`sub #1 / cmp #3 / bls` @0x3ff58..0x3ff60) -> changeSprMot(5) (@0x3ff78);
  *  motion 0 (`cmp #0 / beq` @0x3ff64) -> changeSprMot(1) (@0x3ff70, skips the
  *  intro); anything else (5..255) -> Title_goNextState (@0x3ff6c).
  *  Returns { event: null|'goNext', state } over the full title state. */
-export function titleKeyPress(state) {
+export function titleKeyPress(/** @type {any} */ state) {
   const m = u8(state.motion);
   if (m >= 1 && m <= 4) return { event: null, state: changeTitleSprMot(state, ROP3_TITLE_MOT.PRESS) };
   if (m === 0) return { event: null, state: changeTitleSprMot(state, ROP3_TITLE_MOT.IDLE) };
   return { event: 'goNext', state };
 }
 
-/** Title_goNextState @0x3fedc: Finalize (destroy IMG_EA / SPR_PRESS /
+/* Title_goNextState @0x3fedc: Finalize (destroy IMG_EA / SPR_PRESS /
  *  IMG_TITLE_GRA / IMG_GRADE_12) then ALWAYS LoadFrame_setLoadWhat(5) -> the
  *  MAIN MENU. There is NO KG/net branch (dead code @0x3fef8). */
 export function titleGoNext() {
@@ -328,26 +329,31 @@ export function titleGoNext() {
   };
 }
 
-/** Raw +1 of both cells — the legacy fallback plan of src/ui/rop3/index.js (no native title wired). The native frame is titleDrawPhase + stepRoP3Title (the even-frame gate @0x401c0). */
-export function stepTitleCells(state) {
+/* Raw +1 of both cells — the legacy fallback plan of src/ui/rop3/index.js (no native title wired). The native frame is titleDrawPhase + stepRoP3Title (the even-frame gate @0x401c0). */
+export function stepTitleCells(/** @type {any} */ state) {
   return { ...state, titleCell: (state.titleCell | 0) + 1, pressCell: (state.pressCell | 0) + 1 };
+}
+
+/**
+ * @param {any} bank
+ * @returns {any}
+ */
+function titleArtForBank(bank) {
+  if (bank === 'EA') return ROP3_TITLE_ART.eaImage;
+  if (bank === 'GRADE') return ROP3_TITLE_ART.grade;
+  if (bank === 'GAME_GRADE' || bank === 'VIOLENCE') return ROP3_TITLE_ART.gameGrade;
+  return ROP3_TITLE_ART.titleGra;
 }
 
 /** Fail closed: the title refuses to emit a plan whose art is missing. `assets`
  *  = { banks:{ 'i/IMG_EA':{w,h}, ... }, sprites:{ TITLE, PRESS } }. A missing
  *  record THROWS — it never paints nothing. */
-export function validateRoP3TitleAssets(ops, assets = {}) {
+export function validateRoP3TitleAssets(/** @type {any} */ ops, /** @type {any} */ assets = {}) {
   require(ops && ops.kind === 'rop3-title' && Array.isArray(ops.draws), 'not a rop3 title plan');
-  const missing = [];
+  const /** @type {any} */ missing = [];
   for (const d of ops.draws) {
     if (d.kind === 'gm-image') {
-      const art = d.bank === 'EA'
-        ? ROP3_TITLE_ART.eaImage
-        : d.bank === 'GRADE'
-          ? ROP3_TITLE_ART.grade
-          : (d.bank === 'GAME_GRADE' || d.bank === 'VIOLENCE')
-            ? ROP3_TITLE_ART.gameGrade
-            : ROP3_TITLE_ART.titleGra;
+      const art = titleArtForBank(d.bank);
       const provided = assets.banks?.[art.name];
       if (!provided) missing.push(art.name);
     } else if (d.kind === 'sprite') {
@@ -372,21 +378,21 @@ export function assertRoP3Screen() {
 
 /** Resolve one bank image slot from `assets.banks` (array slot -> first
  *  truthy child). Throws fail-closed when the record is missing. */
-function titleBankImage(assets, name) {
+function titleBankImage(/** @type {any} */ assets, /** @type {any} */ name) {
   const slot = assets.banks?.[name];
   const img = Array.isArray(slot) ? slot.find(Boolean) ?? null : slot ?? null;
   if (!img) throw new Error(`rop3 title paint: gm-image ${name} missing (fail closed)`);
   return img;
 }
 
-function paintTitleClear(ctx, d) {
+function paintTitleClear(/** @type {any} */ ctx, /** @type {any} */ d) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = d.color;
   ctx.fillRect(d.x, d.y, d.w, d.h);
   return { kind: 'clear' };
 }
 
-function paintTitleSprite(ctx, d, assets) {
+function paintTitleSprite(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ assets) {
   const rec = assets.sprites?.[d.sprite];
   const images = assets.spriteImages?.[d.sprite];
   if (!rec) throw new Error(`rop3 title paint: sprite ${d.sprite} record missing (fail closed)`);
@@ -400,7 +406,7 @@ function paintTitleSprite(ctx, d, assets) {
   // partCounts 0,23,...) and the leave-title animation starts on it.
   // The menu/notebook cursor effects also rely on that blank first frame.
   const frame = drawSpriteCell3(
-    rec, [{ children: images.map((c) => ({ width: c.width, height: c.height })) }],
+    rec, [{ children: images.map((/** @type {any} */ c) => ({ width: c.width, height: c.height })) }],
     { action: d.action, dir: d.dir ?? 0, cell: d.cell, x: d.x, y: d.y, flags: d.flags, firstFrame: false });
   if (frame.skipped) throw new Error(`rop3 title paint: ${d.sprite} action ${d.action} out of range`);
   let n = 0;
@@ -422,9 +428,9 @@ function paintTitleSprite(ctx, d, assets) {
   return { kind: 'sprite', sprite: d.sprite, action: d.action, parts: n };
 }
 
-const TITLE_BANK_NAME = Object.freeze({ EA: 'i/IMG_EA', GRADE: 'i/IMG_GRADE_12', GAME_GRADE: 'i/IMG_GAME_GRADE', VIOLENCE: 'i/IMG_GAME_GRADE' });
+const /** @type {any} */ TITLE_BANK_NAME = Object.freeze({ EA: 'i/IMG_EA', GRADE: 'i/IMG_GRADE_12', GAME_GRADE: 'i/IMG_GAME_GRADE', VIOLENCE: 'i/IMG_GAME_GRADE' });
 
-function paintTitleGmImage(ctx, d, assets) {
+function paintTitleGmImage(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ assets) {
   const name = TITLE_BANK_NAME[d.bank] ?? 'i/IMG_TITLE_GRA';
   const img = titleBankImage(assets, name);
   if (Number.isInteger(d.blend) && d.blend !== 0) {
@@ -445,7 +451,7 @@ function paintTitleGmImage(ctx, d, assets) {
   return { kind: 'gm-image', bank: d.bank, x: Math.round(x), y: Math.round(y) };
 }
 
-function paintTitleTextOutline(ctx, d, assets) {
+function paintTitleTextOutline(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ assets) {
   const font = assets.font;
   if (font?.font && typeof font.font.glyphForChar === 'function') {
     // Title_Render @0x40274-@0x402a8: HF_SetColor(0xa1855a), X=CX=120,
@@ -474,15 +480,15 @@ function paintTitleTextOutline(ctx, d, assets) {
  *  carry their own centred draw boxes, like RoP2's painter); gm-image ops
  *  resolve through gmAnchorTopLeft; the version string falls back to a plain
  *  fillText when no glyph font is bound. Returns { kind, audit }. */
-export function paintRoP3TitlePlan(ctx, ops, assets = {}) {
+export function paintRoP3TitlePlan(/** @type {any} */ ctx, /** @type {any} */ ops, /** @type {any} */ assets = {}) {
   validateRoP3TitleAssets(ops, assets);
   // Deficient-context guards: a real 2D context always has save/restore/
   // translate/scale/fillText; minimal test doubles may not. The audit still
   // records every op, so the drawn plan stays pinned even where the double
   // cannot execute a call.
-  const can = (name) => typeof ctx[name] === 'function';
+  const can = (/** @type {any} */ name) => typeof ctx[name] === 'function';
   if (can('save')) ctx.save();
-  const audit = [];
+  const /** @type {any} */ audit = [];
   for (const d of ops.draws) {
     switch (d.kind) {
       case 'clear':

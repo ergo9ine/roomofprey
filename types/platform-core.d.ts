@@ -447,6 +447,54 @@ export interface Rop1LaneHelper {
 
 /* ------------------------------------------- Classic surface renderer */
 
+export interface ClassicFb565Options {
+  readonly kind?: string;
+  readonly workingExpansion?: string;
+  readonly onMutate?: (() => void) | null;
+}
+
+export interface ClassicSurfaceRendererOptions {
+  readonly width?: number;
+  readonly height?: number;
+  readonly useAssetStore?: boolean;
+  readonly coalescePresents?: boolean;
+  readonly useNamedSnapshots?: boolean;
+  readonly createFb?: any;
+  readonly createContextShim?: any;
+  readonly createPresenter?: any;
+  readonly decodePng?: any;
+  readonly registry?: any;
+  readonly assetLoadTimeoutMs?: number;
+  readonly maxCacheBytes?: number;
+  readonly fetchBytes?: any;
+  readonly policy?: any;
+  readonly doc?: any;
+}
+
+export interface ClassicLatchedFbPresenterOptions {
+  readonly layout?: any;
+  readonly createNearest?: any;
+  readonly policy?: any;
+  readonly doc?: any;
+  readonly attachDisplay?: any;
+  readonly ownsNearest?: boolean;
+  readonly useWorkingRgba?: boolean;
+}
+
+export type ClassicPresentHookedNearest = (
+  layout: any,
+) => {
+  present(src: any): void;
+  dispose(): void;
+} | null;
+
+export function createClassicPresentHookedNearest(hookProp: string): ClassicPresentHookedNearest;
+
+export function createClassicLatchedFbPresenter(
+  canvas: any,
+  options?: ClassicLatchedFbPresenterOptions,
+): any;
+
 export interface ClassicSurfaceRendererLike {
   canvas: any;
   fb: any;
@@ -459,12 +507,23 @@ export interface ClassicSurfaceRendererLike {
   doc: any;
   font: any;
   lastDrawList: any;
+  readonly useNamedSnapshots?: boolean;
   setEffectsHost(host: any): void;
   clearImageCache(): void;
+  clearCache(): void;
   loadImage(url: string, format?: string, opts?: any): Promise<any>;
   createContextShim(fb?: any): any;
   installPresentation(layoutOrPresenter: any): boolean;
+  beginPresentBatch(): void;
+  endPresentBatch(): void;
+  schedulePresent(): void;
   present(): any;
+  dispose(): void;
+  captureSnapshot(key: any): any;
+  restoreSnapshot(key: any): boolean;
+  hasSnapshot(key: any): boolean;
+  clearSnapshot(key: any): boolean;
+  clearAllSnapshots(): void;
   setFont(font: any): void;
   executeDrawList(drawList: any, opts?: any): any;
   renderDrawList(drawList: any, opts?: any): any;
@@ -475,6 +534,102 @@ export interface ClassicSurfaceRendererLike {
   toRgb565Bytes(out?: any): any;
   [key: string]: any;
 }
+
+export class ClassicSurfaceRenderer implements ClassicSurfaceRendererLike {
+  canvas: any;
+  fb: any;
+  ctx: any;
+  paintPolicy: any;
+  assetStore: any;
+  cache: any;
+  presentation: any;
+  host: any;
+  doc: any;
+  font: any;
+  lastDrawList: any;
+  readonly useNamedSnapshots: boolean;
+  constructor(canvas?: any, options?: ClassicSurfaceRendererOptions);
+  setEffectsHost(host: any): void;
+  clearImageCache(): void;
+  clearCache(): void;
+  loadImage(url: string, format?: string, opts?: any): Promise<any>;
+  createContextShim(fb?: any): any;
+  installPresentation(layoutOrPresenter: any): boolean;
+  beginPresentBatch(): void;
+  endPresentBatch(): void;
+  schedulePresent(): void;
+  present(): any;
+  dispose(): void;
+  captureSnapshot(key: any): any;
+  restoreSnapshot(key: any): boolean;
+  hasSnapshot(key: any): boolean;
+  clearSnapshot(key: any): boolean;
+  clearAllSnapshots(): void;
+  setFont(font: any): void;
+  executeDrawList(drawList: any, opts?: any): any;
+  renderDrawList(drawList: any, opts?: any): any;
+  clear(): void;
+  drawSpriteParts(images: any, parts: any, originX: number, originY: number, alpha?: number): void;
+  snapshotFb(): any;
+  restoreFb(snap: any): void;
+  toRgb565Bytes(out?: any): any;
+  [key: string]: any;
+}
+
+export class ClassicFb565 {
+  constructor(width?: number, height?: number, options?: ClassicFb565Options);
+  width: number;
+  height: number;
+  kind: string;
+  workingExpansion: string;
+  words: Uint16Array;
+  onMutate: (() => void) | null;
+  clone(): any;
+  maskShape(cx: number, cy: number, radius: number, clip?: any, opts?: any): void;
+  [key: string]: any;
+}
+
+/* --------------------------------------------- Classic host kernel */
+
+export interface LatestGateLike {
+  next(): any;
+  isCurrent(token: any): boolean;
+  invalidate(): void;
+  readonly current: any;
+}
+
+export type LatestGate = LatestGateLike;
+
+export interface SerialQueueLike {
+  enqueue(fn: () => any): any;
+  readonly size: number;
+}
+
+export type SerialQueue = SerialQueueLike;
+
+export interface ClassicHostBindEventOptions {
+  readonly capture?: boolean;
+  readonly once?: boolean;
+  readonly passive?: boolean;
+  readonly signal?: AbortSignal | null;
+  readonly [key: string]: any;
+}
+
+export class ClassicHostKernel {
+  readonly signal: AbortSignal;
+  readonly disposed: boolean;
+  readonly latestGate: LatestGateLike;
+  readonly serialQueue: SerialQueueLike;
+  bindEvent(
+    target: any,
+    type: string,
+    listener: (event: any) => void,
+    opts?: ClassicHostBindEventOptions,
+  ): () => void;
+  dispose(): void;
+}
+
+export type ClassicHostKernelLike = ClassicHostKernel;
 
 /* ------------------------------------------------------------ Pack 2 patches */
 

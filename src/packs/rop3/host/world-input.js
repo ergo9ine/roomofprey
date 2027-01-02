@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host world-input lane (cursor3 pipeline).
  *
  * Owns the idle-room tap/keypad/OK legs, the world nav (cursor + camera), the
@@ -80,7 +81,7 @@ const NATIVE_ROOM_CODES = Object.freeze({
 const ROOM_ALIAS_CODES = Object.freeze({ up: -1, down: -2, left: -3, right: -4, OK: -5, CLR: -16 });
 
 /**
- * Map_getCameraState @0x7254c == 0 counterpart: a scripted camera move
+ * Map_getCameraState 0x7254c == 0 counterpart: a scripted camera move
  * owns movement while active; completed descriptors never block.
  * @param {any} c
  * @returns {any}
@@ -179,7 +180,7 @@ function publishRop3WorldGate(c, reason, { accepted = false } = {}) {
   });
 }
 
-/** S08-07 SM_Vibrator @0x8a8b8: read the live vibrate gate (option cell 9,
+/* S08-07 SM_Vibrator @0x8a8b8: read the live vibrate gate (option cell 9,
  *  written by SM_SetVibrator @0x8a048) and forward the duration to the
  *  device. world3's Map_SetEffShake asks for 500 ms (@0x747e0). */
 /**
@@ -204,6 +205,7 @@ function buildRop3World3Hooks(c) {
   return {
     norObjects: () => rop3WorldObjects(c),
     now: () => c.rop3WallNow(),
+    /** @param {any} ms */
     vibrate: (ms) => rop3WorldVibrate(c, ms), // SM_Vibrator @0x8a8b8
     // [rop3-parity-title-menu] the Graphics page cells' native readers:
     // Map_drawFgi @0x73750 / Map_drawMap @0x758c0 (cell 3), Map_drawBgi
@@ -220,6 +222,7 @@ function buildRop3World3Hooks(c) {
     },
     // GameFrame_KeyProc @0x50f3c non-direction table arms (executed by the
     // VM frame processor after the latch/gate checks).
+    /** @param {any} key */
     keyArm: (key) => c.state.session.sessionObj.hudKeyArm(key),
     // GameFrame_checkTouchPoint @0x4f808 classifies the PENDING point
     // against the element's T_D_IG page 0 when GameFrame_Process consumes
@@ -289,7 +292,7 @@ function rop3World3Cursor(c) {
 function publishRop3WorldHudAct(c, lx, ly, act, res) {
   const d = c.canvas.dataset;
   d.rop3HudTap = `${lx},${ly}`;
-  const key = ROP3_HUD_ACT_TO_KEY[act];
+  const key = /** @type {any} */ (ROP3_HUD_ACT_TO_KEY)[act];
   if (key === undefined) return null;
   d.rop3HudKey = String(key);
   d.rop3MenuKey = res?.queued === false
@@ -425,7 +428,7 @@ function publishRop3World3Dispatch(c) {
     verb: p.verb, kind: p.kind === 'edge' ? 'edge' : null, trigger: p.trigger, eventId: p.eventId,
     dispatched: p.dispatched === true, mapBefore: p.mapBefore, mapAfter: session.mapId,
     waitAfter: session.wait ?? null,
-    effects: session.effects.slice(p.effectsBefore).map((e) => e.type).slice(0, 24),
+    effects: session.effects.slice(p.effectsBefore).map(/** @param {any} e */ (e) => e.type).slice(0, 24),
   });
   const parks = p.dispatched === true && session.mapId === p.mapBefore
     && (session.wait !== null || (session.funcQueue?.length ?? 0) > 0);
@@ -440,7 +443,7 @@ function publishRop3World3Dispatch(c) {
 // leg reaching either. These helpers run the SAME pure verbs the tap
 // pipeline already uses, under the SAME acceptance gate.
 
-/** GameFrame_KeyProc @0x50ef0-@0x50f2c: key latched (port: always, the
+/* GameFrame_KeyProc @0x50ef0-@0x50f2c: key latched (port: always, the
  *  host delivers live keys), Map_getCameraState()==0, _eventManager+0x41c
  *  bit 7 open (banner), Cursor_getCursorMot()!=1 — the same
  *  worldInputEnabledRoP3 gate resolveRoP3WorldInput enforces for taps. */
@@ -509,7 +512,7 @@ function rop3CursorLatchKind(cursor) {
   return 'open';
 }
 
-/** GameFrame_KeyProc '1' @0x5112c: `bl GameData_initUseChar @0x4c52c` +
+/* GameFrame_KeyProc '1' @0x5112c: `bl GameData_initUseChar @0x4c52c` +
  *  `Cursor_changeCursor(0) @0x34f24` — drop the armed item-use cursor back
  *  to plain inspect at the SAME world position and re-latch. [P3-C11] Both
  *  halves run on the VM seam (session.rop3IdleCursorReset). */
@@ -530,7 +533,7 @@ function rop3IdleCursorReset(c) {
   return `world:cursor-reset:${rop3CursorLatchKind(v.cursor)}`;
 }
 
-/** [P3-C11] Cursor_changeHandCursor @0x361ac for the QuickMenu cancel arm
+/* [P3-C11] Cursor_changeHandCursor @0x361ac for the QuickMenu cancel arm
  *  (initUseChar + ITEM:=-1 + type 0) — NOT the KeyProc '1' rotation. */
 /**
  * @param {any} c
@@ -550,8 +553,8 @@ function rop3ChangeHandCursor(c) {
  * @returns {number|undefined}
  */
 function resolveRoomKeyCode(mapped, rawKey) {
-  if (rawKey && NATIVE_ROOM_CODES[rawKey] !== undefined) return NATIVE_ROOM_CODES[rawKey];
-  return ROOM_ALIAS_CODES[mapped];
+  if (rawKey && /** @type {any} */ (NATIVE_ROOM_CODES)[rawKey] !== undefined) return /** @type {any} */ (NATIVE_ROOM_CODES)[rawKey];
+  return /** @type {any} */ (ROOM_ALIAS_CODES)[mapped];
 }
 
 /**
@@ -581,7 +584,7 @@ function applyRop3RoomKey(c, code, mapped) {
   return `world:step:${mapped}:${rop3CursorLatchKind(v.cursor)}`;
 }
 
-/** Room-idle mapped-key leg (GameFrame_KeyProc @0x50ed8 table arms), the
+/* Room-idle mapped-key leg (GameFrame_KeyProc @0x50ed8 table arms), the
  *  SYNCHRONOUS verdict form the keydown handler needs (a keydown must
  *  reach preventDefault without an intervening await — the repaint and
  *  Cursor_pressOkKey dispatch ride a void continuation, RoP2 idle-OK
@@ -620,9 +623,9 @@ function rop3DialogueAdvanceLabel(step) {
 }
 
 /**
- * Dialogue arm of EventMgr_KeyPressed @0x4964c: OK(-5) pages through the
- * host page cursor and closes only at the last page (@0x496a0 isOkKey ->
- * @0x49844 tail keyPressInTextBox @0x48c0c); every other mapped key is
+ * Dialogue arm of EventMgr_KeyPressed 0x4964c: OK(-5) pages through the
+ * host page cursor and closes only at the last page (0x496a0 isOkKey ->
+ * 0x49844 tail keyPressInTextBox 0x48c0c); every other mapped key is
  * ignored.
  * @param {any} c
  * @param {string} mapped
@@ -638,11 +641,11 @@ function rop3WaitDialogueKey(c, mapped) {
 }
 
 /**
- * Select arm of EventMgr_KeyPressed @0x4964c: the up/down pair ('8'/'2' +
- * -1/-2 @0x496b0-@0x496c8) moves the row cursor (@0x77970 tail), OK
- * confirms the CURSOR row (@0x48cdc family), CLR(-16) opens the GameMenu
- * over the parked select (@0x49804-@0x4983c TimerPause/RTimerPause/
- * STimerPause + GameMenu_OnMsgOpen(0,1) @0x59108) — the selectBack seam.
+ * Select arm of EventMgr_KeyPressed 0x4964c: the up/down pair ('8'/'2' +
+ * -1/-2 0x496b0-0x496c8) moves the row cursor (0x77970 tail), OK
+ * confirms the CURSOR row (0x48cdc family), CLR(-16) opens the GameMenu
+ * over the parked select (0x49804-0x4983c TimerPause/RTimerPause/
+ * STimerPause + GameMenu_OnMsgOpen(0,1) 0x59108) — the selectBack seam.
  * @param {any} c
  * @param {any} snap
  * @param {string} mapped
@@ -659,7 +662,7 @@ function rop3WaitSelectKey(c, snap, mapped) {
   return `select:${out ?? 'none'}`;
 }
 
-/** Close-up arm of EventMgr_KeyPressed @0x4964c. */
+/* Close-up arm of EventMgr_KeyPressed @0x4964c. */
 // [rop3-parity-vm] op53 OK arm @0x497dc
 /**
  * @param {any} c
@@ -673,7 +676,7 @@ function rop3WaitCloseUpKey(c, mapped) {
 }
 
 /**
- * Popup arm of EventMgr_KeyPressed @0x4964c: OK releases (@0x49730 arm).
+ * Popup arm of EventMgr_KeyPressed 0x4964c: OK releases (0x49730 arm).
  * @param {any} c
  * @param {string} mapped
  * @returns {string}
@@ -689,7 +692,7 @@ function rop3WaitPopupKey(c, mapped) {
   return 'popup';
 }
 
-/** EventMgr_KeyPressed @0x4964c legs for the three text waits the keydown
+/* EventMgr_KeyPressed @0x4964c legs for the three text waits the keydown
  *  used to drop (keyboard-dead-in-dialogue-waits) — synchronous mutate +
  *  verdict. The text box is painted by the next scheduled EventMgr_Render,
  *  never by the key callback (keyPressedInTextBox @0x48c84 tails to
@@ -776,7 +779,7 @@ function publishRop3CompletedJournal(c, pending, session, waitAfter) {
     verb: pending.verbLabel, kind: pending.kind, trigger: pending.trigger, eventId: pending.eventId,
     dispatched: true, mapBefore: pending.mapBefore, mapAfter: session.mapId,
     waitAfter, completed: true,
-    effects: session.effects.slice(pending.effectsBefore).map((e) => e.type).slice(0, 48),
+    effects: session.effects.slice(pending.effectsBefore).map(/** @param {any} e */ (e) => e.type).slice(0, 48),
   });
 }
 

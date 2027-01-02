@@ -592,7 +592,7 @@ test('[P3-C52] the name plate follows GameData_getCurUserIsHero @0x4c55c: hidden
   const band = source.slice(a, source.indexOf('function paintRop3BandPlan(', a));
   assert.match(band, /const curUserIsHero = actorS8 === heroS8;/);
   const plan = source.slice(source.indexOf('function paintRop3BandPlan(', a), source.indexOf('async function paintRoP3HudBandFromLoop(', a));
-  assert.match(plan, /describeHudBandDraw\(\{[\s\S]*?curUserIsHero: planCtx\.curUserIsHero,[\s\S]*?\}\)/);
+  assert.match(plan, /describeHudBandDraw\((?:\/\*\* @type \{any\} \*\/ \()?\{[\s\S]*?curUserIsHero: planCtx\.curUserIsHero,[\s\S]*?\}\)?\)/);
 });
 
 test('[P3-C22] the close-up dataset key is published and off at room idle', () => {
@@ -1104,7 +1104,7 @@ test('[U-GM] a GameMenu over a parked select refuses the Opt/Sys tabs (touch @0x
   const closing = run('select', 1);
   closing.menu.ui.gmUiState = 2;
   assert.equal(closing.fns.lr(true), 'refuse:state2');
-  assert.match(source, /createGmUiMachine\(\{[\s\S]{0,400}?tab: \(\) => box\.tab,[\s\S]{0,400}?skipAnim: \(\) => c\.rop3OptionCells\(\)\[8\] === 1,[\s\S]{0,400}?selectPopup: \(\) => c\.rop3SelectPopupLive\(\),/);
+  assert.match(source, /createGmUiMachine\((?:\/\*\* @type \{any\} \*\/ \()?\{[\s\S]{0,400}?tab: \(\) => box\.tab,[\s\S]{0,400}?skipAnim: \(\) => c\.rop3OptionCells\(\)\[8\] === 1,[\s\S]{0,400}?selectPopup: \(\) => c\.rop3SelectPopupLive\(\),/);
   assert.equal((source.match(/isMovableSelect\([^)]*, false\)/g) ?? []).length, 0, 'no leaf strip passes a constant false');
   assert.equal((source.match(/rop3LeafSelectTab\(\(/g) ?? []).length, 0, 'every tab-key path goes through the snap (no raw `(tab + n) % 5`)');
   host.dispose();

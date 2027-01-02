@@ -54,6 +54,7 @@ export {
   createClassicFb565ContextShimFor,
   createClassicFbPresenter,
   createClassicLatchedFbPresenter,
+  createClassicPresentHookedNearest,
   decodeClassicPngToImage565,
   isClassicImage565,
   classicImage565FromRgba,
@@ -113,3 +114,5 @@ export {
 export { ClassicRenderer } from './classic-renderer.js';
 
 export { ClassicSurfaceRenderer } from './classic-surface-renderer.js';
+
+export { ClassicHostKernel } from './classic-host-kernel.js';

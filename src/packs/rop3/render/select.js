@@ -1,4 +1,5 @@
-/** RoP3 (game pack 3) op87..90 SELECT geometry + inclusive hit-test + draw-side
+// @ts-check
+/* RoP3 (game pack 3) op87..90 SELECT geometry + inclusive hit-test + draw-side
  *  formulas + canvas PAINT of the decoded continuation words (pure).
  *
  *  Layout + hit-test mirror src/render/rop2/select.js (the working sibling):
@@ -191,7 +192,7 @@
 import { hasFbBlit, blitRop3Image } from './rop3-draw.js';
 
 /** THE frozen select table — single source of truth for every consumer. */
-export const ROP3_SELECT = Object.freeze({
+export const /** @type {any} */ ROP3_SELECT = Object.freeze({
   opBase: 0x59, // cmp r0,#0x59 @0x430cc (pack 2 uses 0x40)
   ops: Object.freeze({
     87: Object.freeze({ rows: 3, style: 0 }), // 0x57: flag 0 + op==87 increment -> 3 rows
@@ -225,12 +226,12 @@ export const ROP3_SELECT = Object.freeze({
   }),
 });
 
-function requireInt(v, what, min = -Infinity, max = Infinity) {
+function requireInt(/** @type {any} */ v, /** @type {any} */ what, /** @type {any} */ min = -Infinity, /** @type {any} */ max = Infinity) {
   if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`rop3 select: ${what} = ${v}`);
   return v;
 }
 
-function requireOp(op) {
+function requireOp(/** @type {any} */ op) {
   requireInt(op, 'op');
   if (op !== 87 && op !== 88 && op !== 89 && op !== 90) {
     throw new RangeError(`rop3 select: op ${op} (only 87..90 open selects @0x430c8)`);
@@ -238,29 +239,29 @@ function requireOp(op) {
   return op;
 }
 
-/** Row count for an op (style-flag + op==87 derivation @0x430e4-0x430fc). */
-export function rop3SelectRowCount(op) {
+/* Row count for an op (style-flag + op==87 derivation @0x430e4-0x430fc). */
+export function rop3SelectRowCount(/** @type {any} */ op) {
   return ROP3_SELECT.ops[requireOp(op)].rows;
 }
 
-/** boxX = (W-193)>>1 (@0x43290-0x432a0). W is DEVICE-DERIVED: pass it live. */
-export function rop3BoxX(W) {
+/* boxX = (W-193)>>1 (@0x43290-0x432a0). W is DEVICE-DERIVED: pass it live. */
+export function rop3BoxX(/** @type {any} */ W) {
   requireInt(W, 'W', 193 + 2);
   return (W - ROP3_SELECT.box.w) >> 1;
 }
 
-/** Which boxY arm an op selects (@0x432a8/@0x432bc selector). */
-export function rop3BoxYArm(op) {
+/* Which boxY arm an op selects (@0x432a8/@0x432bc selector). */
+export function rop3BoxYArm(/** @type {any} */ op) {
   requireOp(op);
   if (op === 0x5a) return 'B'; // cmp r5,#0x5a @0x432a8 -> beq arm B
   return op === 0x59 ? 'C' : 'A'; // style flag (op==89) -> arm C; else arm A
 }
 
-/** boxY for an op (@0x432c8-0x433f0). contentH and M are explicit: arms B/C
+/* boxY for an op (@0x432c8-0x433f0). contentH and M are explicit: arms B/C
  *  throw when either is absent (fail closed — M's writer is unlocated, and
  *  a guessed M silently misplaces every row). Arm A ignores both.
  *  `>>1` is the arithmetic asr#1 accumulate (@0x433b4). */
-export function rop3BoxY(op, H, contentH, M) {
+export function rop3BoxY(/** @type {any} */ op, /** @type {any} */ H, /** @type {any} */ contentH, /** @type {any} */ M) {
   requireOp(op);
   requireInt(H, 'H');
   const arm = rop3BoxYArm(op);
@@ -277,38 +278,38 @@ export function rop3BoxY(op, H, contentH, M) {
   return arm === 'C' ? base + ROP3_SELECT.box.armC_Delta : base; // add #0x10 @0x433e8
 }
 
-/** Pinned PARTIAL contentH term: 12 x rowCount (`mov r3,#0xc @0x43230`).
+/* Pinned PARTIAL contentH term: 12 x rowCount (`mov r3,#0xc @0x43230`).
  *  NOT the closed form — the mul input and the `sub fp,#0xf @0x43240` tail
  *  input are unlocated (bl @0x7745c return refused). Arms B/C take contentH
  *  explicitly so a future located form slots in without touching callers. */
-export function rop3ContentHTerm(rowCount) {
+export function rop3ContentHTerm(/** @type {any} */ rowCount) {
   requireInt(rowCount, 'rowCount', 2, 3);
   return ROP3_SELECT.box.contentHFactor * rowCount;
 }
 
-/** One row's height: L*F+11+5*(L-1) (@0x41eac-0x41ed8). `lines` = measured
+/* One row's height: L*F+11+5*(L-1) (@0x41eac-0x41ed8). `lines` = measured
  *  line count (wrap at width 164); `factor` = the signed RAM byte @row+0xd0
  *  (semantics refused — caller supplies, module never invents). The
  *  painter-side min(lines,5) clamp (@0x48990/94) is DRAW-side only; the
  *  touch loop uses raw lines, so no clamp is applied here. */
-export function rop3RowH(lines, factor) {
+export function rop3RowH(/** @type {any} */ lines, /** @type {any} */ factor) {
   requireInt(lines, 'lines', 1);
   requireInt(factor, 'factor');
   return lines * factor + ROP3_SELECT.box.rowHBase + 5 * (lines - 1); // x5 idiom @0x41ed0
 }
 
-/** Row-record stride for an op (`sub op,#0x59 @0x41df0`, `cmp #1`,
+/* Row-record stride for an op (`sub op,#0x59 @0x41df0`, `cmp #1`,
  *  `movls #3` / `movhi #1`): ops 89/90 stride 3, 87/88 stride 1. It steps
  *  the row RECORDS, not the rects — modeled so the derivation is on record,
  *  and deliberately NOT applied to y accumulation (consumer unlocated). */
-export function rop3RowStride(op) {
+export function rop3RowStride(/** @type {any} */ op) {
   requireOp(op);
   return op === 89 || op === 90 ? 3 : 1;
 }
 
 /* -------------------------------------------------------------- geometry */
 
-/** Full select geometry. `rowHs` = measured per-row heights in px (rowH =
+/* Full select geometry. `rowHs` = measured per-row heights in px (rowH =
  *  L*F+11+5*(L-1); measure at width 164). Row i rect: (boxX, y_i, 193,
  *  rowH_i) with y_0 = boxY and y_{i+1} = y_i + rowH_i + 8 (@0x41e50/54).
  *  Returns frozen {op, arm, boxX, boxY, contentH, rowCount,
@@ -316,19 +317,19 @@ export function rop3RowStride(op) {
  *  [row.x, row.x+193] && y in [row.y, row.y+rowH] (pointInZone @0x6dd80,
  *  bgt @0x6ddb8). W/H (/M/contentH for arms B/C) are live tap-time inputs,
  *  never baked. */
-export function rop3SelectGeometry({ op, W, H, M = null, contentH = null, rowHs = [] } = {}) {
+export function rop3SelectGeometry(/** @type {any} */ { op, W, H, M = null, contentH = null, rowHs = [] } = {}) {
   requireOp(op);
   const rowCount = ROP3_SELECT.ops[op].rows;
   if (!Array.isArray(rowHs) || rowHs.length !== rowCount) {
     throw new RangeError(`rop3 select: op ${op} needs ${rowCount} rowHs, got ${Array.isArray(rowHs) ? rowHs.length : typeof rowHs}`);
   }
-  const hs = rowHs.map((h, i) => requireInt(h, `rowHs[${i}]`, 1));
+  const hs = rowHs.map((/** @type {any} */ h, /** @type {any} */ i) => requireInt(h, `rowHs[${i}]`, 1));
   const boxX = rop3BoxX(W);
   const arm = rop3BoxYArm(op);
   const boxY = rop3BoxY(op, H, contentH, M);
   let y = boxY;
-  const rows = hs.map((h, i) => {
-    const row = Object.freeze({ i, x: boxX, y, w: ROP3_SELECT.box.w, h });
+  const rows = hs.map((/** @type {any} */ h, /** @type {any} */ i) => {
+    const /** @type {any} */ row = Object.freeze({ i, x: boxX, y, w: ROP3_SELECT.box.w, h });
     y += h + ROP3_SELECT.box.rowGap;
     return row;
   });
@@ -341,7 +342,7 @@ export function rop3SelectGeometry({ op, W, H, M = null, contentH = null, rowHs 
 /** Convenience: per-row (lines, factor) pairs instead of measured heights.
  *  `factors` is one factor for every row or one per row (the signed RAM
  *  byte @row+0xd0 is per-record, so per-row is the faithful shape). */
-export function rop3SelectGeometryFromLines({ op, W, H, M = null, contentH = null, lineCounts = [], factors = [] } = {}) {
+export function rop3SelectGeometryFromLines(/** @type {any} */ { op, W, H, M = null, contentH = null, lineCounts = [], factors = [] } = {}) {
   requireOp(op);
   const rowCount = ROP3_SELECT.ops[op].rows;
   if (!Array.isArray(lineCounts) || lineCounts.length !== rowCount) {
@@ -351,14 +352,14 @@ export function rop3SelectGeometryFromLines({ op, W, H, M = null, contentH = nul
   if (perRow.length !== rowCount) throw new RangeError(`rop3 select: op ${op} needs ${rowCount} factors`);
   return rop3SelectGeometry({
     op, W, H, M, contentH,
-    rowHs: lineCounts.map((lines, i) => rop3RowH(lines, perRow[i])),
+    rowHs: lineCounts.map((/** @type {any} */ lines, /** @type {any} */ i) => rop3RowH(lines, perRow[i])),
   });
 }
 
-/** Row hit test — inclusive on all four edges, first hit wins (@0x41eec +
+/* Row hit test — inclusive on all four edges, first hit wins (@0x41eec +
  *  @0x6dd80 core). Returns the row index or -1 (the loop falls through to
  *  the @0x41f18 exit on a full miss). */
-export function selectRowAt(x, y, geometry) {
+export function selectRowAt(/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ geometry) {
   if (!geometry || !Array.isArray(geometry.rows)) return -1;
   for (const row of geometry.rows) {
     if (x >= row.x && x <= row.x + row.w && y >= row.y && y <= row.y + row.h) return row.i;
@@ -366,19 +367,19 @@ export function selectRowAt(x, y, geometry) {
   return -1;
 }
 
-/** Native two-tap outcome (@0x41f00-0x41f24). */
-export function selectTapOutcome(row, currentSel) {
+/* Native two-tap outcome (@0x41f00-0x41f24). */
+export function selectTapOutcome(/** @type {any} */ row, /** @type {any} */ currentSel) {
   if (!Number.isInteger(row) || row < 0) return 'none';
   return row === currentSel ? ROP3_SELECT.twoTap.confirm : ROP3_SELECT.twoTap.move;
 }
 
-/** Select-live back zone: the RIGHT-corner rect (W-53, H-20, 51x18)
+/* Select-live back zone: the RIGHT-corner rect (W-53, H-20, 51x18)
  *  (@0x6dde8, tested FIRST at bl @0x498c4 before the row loop). Inclusive
  *  edges like every @0x6dd80 client. W/H are live tap-time inputs.
  *  Returns 0 on hit, -1 on miss. The LEFT-corner zone (@0x6de58, x = 0) is
  *  NOT tested here: on the select-live path the touch head never calls it
  *  (it serves the non-select gate @0x6dec4 / combo @0x6df20, keys 35/42). */
-export function selectBackZoneAt(x, y, W, H) {
+export function selectBackZoneAt(/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ W, /** @type {any} */ H) {
   requireInt(W, 'W');
   requireInt(H, 'H');
   const c = ROP3_SELECT.corner;
@@ -390,7 +391,7 @@ export function selectBackZoneAt(x, y, W, H) {
 
 /* ------------------------------------------------- draw-side decode */
 
-/** THE frozen draw-side table — every value cites an instruction word in
+/* THE frozen draw-side table — every value cites an instruction word in
  *  the draw dispatcher @0x48874 / row-measure case @0x48958 / layout
  *  contentH block @0x43200 (prose .analysis/packs23/rop3-select-paint.md).
  *  Kept SEPARATE from ROP3_SELECT so the layout contract (pinned by
@@ -398,7 +399,7 @@ export function selectBackZoneAt(x, y, W, H) {
  *  writers are unlocated (Hb, F_draw, the +0x4a seed) are NAMED, never
  *  given: callers supply them explicitly and every consumer below fails
  *  closed without them. */
-export const ROP3_PAINT = Object.freeze({
+export const /** @type {any} */ ROP3_PAINT = Object.freeze({
   clampMin: 5, // cmp r3,#5 @0x48990 / movge r3,#5 @0x48994 (DRAW-side only)
   mlaFactor: -5, // mvn r2,#4 @0x48974 (draw mla multiplier)
   wrapDelta: 29, // sub r2,r6,#0x1d @0x41c50 (shared getSelectBarLine callee)
@@ -517,14 +518,14 @@ export const ROP3_PAINT = Object.freeze({
   }),
 });
 
-/** Draw-side min clamp C = min(v,5) (`cmp #5 @0x48990` / `movge #5
+/* Draw-side min clamp C = min(v,5) (`cmp #5 @0x48990` / `movge #5
  *  @0x48994`). Pure immediate logic — no RAM read, nothing to refuse. */
-export function rop3DrawClampValue(v) {
+export function rop3DrawClampValue(/** @type {any} */ v) {
   requireInt(v, 'drawInput');
   return v >= ROP3_PAINT.clampMin ? ROP3_PAINT.clampMin : v;
 }
 
-/** Draw-side row height: 5*(C-1)+C*Hb (`sub #1 @0x489a0`, x5 idiom
+/* Draw-side row height: 5*(C-1)+C*Hb (`sub #1 @0x489a0`, x5 idiom
  *  `@0x489a8`, accumulate `@0x489ac`), where C = min(lines-5F,5)
  *  (`mla @0x4897c` + clamp). `lines` = draw-side line count (measured at
  *  live width W-29, NOT the layout 135 — see rop3DrawWrapWidth);
@@ -532,7 +533,7 @@ export function rop3DrawClampValue(v) {
  *  caller supplies, module never invents); `hanByte` = the signed RAM
  *  byte @struct+0x7b4 (VALUE refused — caller supplies). Any absent input
  *  throws instead of painting a guessed height. */
-export function rop3DrawRowH({ lines, factor, hanByte } = {}) {
+export function rop3DrawRowH(/** @type {any} */ { lines, factor, hanByte } = {}) {
   if (lines === undefined || lines === null) throw new RangeError('rop3 select: lines required for draw rowH (bl @0x41c34 return @0x4896c)');
   if (factor === undefined || factor === null) {
     throw new RangeError('rop3 select: factor required for draw rowH (signed RAM byte @row+0xd4, ldrsb @0x48970; semantics refused, refusing to guess)');
@@ -547,18 +548,18 @@ export function rop3DrawRowH({ lines, factor, hanByte } = {}) {
   return ROP3_PAINT.contentHLineScale * (c - 1) + c * hanByte;
 }
 
-/** Draw-side wrap width: live W-29 (`ldrsh W,[lcd,#0x4c] @0x48968` feeding
+/* Draw-side wrap width: live W-29 (`ldrsh W,[lcd,#0x4c] @0x48968` feeding
  *  the shared `sub #0x1d @0x41c50`). W is DEVICE-DERIVED: pass it live.
  *  Deliberately NOT 135 (164-29): the layout caller `@0x4320c` passes the
  *  164 IMMEDIATE while the draw caller passes live W — the two sides
  *  provably measure at different widths, so no single wrap constant is
  *  shared. */
-export function rop3DrawWrapWidth(W) {
+export function rop3DrawWrapWidth(/** @type {any} */ W) {
   requireInt(W, 'W');
   return W - ROP3_PAINT.wrapDelta;
 }
 
-/** contentH closed-form STRUCTURE (`@0x43200-0x43268`):
+/* contentH closed-form STRUCTURE (`@0x43200-0x43268`):
  *  12E-15 + 8(E-1) + 5TL + Hb*TL, with E == rowCount on all four arms
  *  (E set once `moveq #2 @0x430f8` / `movne #3 @0x430fc`; selector
  *  `cmp #0x57 @0x430e4` + `orreq #1 @0x430e8` yields E=3 for 87/89,
@@ -568,7 +569,7 @@ export function rop3DrawWrapWidth(W) {
  *  `hanByte` (Hb, `ldrsb @0x43250` from the shared +0x7b4 struct) is
  *  EXPLICIT: its VALUE is unlocated, so absence throws instead of
  *  centering arms B/C on a guessed height. */
-export function rop3ContentH({ entryCount, totalLines, hanByte } = {}) {
+export function rop3ContentH(/** @type {any} */ { entryCount, totalLines, hanByte } = {}) {
   if (entryCount === undefined || entryCount === null) throw new RangeError('rop3 select: entryCount required for contentH (r6 at @0x430f8/@0x430fc, 2|3)');
   if (totalLines === undefined || totalLines === null) throw new RangeError('rop3 select: totalLines required for contentH (accumulated @0x43218)');
   if (hanByte === undefined || hanByte === null) {
@@ -588,13 +589,13 @@ export function rop3ContentH({ entryCount, totalLines, hanByte } = {}) {
 
 /* -------------------------------------------------- row-rect paint plan */
 
-/** Pinned text-x per paint arm (note §3, words2 `x-inset` test):
+/* Pinned text-x per paint arm (note §3, words2 `x-inset` test):
  *  'center' -> live CX (`ldrh [r3,#0x48] @0x47520`, centring fed to @0x6631c
  *  at @0x47580); 'popup' -> CX-66 (`sub #0x42 @0x47740`, the 134-wide band's
  *  left edge); 'inset' -> boxX+7 (`mov r8,#0x1e @0x47b28` — the IMMEDIATE 30
  *  IS boxX+7 on the W=240 layout, so the live form is boxX+7; NEVER baked).
  *  CX/boxX are DEVICE-DERIVED: pass them live. */
-export function rop3SelectTextX(arm, { CX, boxX } = {}) {
+export function rop3SelectTextX(/** @type {any} */ arm, /** @type {any} */ { CX, boxX } = {}) {
   requireInt(CX, 'CX');
   requireInt(boxX, 'boxX');
   if (arm === 'center') return CX; // @0x47520
@@ -603,11 +604,11 @@ export function rop3SelectTextX(arm, { CX, boxX } = {}) {
   throw new RangeError(`rop3 select: paint x-arm '${String(arm)}' is not one of center|popup|inset`);
 }
 
-/** Live screen inputs the placement words read (@0x47520 ldrh [r3,#0x48],
+/* Live screen inputs the placement words read (@0x47520 ldrh [r3,#0x48],
  *  @0x47630/@0x47634 ldrsh +0x4e/+0x4c, @0x475f8/@0x475fc): { W, H, CX } —
  *  all required integers, read fresh by the caller from _lcdG at plan-build
  *  time. CY (+0x4a) feeds NO pinned paint word and is deliberately absent. */
-function validatePaintScreen(screen) {
+function validatePaintScreen(/** @type {any} */ screen) {
   if (!screen || typeof screen !== 'object') return null;
   const { W, H, CX } = screen;
   requireInt(W, 'screen.W', 193 + 2); // W feeds boxX=(W-193)>>1 territory
@@ -617,14 +618,14 @@ function validatePaintScreen(screen) {
   return Object.freeze({ W, H, CX });
 }
 
-/** The 0x11 blink gate (drawContinue @0x42094): 0x12 draws ALWAYS; 0x11
+/* The 0x11 blink gate (drawContinue @0x42094): 0x12 draws ALWAYS; 0x11
  *  draws iff (frameCount mod 10) <= 4 (`cmp r3,#4 @0x420d0`, `ble @0x42168`).
  *  frameNo is the MainFrame_Process twin (host 50 ms slice count): the
  *  native counter runs 0..1001 then resets (period 1002 @0x6e4f8-@0x6e504),
  *  so any non-negative int wraps % 1002 EXACTLY like the native reset.
  *  Returns frozen { frame, units, gateOpen }. Negative/non-integer input
  *  throws (fail closed — the caller lists the refusal, never guesses). */
-export function rop3ClockGate(frameNo) {
+export function rop3ClockGate(/** @type {any} */ frameNo) {
   if (!Number.isInteger(frameNo) || frameNo < 0) {
     throw new RangeError(`rop3 select: frameNo ${String(frameNo)} is not a usable MainFrame_Process twin (non-negative int, wrapped % ${ROP3_PAINT.paint.clock.frameWrap})`);
   }
@@ -633,66 +634,52 @@ export function rop3ClockGate(frameNo) {
   return Object.freeze({ frame, units, gateOpen: units <= ROP3_PAINT.paint.clock.gateMax });
 }
 
-/** Ordered paint plan over the PINNED shared-constant row rects + the decoded
- *  paint words (words2). The touch row loop re-reads the same stored
- *  boxX/boxY/width the painter uses, so these rects keep hit-test and visual
- *  in sync (native draws NO row boxes — the reconciliation pin). With the
- *  live `screen` ({W,H,CX}, read from _lcdG by the caller) the plan carries
- *  the decoded paint: backdrop first (`@0x47620-0x47658`), the 134x1 divider
- *  on the 2-choice popup arm (`@0x4772c-@0x47750`), per-row TEXT placed at
- *  the arm's live x with the COLOUR MAP FOLLOWING THE CURSOR CELL the touch
- *  code writes (strhne @0x41f10 — the reader decides, not a fixed row), and
- *  the STimer clock op at (W-19, H-25) when the select carries a live
- *  countdown. Without `screen` nothing is baked: the plan degrades to the
- *  earlier row-rect-only shape (text `placed:false`, `frame:null`) and lists
- *  every missing live input on `refused` instead. `@0x6631c`/`@0x65228` call
- *  ZERO fill routines — there are NO row background ops in this plan. */
-export function describeRoP3SelectDraw({ geometry, texts, sel, screen = null, timer = null } = {}) {
-  if (!geometry || !Array.isArray(geometry.rows) || geometry.rows.length < 2 || geometry.rows.length > 3) {
-    throw new Error('rop3 select plan: geometry with 2..3 rows required');
-  }
-  if (!Array.isArray(texts) || texts.length !== geometry.rows.length) {
-    throw new Error('rop3 select plan: one text per row');
-  }
-  requireInt(sel, 'sel', 0, geometry.rows.length - 1);
-  const pw = ROP3_PAINT.paint;
-  const placed = validatePaintScreen(screen);
-  const rowCount = geometry.rows.length;
-  const arm = rowCount === 2 ? 'popup' : 'center'; // @0x47488 cmp #4 vs @0x47498 cmpne #2
-  const refused = [];
-  const rows = geometry.rows.map((row) => Object.freeze({
-    i: row.i, x: row.x, y: row.y, w: row.w, h: row.h, selected: row.i === sel,
-  }));
-  const draws = [];
-  let frame = null;
-  if (placed) {
-    // 1. BACKDROP (continuation 1 @0x47620-0x47658): (0, boxY, W, H-boxY).
-    frame = Object.freeze({
-      kind: 'backdrop', x: pw.backdrop.x, y: geometry.boxY, w: placed.W, h: placed.H - geometry.boxY,
-      rgb: pw.backdrop.rgb, blendLevel: pw.backdrop.level,
-      cite: 'DM_FillRectBlendingRGB bl @0x38fb0 @0x47658, colour 0x4B4A4A @0x479ac, level 3 @0x47644, W @0x47634 / H @0x47630 / H-boxY @0x4763c',
-    });
-    draws.push(frame);
-    // 2. DIVIDER — only the 2-choice popup arm paints one (@0x47714-0x47844).
-    if (arm === 'popup') {
-      draws.push(Object.freeze({
-        kind: 'divider',
-        x: placed.CX - pw.divider.xSub, y: geometry.boxY + pw.divider.yAdd, w: pw.divider.w, h: pw.divider.h,
-        rgb: pw.divider.rgb,
-        cite: 'DM_FillRectRGB bl @0x3e2b4 @0x47750, colour 0x3B352C @0x479b8, (CX-66 @0x47740, boxY+30 @0x47738, 134 @0x47744, 1 @0x47734)',
-      }));
-    }
-  } else {
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function selectPlacementDraws(arg) {
+  const { pw, placed, arm, geometry, draws, refused } = arg;
+  if (!placed) {
     refused.push('backdrop placement: live {W,H} not supplied (words pinned @0x47628-@0x47658 — DEVICE-DERIVED, refusing to bake)');
     refused.push('text x placement: live CX not supplied (@0x47520 ldrh [r3,#0x48] — DEVICE-DERIVED, refusing to bake)');
     if (arm === 'popup') refused.push('divider placement: live CX not supplied (@0x47740 sub #0x42 — DEVICE-DERIVED, refusing to bake)');
+    return null;
   }
+  // 1. BACKDROP (continuation 1 @0x47620-0x47658): (0, boxY, W, H-boxY).
+  const /** @type {any} */ frame = Object.freeze({
+    kind: 'backdrop', x: pw.backdrop.x, y: geometry.boxY, w: placed.W, h: placed.H - geometry.boxY,
+    rgb: pw.backdrop.rgb, blendLevel: pw.backdrop.level,
+    cite: 'DM_FillRectBlendingRGB bl @0x38fb0 @0x47658, colour 0x4B4A4A @0x479ac, level 3 @0x47644, W @0x47634 / H @0x47630 / H-boxY @0x4763c',
+  });
+  draws.push(frame);
+  // 2. DIVIDER — only the 2-choice popup arm paints one (@0x47714-0x47844).
+  if (arm === 'popup') {
+    draws.push(Object.freeze({
+      kind: 'divider',
+      x: placed.CX - pw.divider.xSub, y: geometry.boxY + pw.divider.yAdd, w: pw.divider.w, h: pw.divider.h,
+      rgb: pw.divider.rgb,
+      cite: 'DM_FillRectRGB bl @0x3e2b4 @0x47750, colour 0x3B352C @0x479b8, (CX-66 @0x47740, boxY+30 @0x47738, 134 @0x47744, 1 @0x47734)',
+    }));
+  }
+  return frame;
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function selectRowDraws(arg) {
+  const { rows, texts, arm, placed, geometry, pw, draws } = arg;
   // 3. ROW TEXTS with the selector's colour map (cursor cell decides).
   for (const row of rows) {
     draws.push(Object.freeze({
       kind: 'row', x: row.x, y: row.y, w: row.w, h: row.h, selected: row.selected,
     }));
-    const color = row.selected ? pw.text.selected : (arm === 'popup' ? pw.text.popupUnselected : pw.text.general);
+    let /** @type {any} */ color;
+    if (row.selected) color = pw.text.selected;
+    else if (arm === 'popup') color = pw.text.popupUnselected;
+    else color = pw.text.general;
     if (placed) {
       draws.push(Object.freeze({
         kind: 'text', row: row.i, text: texts[row.i],
@@ -712,51 +699,113 @@ export function describeRoP3SelectDraw({ geometry, texts, sel, screen = null, ti
       }));
     }
   }
-  // 4. CLOCK (bl @0x42094 @0x47618 at (W-19, H-25)) — only a live STimer.
-  if (timer) {
-    if (!placed) {
-      refused.push('clock placement: live {W,H} not supplied (@0x47600-@0x47604 sub #0x19/#0x13 — DEVICE-DERIVED)');
-    } else if (!Number.isInteger(timer.displaySeconds)) {
-      refused.push(`clock: displaySeconds = ${String(timer.displaySeconds)} is not an integer (VM countdown byte +0xd3 @0x475c8 twin) — failing closed by name`);
-    } else if (timer.displaySeconds < 0) {
-      // -1 = untimed select: no STimer arm, no clock op (native has none).
-    } else if (timer.displaySeconds > pw.clock.maxDisplay) {
-      refused.push(`clock: displaySeconds ${timer.displaySeconds} exceeds the two-digit div/mod 10 display (0..${pw.clock.maxDisplay}) — failing closed by name`);
-    } else if (!Number.isInteger(timer.frameNo) || timer.frameNo < 0) {
-      // The 0x11 gate needs the live frame counter (mainFrame[0]
-      // @0x420ac — a per-tick RUNTIME value, never a baked constant). With
-      // no usable twin the op still lands 0x12 (unconditional natively)
-      // and 0x11 fails closed ON ITS OWN, by name — the units>4 native
-      // shape, never a guessed blink phase.
-      refused.push(`clock: frameNo ${String(timer.frameNo)} is not a usable MainFrame_Process twin (host 50 ms slice count, non-negative int, wrapped % ${pw.clock.frameWrap}) — 0x11 fails closed by name, 0x12 still lands`);
-      draws.push(Object.freeze({
-        kind: 'clock',
-        x: placed.W - pw.clock.xSub, y: placed.H - pw.clock.ySub,
-        value: timer.displaySeconds,
-        frameNo: null, units: null, gateOpen: false,
-        sprites: Object.freeze([...pw.clock.sprites]),
-        record: pw.clock.record,
-        cells: pw.clock.cells,
-        cite: `bl @0x42094 @0x47618 (r0=W-19 @0x47604, r1=H-25 @0x47600); 0x11 gate unusable without the live frameNo twin — 0x12-only shape (@0x420d8 arm)`,
-      }));
-    } else {
-      const gate = rop3ClockGate(timer.frameNo);
-      draws.push(Object.freeze({
-        kind: 'clock',
-        x: placed.W - pw.clock.xSub, y: placed.H - pw.clock.ySub,
-        value: timer.displaySeconds,
-        frameNo: gate.frame, units: gate.units, gateOpen: gate.gateOpen,
-        sprites: Object.freeze([...pw.clock.sprites]),
-        record: pw.clock.record,
-        cells: pw.clock.cells,
-        cite: `bl @0x42094 @0x47618 (r0=W-19 @0x47604, r1=H-25 @0x47600); value = mainFrame[0] (frame counter, MainFrame_Process @0x6e4d8, period ${pw.clock.frameWrap}); tens DISCARDED (@0x420bc-@0x420c4), units = frame mod 10 gates 0x11 (cmp #4 @0x420d0 / ble @0x420d4): ${gate.gateOpen ? 'gate OPEN — 0x11 at (x+3,y) @0x421dc/@0x421ec FIRST, then 0x12 at (x,y) @0x4214c/@0x4215c' : 'gate CLOSED — 0x12 at (x,y) only (@0x420d8 arm)'}; cells = ${pw.clock.record} children 0x11/0x12 — Gbm_getGbm bl @0x5a374 (@0x42184/@0x420f0), DM_DrawEffect bl @0x3da44`,
-      }));
-    }
+}
+
+/**
+ * @param {any} timer
+ * @param {any} placed
+ * @param {any} pw
+ * @returns {any}
+ */
+function selectClockRefusal(timer, placed, pw) {
+  if (!placed) return 'clock placement: live {W,H} not supplied (@0x47600-@0x47604 sub #0x19/#0x13 — DEVICE-DERIVED)';
+  if (!Number.isInteger(timer.displaySeconds)) return `clock: displaySeconds = ${String(timer.displaySeconds)} is not an integer (VM countdown byte +0xd3 @0x475c8 twin) — failing closed by name`;
+  if (timer.displaySeconds < 0) return '';
+  if (timer.displaySeconds > pw.clock.maxDisplay) return `clock: displaySeconds ${timer.displaySeconds} exceeds the two-digit div/mod 10 display (0..${pw.clock.maxDisplay}) — failing closed by name`;
+  return null;
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function selectClockDraw(arg) {
+  const { timer, placed, pw, draws, refused } = arg;
+  if (!timer) return;
+  const refusal = selectClockRefusal(timer, placed, pw);
+  if (refusal !== null) {
+    if (refusal) refused.push(refusal);
+    return;
   }
+  if (!Number.isInteger(timer.frameNo) || timer.frameNo < 0) {
+    // The 0x11 gate needs the live frame counter (mainFrame[0]
+    // @0x420ac — a per-tick RUNTIME value, never a baked constant). With
+    // no usable twin the op still lands 0x12 (unconditional natively)
+    // and 0x11 fails closed ON ITS OWN, by name — the units>4 native
+    // shape, never a guessed blink phase.
+    refused.push(`clock: frameNo ${String(timer.frameNo)} is not a usable MainFrame_Process twin (host 50 ms slice count, non-negative int, wrapped % ${pw.clock.frameWrap}) — 0x11 fails closed by name, 0x12 still lands`);
+    draws.push(Object.freeze({
+      kind: 'clock',
+      x: placed.W - pw.clock.xSub, y: placed.H - pw.clock.ySub,
+      value: timer.displaySeconds,
+      frameNo: null, units: null, gateOpen: false,
+      sprites: Object.freeze([...pw.clock.sprites]),
+      record: pw.clock.record,
+      cells: pw.clock.cells,
+      cite: `bl @0x42094 @0x47618 (r0=W-19 @0x47604, r1=H-25 @0x47600); 0x11 gate unusable without the live frameNo twin — 0x12-only shape (@0x420d8 arm)`,
+    }));
+    return;
+  }
+  const gate = rop3ClockGate(timer.frameNo);
+  draws.push(Object.freeze({
+    kind: 'clock',
+    x: placed.W - pw.clock.xSub, y: placed.H - pw.clock.ySub,
+    value: timer.displaySeconds,
+    frameNo: gate.frame, units: gate.units, gateOpen: gate.gateOpen,
+    sprites: Object.freeze([...pw.clock.sprites]),
+    record: pw.clock.record,
+    cells: pw.clock.cells,
+    cite: `bl @0x42094 @0x47618 (r0=W-19 @0x47604, r1=H-25 @0x47600); value = mainFrame[0] (frame counter, MainFrame_Process @0x6e4d8, period ${pw.clock.frameWrap}); tens DISCARDED (@0x420bc-@0x420c4), units = frame mod 10 gates 0x11 (cmp #4 @0x420d0 / ble @0x420d4): ${gate.gateOpen ? 'gate OPEN — 0x11 at (x+3,y) @0x421dc/@0x421ec FIRST, then 0x12 at (x,y) @0x4214c/@0x4215c' : 'gate CLOSED — 0x12 at (x,y) only (@0x420d8 arm)'}; cells = ${pw.clock.record} children 0x11/0x12 — Gbm_getGbm bl @0x5a374 (@0x42184/@0x420f0), DM_DrawEffect bl @0x3da44`,
+  }));
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function selectRefusedNotes(arg) {
+  const { pw, placed, refused } = arg;
   refused.push('answered/close-phase fade (phase compares located, fade table unlocated)');
   refused.push('continuation 2 (@0x47b88) state->arm mapping unlocated: inset x-arm (boxX+7 @0x47b28) reachable via rop3SelectTextX only, never auto-selected');
   refused.push(`@0x42204 clock site (W-19, CY-${pw.clockAlt.ySub} @0x47888): LOCATED (op57 text popup + talk complete, emitter = the op57-popup painter) — never auto-selected here; the pinned select verdict stays (W-19, H-${pw.clock.ySub})`);
   if (placed) refused.push('level-3 blend LUT contents (runtime-rebuilt table; canvas approximates full-coverage 50/50 — pack-2 backdrop-blend convention)');
+}
+
+/* Ordered paint plan over the PINNED shared-constant row rects + the decoded
+ *  paint words (words2). The touch row loop re-reads the same stored
+ *  boxX/boxY/width the painter uses, so these rects keep hit-test and visual
+ *  in sync (native draws NO row boxes — the reconciliation pin). With the
+ *  live `screen` ({W,H,CX}, read from _lcdG by the caller) the plan carries
+ *  the decoded paint: backdrop first (`@0x47620-0x47658`), the 134x1 divider
+ *  on the 2-choice popup arm (`@0x4772c-@0x47750`), per-row TEXT placed at
+ *  the arm's live x with the COLOUR MAP FOLLOWING THE CURSOR CELL the touch
+ *  code writes (strhne @0x41f10 — the reader decides, not a fixed row), and
+ *  the STimer clock op at (W-19, H-25) when the select carries a live
+ *  countdown. Without `screen` nothing is baked: the plan degrades to the
+ *  earlier row-rect-only shape (text `placed:false`, `frame:null`) and lists
+ *  every missing live input on `refused` instead. `@0x6631c`/`@0x65228` call
+ *  ZERO fill routines — there are NO row background ops in this plan. */
+export function describeRoP3SelectDraw(/** @type {any} */ { geometry, texts, sel, screen = null, timer = null } = {}) {
+  if (!geometry || !Array.isArray(geometry.rows) || geometry.rows.length < 2 || geometry.rows.length > 3) {
+    throw new Error('rop3 select plan: geometry with 2..3 rows required');
+  }
+  if (!Array.isArray(texts) || texts.length !== geometry.rows.length) {
+    throw new Error('rop3 select plan: one text per row');
+  }
+  requireInt(sel, 'sel', 0, geometry.rows.length - 1);
+  const pw = ROP3_PAINT.paint;
+  const placed = validatePaintScreen(screen);
+  const rowCount = geometry.rows.length;
+  const arm = rowCount === 2 ? 'popup' : 'center'; // @0x47488 cmp #4 vs @0x47498 cmpne #2
+  const /** @type {any} */ refused = [];
+  const rows = geometry.rows.map((/** @type {any} */ row) => Object.freeze({
+    i: row.i, x: row.x, y: row.y, w: row.w, h: row.h, selected: row.i === sel,
+  }));
+  const /** @type {any} */ draws = [];
+  const frame = selectPlacementDraws({ pw, placed, arm, geometry, draws, refused });
+  selectRowDraws({ rows, texts, arm, placed, geometry, pw, draws });
+  selectClockDraw({ timer, placed, pw, draws, refused });
+  selectRefusedNotes({ pw, placed, refused });
   return Object.freeze({
     kind: 'rop3-select', sel, op: geometry.op, arm: geometry.arm,
     boxX: geometry.boxX, boxY: geometry.boxY,
@@ -768,50 +817,93 @@ export function describeRoP3SelectDraw({ geometry, texts, sel, screen = null, ti
   });
 }
 
+/**
+ * @param {any} d
+ * @param {any} pw
+ * @param {any} missing
+ * @returns {any}
+ */
+function validatePlacedSelectText(d, pw, missing) {
+  if (!Number.isInteger(d.x) || !Number.isInteger(d.y)) missing.push(`placed text row ${d.row} without live x/y`);
+  if (d.color !== pw.text.selected && d.color !== pw.text.general && d.color !== pw.text.popupUnselected) {
+    missing.push(`text row ${d.row} colour ${String(d.color)} is not a pinned word`);
+  }
+  if (!(Number.isInteger(d.width) && d.width >= 1)) missing.push(`text row ${d.row} without live wrap width`);
+  if (d.lineAdvance !== pw.lineAdvance) missing.push(`text row ${d.row} lineAdvance ${String(d.lineAdvance)} != Hb+5`);
+}
+
+/**
+ * @param {any} d
+ * @param {any} pw
+ * @param {any} missing
+ * @returns {any}
+ */
+function validateSelectBackdrop(d, pw, missing) {
+  if (d.rgb !== pw.backdrop.rgb || d.blendLevel !== pw.backdrop.level) missing.push('backdrop rgb/level not the pinned words (0x4B4A4A @0x479ac / level 3 @0x47644)');
+  if (!Number.isInteger(d.w) || !Number.isInteger(d.h) || d.h <= 0) missing.push('backdrop carries no live W/H');
+}
+
+/**
+ * @param {any} d
+ * @param {any} pw
+ * @param {any} missing
+ * @returns {any}
+ */
+function validateSelectDivider(d, pw, missing) {
+  if (d.rgb !== pw.divider.rgb || d.w !== pw.divider.w || d.h !== pw.divider.h) missing.push('divider rgb/w/h not the pinned words (0x3B352C @0x479b8 / 134 / 1)');
+  if (!Number.isInteger(d.x) || !Number.isInteger(d.y)) missing.push('divider carries no live CX/boxY');
+}
+
+/**
+ * @param {any} d
+ * @param {any} pw
+ * @param {any} missing
+ * @returns {any}
+ */
+function validateSelectClock(d, pw, missing) {
+  if (!Array.isArray(d.sprites) || d.sprites.length !== pw.clock.sprites.length) missing.push('clock without the pinned digit sprite ids (0x11/0x12)');
+  if (d.record !== undefined && d.record !== pw.clock.record) missing.push(`clock record ${String(d.record)} is not the served bank record (${pw.clock.record})`);
+  // Native discards tens (@0x420bc-@0x420c4) — the op carries the gate
+  // inputs instead: units (frameNo mod 10, or null when the live twin
+  // is absent) + gateOpen. A `tens` field is a stale shape and fails.
+  if ('tens' in d) missing.push('clock op carries a stale `tens` field (native discards tens @0x420bc-@0x420c4; the gate runs on frameNo units)');
+  if (typeof d.gateOpen !== 'boolean') missing.push('clock without the 0x11 gate verdict (gateOpen)');
+  if (!(d.units === null || (Number.isInteger(d.units) && d.units >= 0 && d.units <= 9))) {
+    missing.push('clock units not derived (frameNo mod 10, or null)');
+  }
+}
+
+/**
+ * @param {any} d
+ * @param {any} pw
+ * @param {any} missing
+ * @returns {any}
+ */
+function validateSelectDraw(d, pw, missing) {
+  if (d.kind === 'text' && (typeof d.text !== 'string' || d.text.length === 0)) missing.push(`empty row label at row ${d.row}`);
+  else if (d.kind === 'text' && d.placed) validatePlacedSelectText(d, pw, missing);
+  else if (d.kind === 'backdrop') validateSelectBackdrop(d, pw, missing);
+  else if (d.kind === 'divider') validateSelectDivider(d, pw, missing);
+  else if (d.kind === 'clock') validateSelectClock(d, pw, missing);
+}
+
 /** Fail closed on a malformed plan binding — never paints silently.
  *  Structural checks (empty labels, placed-op integrity, pinned colours) —
  *  the clock's DIGIT BANK is deliberately NOT validated here: a plan may
  *  lawfully execute with the clock failed closed by name (see the painter). */
-export function validateRoP3SelectAssets(ops) {
-  const missing = [];
+export function validateRoP3SelectAssets(/** @type {any} */ ops) {
+  const /** @type {any} */ missing = [];
   if (!ops || ops.kind !== 'rop3-select' || !Array.isArray(ops.draws)) missing.push('not a rop3-select plan');
   else {
     const pw = ROP3_PAINT.paint;
-    for (const d of ops.draws) {
-      if (d.kind === 'text' && (typeof d.text !== 'string' || d.text.length === 0)) missing.push(`empty row label at row ${d.row}`);
-      else if (d.kind === 'text' && d.placed) {
-        if (!Number.isInteger(d.x) || !Number.isInteger(d.y)) missing.push(`placed text row ${d.row} without live x/y`);
-        if (d.color !== pw.text.selected && d.color !== pw.text.general && d.color !== pw.text.popupUnselected) {
-          missing.push(`text row ${d.row} colour ${String(d.color)} is not a pinned word`);
-        }
-        if (!(Number.isInteger(d.width) && d.width >= 1)) missing.push(`text row ${d.row} without live wrap width`);
-        if (d.lineAdvance !== pw.lineAdvance) missing.push(`text row ${d.row} lineAdvance ${String(d.lineAdvance)} != Hb+5`);
-      } else if (d.kind === 'backdrop') {
-        if (d.rgb !== pw.backdrop.rgb || d.blendLevel !== pw.backdrop.level) missing.push('backdrop rgb/level not the pinned words (0x4B4A4A @0x479ac / level 3 @0x47644)');
-        if (!Number.isInteger(d.w) || !Number.isInteger(d.h) || d.h <= 0) missing.push('backdrop carries no live W/H');
-      } else if (d.kind === 'divider') {
-        if (d.rgb !== pw.divider.rgb || d.w !== pw.divider.w || d.h !== pw.divider.h) missing.push('divider rgb/w/h not the pinned words (0x3B352C @0x479b8 / 134 / 1)');
-        if (!Number.isInteger(d.x) || !Number.isInteger(d.y)) missing.push('divider carries no live CX/boxY');
-      } else if (d.kind === 'clock') {
-        if (!Array.isArray(d.sprites) || d.sprites.length !== pw.clock.sprites.length) missing.push('clock without the pinned digit sprite ids (0x11/0x12)');
-        if (d.record !== undefined && d.record !== pw.clock.record) missing.push(`clock record ${String(d.record)} is not the served bank record (${pw.clock.record})`);
-        // Native discards tens (@0x420bc-@0x420c4) — the op carries the gate
-        // inputs instead: units (frameNo mod 10, or null when the live twin
-        // is absent) + gateOpen. A `tens` field is a stale shape and fails.
-        if ('tens' in d) missing.push('clock op carries a stale `tens` field (native discards tens @0x420bc-@0x420c4; the gate runs on frameNo units)');
-        if (typeof d.gateOpen !== 'boolean') missing.push('clock without the 0x11 gate verdict (gateOpen)');
-        if (!(d.units === null || (Number.isInteger(d.units) && d.units >= 0 && d.units <= 9))) {
-          missing.push('clock units not derived (frameNo mod 10, or null)');
-        }
-      }
-    }
+    for (const d of ops.draws) validateSelectDraw(d, pw, missing);
   }
   if (missing.length) throw new Error(`rop3 select art unavailable: ${missing.join(', ')}`);
   return true;
 }
 
-/** Row texts — colour follows the cursor cell (strhne @0x41f10). */
-function paintSelectTexts(ctx, texts, font, audit) {
+/* Row texts — colour follows the cursor cell (strhne @0x41f10). */
+function paintSelectTexts(/** @type {any} */ ctx, /** @type {any} */ texts, /** @type {any} */ font, /** @type {any} */ audit) {
   for (const t of texts) {
     ctx.fillStyle = t.color;
     let lines = 1;
@@ -848,7 +940,7 @@ function paintSelectTexts(ctx, texts, font, audit) {
 // order) or an explicit `assets.clockSprites` pair (wins). With
 // NEITHER the CLOCK fails closed, by name, quoting the RECORD — every
 // other pixel above already landed.
-function paintSelectClock(ctx, clock, assets, audit) {
+function paintSelectClock(/** @type {any} */ ctx, /** @type {any} */ clock, /** @type {any} */ assets, /** @type {any} */ audit) {
   if (!clock) return;
   const pw = ROP3_PAINT.paint;
   const cells = pw.clock.cells;
@@ -880,7 +972,7 @@ function paintSelectClock(ctx, clock, assets, audit) {
   audit.painted += 1;
 }
 
-/** Canvas execution of the decoded paint, in native order:
+/* Canvas execution of the decoded paint, in native order:
  *  backdrop -> divider -> row texts (cursor-decided colour map) -> clock.
  *  Every position comes from the plan's LIVE screen inputs; a plan built
  *  without them carries no placement and FAILS CLOSED (nothing is baked to
@@ -898,20 +990,20 @@ function paintSelectClock(ctx, clock, assets, audit) {
  *  b @0x420e0). With NEITHER seam the clock fails closed ON ITS OWN, by
  *  the record NAME (`i/MGR_GUI children 0x11/0x12`) — the backdrop,
  *  divider and texts already landed. */
-export function paintRoP3SelectPlan(ctx, plan, assets = {}) {
+export function paintRoP3SelectPlan(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets = {}) {
   if (!ctx || typeof ctx.fillRect !== 'function') {
     throw new TypeError('rop3 select paint: a 2D-context-shaped sink is required (a blank canvas scores 0)');
   }
   validateRoP3SelectAssets(plan);
-  const backdrop = plan.draws.find((d) => d.kind === 'backdrop') ?? null;
-  const divider = plan.draws.find((d) => d.kind === 'divider') ?? null;
-  const clock = plan.draws.find((d) => d.kind === 'clock') ?? null;
-  const texts = plan.draws.filter((d) => d.kind === 'text');
-  if (!backdrop || texts.some((t) => !t.placed)) {
+  const backdrop = plan.draws.find((/** @type {any} */ d) => d.kind === 'backdrop') ?? null;
+  const divider = plan.draws.find((/** @type {any} */ d) => d.kind === 'divider') ?? null;
+  const clock = plan.draws.find((/** @type {any} */ d) => d.kind === 'clock') ?? null;
+  const texts = plan.draws.filter((/** @type {any} */ d) => d.kind === 'text');
+  if (!backdrop || texts.some((/** @type {any} */ t) => !t.placed)) {
     throw new Error('rop3 select paint: plan carries no live placement (describeRoP3SelectDraw needs screen {W,H,CX} read from _lcdG — @0x47520/@0x47628-@0x47658 are DEVICE-DERIVED; refusing to bake)');
   }
   const pw = ROP3_PAINT.paint;
-  const audit = {
+  const /** @type {any} */ audit = {
     kind: plan.kind, sel: plan.sel,
     backdrop: null, divider: null, texts: [], clock: null, painted: 0,
   };

@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) shell frame machinery — the LoadFrame state machine, the
+// @ts-check
+/* GAME-PACK 3 (RoP3) shell frame machinery — the LoadFrame state machine, the
  *  shared key vocabulary, the GM_DrawEffect ANCHOR resolution the shell's own
  *  art needs, and the CURSOR-TAP rule every list/popup surface reuses.
  *
@@ -20,7 +21,7 @@
  */
 
 /* ============================ key vocabulary =============================== */
-/** GameFrame_isOkKey @0x4f780, MenuFrame_isOkKey @0x773c8, MenuFrame_isCancelKey
+/* GameFrame_isOkKey @0x4f780, MenuFrame_isOkKey @0x773c8, MenuFrame_isCancelKey
  *  @0x773dc, GameFrame_isDirectionKey @0x4f740 (spec step 3). Soft-keys arrive
  *  as NEGATIVE codes; the phone keypad digits arrive as ASCII. */
 export const ROP3_KEYS = Object.freeze({
@@ -39,23 +40,39 @@ export const ROP3_TOUCH_KEYS = Object.freeze({
   LEGACY_LEFT: 0x2a, LEGACY_RIGHT_SURVEY: 0x23,
 });
 
-/** Cursor directions handed to Cursor_moveAndCheck (GameFrame_KeyProc @0x50ed8). */
+/* Cursor directions handed to Cursor_moveAndCheck (GameFrame_KeyProc @0x50ed8). */
 export const ROP3_CURSOR_DIR = Object.freeze({ UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 });
 
-/** MenuFrame shift codes (MenuFrame_keyUpDownRow @0x77920): UP key -> -3,
+/* MenuFrame shift codes (MenuFrame_keyUpDownRow @0x77920): UP key -> -3,
  *  DOWN key -> -4. These are the codes shiftRow sees, not the raw keys. */
 export const ROP3_SHIFT_CODE = Object.freeze({ UP: -3, DOWN: -4 });
 
-/** MenuFrame_isOkKey @0x773c8 verbatim: cmn r0,#5 / cmpne r0,#0x35 / moveq 1. */
+/* MenuFrame_isOkKey @0x773c8 verbatim: cmn r0,#5 / cmpne r0,#0x35 / moveq 1. */
+/**
+ * @param {any} key
+ * @returns {any}
+ */
 export function isOkKey(key) { return key === ROP3_KEYS.OK || key === ROP3_KEYS.OK_ALT; }
-/** MenuFrame_isCancelKey @0x773dc: cmn r0,#0x10. */
+/* MenuFrame_isCancelKey @0x773dc: cmn r0,#0x10. */
+/**
+ * @param {any} key
+ * @returns {any}
+ */
 export function isCancelKey(key) { return key === ROP3_KEYS.CANCEL; }
-/** GameFrame_isDirectionKey @0x4f740: {-1,-2,-3,-4} U {0x32,0x34,0x36,0x38}. */
+/* GameFrame_isDirectionKey @0x4f740: {-1,-2,-3,-4} U {0x32,0x34,0x36,0x38}. */
+/**
+ * @param {any} key
+ * @returns {any}
+ */
 export function isDirectionKey(key) {
   return key === -1 || key === -2 || key === -3 || key === -4
     || key === 0x32 || key === 0x34 || key === 0x36 || key === 0x38;
 }
 /** GameFrame_KeyProc pairing: -1/'2'->UP, -2/'8'->DOWN, -3/'4'->LEFT, -4/'6'->RIGHT. */
+/**
+ * @param {any} key
+ * @returns {any}
+ */
 export function cursorDirForKey(key) {
   if (key === -1 || key === 0x32) return ROP3_CURSOR_DIR.UP;
   if (key === -2 || key === 0x38) return ROP3_CURSOR_DIR.DOWN;
@@ -64,6 +81,10 @@ export function cursorDirForKey(key) {
   return -1;
 }
 /** Map a raw UP/DOWN key to its MenuFrame shift code (or null). */
+/**
+ * @param {any} key
+ * @returns {any}
+ */
 export function shiftCodeForUpDownKey(key) {
   if (key === ROP3_KEYS.UP || key === ROP3_KEYS.UP_ALT) return ROP3_SHIFT_CODE.UP;
   if (key === ROP3_KEYS.DOWN || key === ROP3_KEYS.DOWN_ALT) return ROP3_SHIFT_CODE.DOWN;
@@ -71,7 +92,7 @@ export function shiftCodeForUpDownKey(key) {
 }
 
 /* =============================== GM anchor ================================ */
-/** RoP3's GM_DrawEffect anchor table (`_ERRATA.md` §2 / `_unk-anchor-gameover.md`
+/* RoP3's GM_DrawEffect anchor table (`_ERRATA.md` §2 / `_unk-anchor-gameover.md`
  *  §1.4), NOT RoP2's. GM_CalcAnchorR @0x5add8 converts anchor->CENTRE, then
  *  every rotate wrapper hands that centre to the 565 blitter with a hardcoded
  *  0x12 which GM_CalcAnchor @0x5ad74 converts centre->top-left (x-=w>>1,y-=h>>1).
@@ -86,6 +107,14 @@ export function shiftCodeForUpDownKey(key) {
  *
  *  Safe for the shell's OWN GM_DrawEffect art (title, gameover, logos). Do NOT
  *  apply this to the sprite part-anchor question — sprite.js owns that. */
+/**
+ * @param {any} x
+ * @param {any} y
+ * @param {any} width
+ * @param {any} height
+ * @param {any} anchor
+ * @returns {any}
+ */
 export function gmAnchorTopLeft(x, y, width, height, anchor) {
   if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(anchor)) {
     throw new TypeError('rop3 frames: gmAnchorTopLeft needs integer x,y,anchor');
@@ -108,7 +137,7 @@ export function gmAnchorTopLeft(x, y, width, height, anchor) {
 }
 
 /* ============================ cursor-tap rule ============================= */
-/** RoP3 CURSOR MODEL (MainMenu_checkTouchPoint @0x70bf0, QuitMenu_checkTouchPoint
+/* RoP3 CURSOR MODEL (MainMenu_checkTouchPoint @0x70bf0, QuitMenu_checkTouchPoint
  *  @0x6f6ac, StartMenuCommon_checkTouchPoint @0x8c268 — identical shape, proven
  *  byte-for-byte and REUSED from RoP2). `cmp r1,r3 / bne(set curSel) / mvn r0,#4
  *  (OK)`: a tap on a row that is NOT the cursor MOVES the cursor; a tap on the
@@ -116,6 +145,11 @@ export function gmAnchorTopLeft(x, y, width, height, anchor) {
  *  Shared by every list row (main menu rows, start-menu rows) AND the Yes/No
  *  two-state pair (row index == side index). Returns { outcome:'none'|'move'|
  *  'activate', row }. */
+/**
+ * @param {any} tapRow
+ * @param {any} currentSel
+ * @returns {any}
+ */
 export function cursorTapOutcome(tapRow, currentSel) {
   if (!Number.isInteger(tapRow)) return { outcome: 'none', row: -1 };
   if (tapRow < 0) return { outcome: 'none', row: -1 };
@@ -130,18 +164,18 @@ export const ROP3_LOADWHAT = Object.freeze({
   EA_SPLASH: 1, TITLE: 2, NEW_GAME: 3, MAP_CHANGE: 4, MAIN_MENU: 5, MINIGAME: 6,
 });
 
-/** LoadFrame_Initialize @0x6d54c addls table (base 0x6d580 = loadWhat 1):
+/* LoadFrame_Initialize @0x6d54c addls table (base 0x6d580 = loadWhat 1):
  *  lw -> nextFrame. Anything outside 1..6 leaves nextFrame UNCHANGED
  *  (0x6d57c is the out-of-range default, no nextFrame write). */
 export const ROP3_LOADWHAT_TO_NEXTFRAME = Object.freeze({ 1: 1, 2: 2, 3: 4, 4: 4, 5: 3, 6: 5 });
 
-/** LoadFrame_Finalize @0x6d7e0 nextFrame -> element handoff. nf3 IS the main
+/* LoadFrame_Finalize @0x6d7e0 nextFrame -> element handoff. nf3 IS the main
  *  menu (RoP3's renumbering vs RoP2's exit). */
 export const ROP3_NEXTFRAME_ELEMENT = Object.freeze({
   1: 'EA828', 2: 'TITLE', 3: 'MAIN_MENU', 4: 'MAP_LOADED', 5: 'MINIGAME',
 });
 
-/** The resource work each loadWhat performs (LoadFrame_Process @0x6d8cc). */
+/* The resource work each loadWhat performs (LoadFrame_Process @0x6d8cc). */
 export const ROP3_LOADWHAT_PROCESS = Object.freeze({
   1: Object.freeze(['EA828Frame_loadRes']),
   2: Object.freeze(['Title_Initialize']),
@@ -151,18 +185,31 @@ export const ROP3_LOADWHAT_PROCESS = Object.freeze({
   6: Object.freeze(['MiniGame_LoadRes']),
 });
 
+/**
+ * @param {any} cond
+ * @param {any} msg
+ * @returns {any}
+ */
 function require(cond, msg) { if (!cond) throw new Error(`rop3 frames: ${msg}`); }
 
 /** LoadFrame frame record. `nextFrame` survives an out-of-range setLoadWhat
  *  (matching the native default arm that never writes nextFrame). */
+/**
+ * @returns {any}
+ */
 export function createLoadFrame() {
   return { loadWhat: 0, nextFrame: 0, loadStep: 0, element: null, _loadWhatSeen: 0 };
 }
 
-/** LoadFrame_setLoadWhat @0x6d750 + Initialize @0x6d54c: _loadWhat=n,
+/* LoadFrame_setLoadWhat @0x6d750 + Initialize @0x6d54c: _loadWhat=n,
  *  _loadStep=0, nextFrame = table[n] if in 1..6 else UNCHANGED. */
+/**
+ * @param {any} state
+ * @param {any} n
+ * @returns {any}
+ */
 export function setLoadWhat(state, n) {
-  const next = ROP3_LOADWHAT_TO_NEXTFRAME[n];
+  const next = /** @type {any} */ (ROP3_LOADWHAT_TO_NEXTFRAME)[n];
   return {
     ...state,
     loadWhat: n,
@@ -171,7 +218,7 @@ export function setLoadWhat(state, n) {
   };
 }
 
-/** LoadFrame_Process @0x6d8cc one loadWhat worth of resource work, then
+/* LoadFrame_Process @0x6d8cc one loadWhat worth of resource work, then
  *  _loadWhat=0 + Finalize @0x6d7e0. `flags` = { isTitleToMenu, bInGame,
  *  countOnChar }. Returns { state, actions, finalized, renderBlack, loadStep }.
  *
@@ -179,6 +226,11 @@ export function setLoadWhat(state, n) {
  *  (skip GameFrame_ReleaseRes); otherwise ReleaseRes + changeFreeRes. Finalize
  *  nf3 (main menu) opens the menu only when NOT in-game OR more than 2
  *  characters are on (the _bInGame / _countOnChar<=2 guard). */
+/**
+ * @param {any} state
+ * @param {any} flags
+ * @returns {any}
+ */
 export function processLoadFrame(state, flags = {}) {
   require(state.loadWhat >= 0, 'bad LoadFrame state');
   const lw = state.loadWhat;
@@ -190,7 +242,7 @@ export function processLoadFrame(state, flags = {}) {
       actions.push('GameFrame_ReleaseRes', 'GameFrame_changeFreeRes');
     }
   } else {
-    for (const a of (ROP3_LOADWHAT_PROCESS[lw] || [])) actions.push(a);
+    for (const a of (/** @type {any} */ (ROP3_LOADWHAT_PROCESS)[lw] || [])) actions.push(a);
   }
   const finalized = finalizeLoadFrame(state, flags);
   // Process ALWAYS ends by clearing _loadWhat and calling Finalize (0x6d954..),
@@ -203,11 +255,16 @@ export function processLoadFrame(state, flags = {}) {
   };
 }
 
-/** LoadFrame_Finalize @0x6d7e0: pick the next element from nextFrame. nf3 is
+/* LoadFrame_Finalize @0x6d7e0: pick the next element from nextFrame. nf3 is
  *  the guarded main-menu open. Returns { element, opened, guarded, actions }. */
+/**
+ * @param {any} state
+ * @param {any} flags
+ * @returns {any}
+ */
 export function finalizeLoadFrame(state, flags = {}) {
   const nf = state.nextFrame;
-  const element = ROP3_NEXTFRAME_ELEMENT[nf] ?? null;
+  const element = /** @type {any} */ (ROP3_NEXTFRAME_ELEMENT)[nf] ?? null;
   const actions = [];
   let opened = true;
   let guarded = false;

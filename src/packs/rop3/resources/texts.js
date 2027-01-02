@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) shell text banks — the `t/` reader.
+// @ts-check
+/* GAME-PACK 3 (RoP3) shell text banks — the `t/` reader.
  *
  *  Every shell string (start menu rows, the Yes/No + save-modal messages, the
  *  in-game menu rows, the staff roll) lives in a `t/T_*` record. The framing is
@@ -36,7 +37,7 @@ import { decodeCp949 } from '../../../platform/primitives/cp949.js';
 
 export const TEXT_FRAMING = '[u16 totalSize][u16 count][u16 offsets[count]][NUL CP949 to exact EOF]';
 
-/** The RoP3 Text_getText bank number -> record name (catalogs3.js @0x8f49c). */
+/* The RoP3 Text_getText bank number -> record name (catalogs3.js @0x8f49c). */
 export const ROP3_TEXT_BANK_RECORDS = Object.freeze({
   0: 't/T_SYS',
   1: 't/T_GM',
@@ -61,14 +62,85 @@ export const ROP3_FONT_IDENTITY_TO_ROP2 = Object.freeze({
   't/HCT': 'b32de095dbae10a2de31939014f2c9b33059b92aa9108db1873f818f3f11e44c',
 });
 
+/**
+ * @param {any} bytes
+ * @param {any} what
+ * @returns {any}
+ */
 function decodeCP949(bytes, what) {
   return decodeCp949(bytes, { fatal: true, what, prefix: 'rop3 texts' });
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} pos
+ * @param {any} msg
+ * @returns {any}
+ */
 function fail(bytes, pos, msg) {
-  const error = new Error(`rop3 texts: ${msg}${pos >= 0 ? ` at byte ${pos}/${bytes ? bytes.length : '?'}` : ''}`);
+  const error = /** @type {any} */ (new Error(`rop3 texts: ${msg}${pos >= 0 ? ` at byte ${pos}/${bytes ? bytes.length : '?'}` : ''}`));
   error.pos = pos;
   return error;
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} start
+ * @returns {any}
+ */
+function findNul(bytes, start) {
+  for (let p = start; p < bytes.length; p += 1) {
+    if (bytes[p] === 0) return p;
+  }
+  return -1;
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} count
+ * @returns {any}
+ */
+function readTextOffsets(bytes, count) {
+  const offsets = new Array(count);
+  for (let i = 0; i < count; i += 1) offsets[i] = bytes[4 + 2 * i] | (bytes[5 + 2 * i] << 8);
+  return offsets;
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} offsets
+ * @param {any} tableEnd
+ * @param {any} label
+ * @returns {any}
+ */
+function validateTextEntries(bytes, offsets, tableEnd, label) {
+  let prevEnd = -1;
+  for (let i = 0; i < offsets.length; i += 1) {
+    const o = offsets[i];
+    if (!(o >= tableEnd && o < bytes.length)) throw fail(bytes, o, `${label}: entry ${i} offset ${o} out of range`);
+    if (i > 0 && o !== prevEnd + 1) {
+      throw fail(bytes, o, `${label}: entry ${i} not contiguous (starts ${o}, previous NUL at ${prevEnd})`);
+    }
+    const nul = findNul(bytes, o);
+    if (nul < 0) throw fail(bytes, o, `${label}: entry ${i} has no NUL terminator`);
+    prevEnd = nul;
+  }
+  return prevEnd;
+}
+
+/**
+ * @param {any} bytes
+ * @param {any} offsets
+ * @param {any} label
+ * @returns {any}
+ */
+function decodeTextEntries(bytes, offsets, label) {
+  const entries = new Array(offsets.length);
+  for (let i = 0; i < offsets.length; i += 1) {
+    const o = offsets[i];
+    entries[i] = decodeCP949(bytes.subarray(o, findNul(bytes, o)), `${label} entry ${i}`);
+  }
+  return entries;
 }
 
 /**
@@ -77,55 +149,48 @@ function fail(bytes, pos, msg) {
  * disagreement throws with both real numbers. Returns
  * `{ name, size, count, entries:[string], byteLength, exactEof:true }`.
  */
+/**
+ * @param {any} bytes
+ * @param {any} _
+ * @returns {any}
+ */
 export function decodeTextBank(bytes, { name = '', expectCount = null } = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('rop3 texts: bytes must be a Uint8Array');
-  if (bytes.length < 4) throw fail(bytes, 0, `${name || 'bank'}: shorter than the 4-byte header`);
+  const label = name || 'bank';
+  if (bytes.length < 4) throw fail(bytes, 0, `${label}: shorter than the 4-byte header`);
   const totalSize = bytes[0] | (bytes[1] << 8);
   const count = bytes[2] | (bytes[3] << 8);
   if (totalSize !== bytes.length) {
-    throw fail(bytes, 0, `${name || 'bank'}: declared totalSize ${totalSize} != record length ${bytes.length}`);
+    throw fail(bytes, 0, `${label}: declared totalSize ${totalSize} != record length ${bytes.length}`);
   }
-  if (count < 0) throw fail(bytes, 2, `${name || 'bank'}: negative count ${count}`);
+  if (count < 0) throw fail(bytes, 2, `${label}: negative count ${count}`);
   if (expectCount !== null && count !== expectCount) {
-    throw fail(bytes, 2, `${name || 'bank'}: count ${count} != expected ${expectCount}`);
+    throw fail(bytes, 2, `${label}: count ${count} != expected ${expectCount}`);
   }
   const tableEnd = 4 + 2 * count;
   if (tableEnd > bytes.length) {
-    throw fail(bytes, 4, `${name || 'bank'}: offset table (${count} u16) runs past the record`);
+    throw fail(bytes, 4, `${label}: offset table (${count} u16) runs past the record`);
   }
-  const offsets = new Array(count);
-  for (let i = 0; i < count; i += 1) offsets[i] = bytes[4 + 2 * i] | (bytes[5 + 2 * i] << 8);
+  const offsets = readTextOffsets(bytes, count);
   if (count > 0 && offsets[0] !== tableEnd) {
-    throw fail(bytes, 4, `${name || 'bank'}: first string at ${offsets[0]} != offset-table end ${tableEnd}`);
+    throw fail(bytes, 4, `${label}: first string at ${offsets[0]} != offset-table end ${tableEnd}`);
   }
-  let prevEnd = -1;
-  for (let i = 0; i < count; i += 1) {
-    const o = offsets[i];
-    if (!(o >= tableEnd && o < bytes.length)) throw fail(bytes, o, `${name || 'bank'}: entry ${i} offset ${o} out of range`);
-    if (i > 0 && o !== prevEnd + 1) {
-      throw fail(bytes, o, `${name || 'bank'}: entry ${i} not contiguous (starts ${o}, previous NUL at ${prevEnd})`);
-    }
-    let nul = -1;
-    for (let p = o; p < bytes.length; p += 1) { if (bytes[p] === 0) { nul = p; break; } }
-    if (nul < 0) throw fail(bytes, o, `${name || 'bank'}: entry ${i} has no NUL terminator`);
-    prevEnd = nul;
-  }
+  const prevEnd = validateTextEntries(bytes, offsets, tableEnd, label);
   if (count > 0 && prevEnd !== bytes.length - 1) {
-    throw fail(bytes, prevEnd, `${name || 'bank'}: last string ends at ${prevEnd}, not the final byte ${bytes.length - 1}`);
+    throw fail(bytes, prevEnd, `${label}: last string ends at ${prevEnd}, not the final byte ${bytes.length - 1}`);
   }
-  const entries = new Array(count);
-  for (let i = 0; i < count; i += 1) {
-    const o = offsets[i];
-    let nul = o;
-    while (nul < bytes.length && bytes[nul] !== 0) nul += 1;
-    entries[i] = decodeCP949(bytes.subarray(o, nul), `${name || 'bank'} entry ${i}`);
-  }
+  const entries = decodeTextEntries(bytes, offsets, label);
   return {
     name, size: totalSize, count, entries: Object.freeze(entries), byteLength: bytes.length, exactEof: true,
   };
 }
 
 /** Entry text by id; throws (never returns '') on a missing/empty-lookup id. */
+/**
+ * @param {any} bank
+ * @param {any} id
+ * @returns {any}
+ */
 export function getText(bank, id) {
   if (!bank || !Array.isArray(bank.entries)) throw new TypeError('rop3 texts: getText expects a decoded bank');
   if (!Number.isInteger(id) || id < 0 || id >= bank.entries.length) {
@@ -135,11 +200,15 @@ export function getText(bank, id) {
 }
 
 /** Decode every staged shell bank (from a `shell-records.json` handle). */
+/**
+ * @param {any} shellRecordsJson
+ * @returns {any}
+ */
 export function loadShellTexts(shellRecordsJson) {
   if (!shellRecordsJson || shellRecordsJson.format !== 'roomofprey3-shell-records-v1' || !shellRecordsJson.records) {
     throw new Error('rop3 texts: unexpected shell-records.json');
   }
-  const banks = {};
+  const banks = /** @type {Record<string, any>} */ ({});
   for (const [name, count] of Object.entries(ROP3_SHELL_TEXT_BANKS)) {
     const rec = shellRecordsJson.records[name];
     if (!rec || typeof rec.payloadHex !== 'string') throw new RangeError(`rop3 texts: shell-records.json has no ${name}`);
@@ -151,8 +220,12 @@ export function loadShellTexts(shellRecordsJson) {
     framing: TEXT_FRAMING,
     banks,
     /** Text_getText(bankNumber, id): resolve by native bank number. */
+        /**
+     * @param {any} bankNumber
+     * @param {any} id
+     */
     text(bankNumber, id) {
-      const record = ROP3_TEXT_BANK_RECORDS[bankNumber];
+      const record = /** @type {any} */ (ROP3_TEXT_BANK_RECORDS)[bankNumber];
       if (!record || !banks[record]) {
         throw new RangeError(`rop3 texts: no staged bank for Text_getText number ${String(bankNumber)}`);
       }

@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host art bundle, item-leaf tables,
  * native run-record projection/import and the native-fault latch.
  *
@@ -41,7 +42,7 @@ function pack3Of(c) {
  */
 function parseStagedSprite(raw) {
   return parseSpriteRecord3(
-    Uint8Array.from(String(raw.payloadHex).match(/../g) ?? [], (h) => Number.parseInt(h, 16)),
+    Uint8Array.from(String(raw.payloadHex).match(/../g) ?? [], /** @param {any} h @returns {any} */ (h) => Number.parseInt(h, 16)),
     raw.name,
   );
 }
@@ -54,7 +55,7 @@ function parseStagedSprite(raw) {
  * @returns {any}
  */
 function requireSpritePayload(pack3, name) {
-  const raw = (pack3.spritesJson?.sprites ?? []).find((item) => item.name === name && item.payloadHex);
+  const raw = (pack3.spritesJson?.sprites ?? []).find(/** @param {any} item @returns {any} */ (item) => item.name === name && item.payloadHex);
   if (!raw) throw new Error(`rop3 host art: missing sprite payload ${name}`);
   return raw;
 }
@@ -76,9 +77,9 @@ function buildRop3ItemDataImpl(c) {
   const content = c.rop3?.pack3?.contentJson;
   if (!content || !Array.isArray(content.items) || !Array.isArray(content.recipes)) return null;
   c.state.art.itemData = {
-    itemById: new Map(content.items.map((row) => [row.id, row])),
-    recipeById: new Map(content.recipes.map((row) => [row.id, row])),
-    disasmById: new Map((content.disassembly ?? []).map((row) => [row.id, row])),
+    itemById: new Map(content.items.map(/** @param {any} row @returns {any} */ (row) => [row.id, row])),
+    recipeById: new Map(content.recipes.map(/** @param {any} row @returns {any} */ (row) => [row.id, row])),
+    disasmById: new Map((content.disassembly ?? []).map(/** @param {any} row @returns {any} */ (row) => [row.id, row])),
   };
   return c.state.art.itemData;
 }
@@ -111,7 +112,7 @@ async function loadRoP3RecordImagesImpl(c, name) {
   if (!record) throw new Error(`rop3 host art: missing manifest record ${name}`);
   const ids = record.imageIds ?? [];
   if (ids.length === 0) throw new Error(`rop3 host art: ${name} has no images`);
-  return Promise.all(ids.map((id) => {
+  return Promise.all(ids.map(/** @param {any} id @returns {any} */ (id) => {
     const image = pack3.manifest.imageById.get(id);
     if (!image) throw new Error(`rop3 host art: ${name} child has no image`);
     return c.renderer.loadImage(image.src, image.format);
@@ -138,7 +139,7 @@ function rop3StimerImageImpl(c) {
   if (!c.state.art.stimerArt && !c.state.art.stimerArtLoading) {
     c.state.art.stimerArtLoading = true;
     loadRoP3RecordImageImpl(c, 'i/IMG_STIMER')
-      .then((im) => {
+      .then(/** @param {any} im @returns {any} */ (im) => {
         c.state.art.stimerArt = im;
       })
       .catch(() => {
@@ -252,11 +253,11 @@ function ensureRoP3HostArtImpl(c) {
   if (c.state.art.hostArt) return Promise.resolve(c.state.art.hostArt);
   if (!c.state.art.hostArtPromise) {
     c.state.art.hostArtPromise = buildRoP3HostArtImpl(c)
-      .then((art) => {
+      .then(/** @param {any} art @returns {any} */ (art) => {
         c.state.art.hostArt = art;
         return art;
       })
-      .catch((error) => {
+      .catch(/** @param {any} error @returns {any} */ (error) => {
         c.state.art.hostArtPromise = null;
         throw error;
       });
@@ -401,8 +402,8 @@ function landRoP3RunBanks(g, rec) {
 }
 
 /**
- * Land the persisted dg_u scalar cells (loadDGameData @0x4df00/@0x4df80/
- * @0x4dfac writes).
+ * Land the persisted dg_u scalar cells (loadDGameData 0x4df00/0x4df80/
+ * 0x4dfac writes).
  * @param {any} g
  * @param {any} rec
  * @returns {void}
@@ -420,7 +421,7 @@ function landRoP3RunScalars(g, rec) {
 
 /**
  * Mode-2 restart item bag: only the it_e bag lands, filtered to the coll
- * rewards (initItemData @0x4d5a4 -> @0x69680).
+ * rewards (initItemData 0x4d5a4 -> 0x69680).
  * @param {any} g
  * @param {any} decoded
  * @returns {void}
@@ -431,7 +432,7 @@ function landRoP3CollItemBag(g, decoded) {
 }
 
 /**
- * Continue-mode item bag: Item_setSaveData @0x6a10c restores the record
+ * Continue-mode item bag: Item_setSaveData 0x6a10c restores the record
  * wholesale.
  * @param {any} g
  * @param {any} decoded
@@ -443,8 +444,8 @@ function landRoP3SavedItemBag(g, decoded) {
 }
 
 /**
- * Apply the native mode-0 flag cells (StartMenu_initVal @0x8ef58 ->
- * loadDGameData(0) @0x4dea0): only +0x29/+0x58/+0x49 are restored.
+ * Apply the native mode-0 flag cells (StartMenu_initVal 0x8ef58 ->
+ * loadDGameData(0) 0x4dea0): only +0x29/+0x58/+0x49 are restored.
  * @param {any} g
  * @param {any} rec
  * @returns {void}
@@ -460,7 +461,7 @@ function applyRoP3Mode0FrameState(g, rec) {
 
 /**
  * Arm a loaded timer PAUSED with a fresh elapsed; the stored limit is the
- * REMAINING time (GameFrame_loadTimer @0x5024c / loadRTimer @0x4ff0c).
+ * REMAINING time (GameFrame_loadTimer 0x5024c / loadRTimer 0x4ff0c).
  * @param {any} t
  * @param {any} limitMs
  * @param {number} style
@@ -477,7 +478,7 @@ function armRoP3LoadedTimer(t, limitMs, style) {
 
 /**
  * Continue-mode timer restore: the frame flag cells plus the two armed
- * timers (loadDGameData(1) @0x4df00/@0x4df18/@0x4df34 then loadTimer and
+ * timers (loadDGameData(1) 0x4df00/0x4df18/0x4df34 then loadTimer and
  * loadRTimer).
  * @param {any} g
  * @param {any} rec
@@ -496,10 +497,11 @@ function applyRoP3LoadedTimers(g, rec) {
  * continue/restart shape; `mode0` selects the title-side dg_u path.
  * @param {any} c
  * @param {any} decoded
- * @param {{ full?: boolean, mode0?: boolean }} [options]
+ * @param {any} __opts
  * @returns {void}
  */
-function importRoP3RunRecordImpl(c, decoded, { full, mode0 = false } = {}) {
+function importRoP3RunRecordImpl(c, decoded, __opts) {
+  const { full, mode0 = false } = __opts ?? {};
   const g = c.rop3.session.game;
   // kg_h persistent meta lands in BOTH modes (native loadKGameData
   // @0x4dcb8 runs on continue AND on restart-keep-meta): onto the keys
@@ -553,7 +555,7 @@ function importRoP3RunRecordImpl(c, decoded, { full, mode0 = false } = {}) {
  */
 function rop3HaltNativeFaultImpl(c, error) {
   c.state.session.nativeFaulted = true;
-  const msg = String(error?.message ?? error);
+  const msg = String((/** @type {any} */ (error))?.message ?? error);
   c.canvas.dataset.rop3HostError = msg;
   c.canvas.dataset.rop3SoftkeyError = msg;
   c.canvas.dataset.rop3State = 'faulted';
@@ -572,11 +574,11 @@ export function createRop3ArtSavesHost(c) {
     /** @returns {any} */
     buildRop3ItemData: () => buildRop3ItemDataImpl(c),
     /** @param {string} name @returns {Promise<any>} */
-    loadRoP3RecordImage: (name) => loadRoP3RecordImageImpl(c, name),
+    loadRoP3RecordImage: /** @param {any} name @returns {any} */ (name) => loadRoP3RecordImageImpl(c, name),
     /** @param {string} name @returns {Promise<any[]>} */
-    loadRoP3RecordImages: (name) => loadRoP3RecordImagesImpl(c, name),
+    loadRoP3RecordImages: /** @param {any} name @returns {any} */ (name) => loadRoP3RecordImagesImpl(c, name),
     /** @param {string} name @returns {any} */
-    loadRoP3SpriteRecord: (name) => loadRoP3SpriteRecordImpl(c, name),
+    loadRoP3SpriteRecord: /** @param {any} name @returns {any} */ (name) => loadRoP3SpriteRecordImpl(c, name),
     /** @returns {any} */
     rop3StimerImage: () => rop3StimerImageImpl(c),
     /** @returns {Promise<any>} */
@@ -588,9 +590,9 @@ export function createRop3ArtSavesHost(c) {
     /** @returns {any} */
     projectRoP3RunRecord: () => projectRoP3RunRecordImpl(c),
     /** @param {any} decoded @param {{ full?: boolean, mode0?: boolean }} [options] @returns {void} */
-    importRoP3RunRecord: (decoded, options) => importRoP3RunRecordImpl(c, decoded, options),
+    importRoP3RunRecord: /** @param {any} decoded @param {any} options @returns {any} */ (decoded, options) => importRoP3RunRecordImpl(c, decoded, options),
     /** @param {any} error @returns {void} */
-    rop3HaltNativeFault: (error) => rop3HaltNativeFaultImpl(c, error),
+    rop3HaltNativeFault: /** @param {any} error @returns {any} */ (error) => rop3HaltNativeFaultImpl(c, error),
   };
   Object.assign(c, api);
   if (c.rop3?.pack3?.contentJson) c.buildRop3ItemData();

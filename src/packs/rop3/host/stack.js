@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Pack-3 (`검은방 3` / Room of Prey 3) host stack installer.
  *

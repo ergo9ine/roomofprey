@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * RoP3 QuickMenu — the HUD '3' item bag (GameFrame_KeyProc @0x5111c
  * QuickMenu_OnMsgOpen(1, 1)): the eight-state machine (_quick @0xbf2a0),
  * its key / touch handlers and the per-frame draw list, pinned to
@@ -28,34 +29,34 @@
 
 import { isRoP3PatchEnabled, fireRoP3Patch, applyRoP3Patch } from '../core/patches/policy.js';
 
-const s8 = (v) => (v << 24) >> 24;
-const s16 = (v) => (v << 16) >> 16;
+const s8 = (/** @type {any} */ v) => (v << 24) >> 24;
+const s16 = (/** @type {any} */ v) => (v << 16) >> 16;
 
-export const ROP3_QM_SPECIAL_ITEMS = Object.freeze([0, 0x36, 0x3b, 0x3c, 0x3d]); // @0x897a0..0x897c8 / @0x87e20..0x87e50
+export const /** @type {any} */ ROP3_QM_SPECIAL_ITEMS = Object.freeze([0, 0x36, 0x3b, 0x3c, 0x3d]); // @0x897a0..0x897c8 / @0x87e20..0x87e50
 const BAG = 16;
 
-/** Item_getItem @0x69560 (_bag[i]) / Item_getCountAll @0x69584 (dense until -1). */
-const itemAt = (q, i) => (Number.isInteger(i) && i >= 0 && i < BAG ? q.bag[i] : -1);
-export function rop3QmCount(q) {
+/* Item_getItem @0x69560 (_bag[i]) / Item_getCountAll @0x69584 (dense until -1). */
+const itemAt = (/** @type {any} */ q, /** @type {any} */ i) => (Number.isInteger(i) && i >= 0 && i < BAG ? q.bag[i] : -1);
+export function rop3QmCount(/** @type {any} */ q) {
   let n = 0;
   while (n < BAG && q.bag[n] !== -1) n += 1;
   return n;
 }
-/** MenuFrame_shiftCurSel3 @0x772e8: '6' / -4 step +1, anything else -1, mod n. */
-function shift3(cur, n, key) {
+/* MenuFrame_shiftCurSel3 @0x772e8: '6' / -4 step +1, anything else -1, mod n. */
+function shift3(/** @type {any} */ cur, /** @type {any} */ n, /** @type {any} */ key) {
   const v = key === 0x36 || key === -4 ? cur + 1 : cur - 1 + n;
   return s16(n === 0 ? v : v % n); // __aeabi_idivmod by 0 leaves the dividend (empty-bag Pass edge)
 }
-/** MenuFrame_shiftRow @0x7784c over a one-column menu (-1/'2' up, -2/'8' down). */
-function shiftRow(cur, n, key) {
+/* MenuFrame_shiftRow @0x7784c over a one-column menu (-1/'2' up, -2/'8' down). */
+function shiftRow(/** @type {any} */ cur, /** @type {any} */ n, /** @type {any} */ key) {
   if (key === -1 || key === 0x32) return cur >= 1 ? cur - 1 : n - 1;
   if (key === -2 || key === 0x38) return cur < n - 1 ? cur + 1 : 0;
   return cur;
 }
 
-/** QuickMenu_getItemIdx @0x86414: base (_quick+0 in Merge, +2 otherwise),
+/* QuickMenu_getItemIdx @0x86414: base (_quick+0 in Merge, +2 otherwise),
  *  +1 while the carousel animates, one +-16 wrap. */
-function getItemIdx(q, off) {
+function getItemIdx(/** @type {any} */ q, /** @type {any} */ off) {
   let base = q.state === 2 ? q.cur0 : q.sel;
   if (q.anim === -1 || q.anim === 1) base += 1;
   let idx = s16(base + off);
@@ -64,9 +65,9 @@ function getItemIdx(q, off) {
   return idx;
 }
 
-/** QuickMenu_setState @0x87ef0. `ctx.disasmOf(item)` = ItemData_getDisAsmIdx
+/* QuickMenu_setState @0x87ef0. `ctx.disasmOf(item)` = ItemData_getDisAsmIdx
  *  (d/ item row column 6). Returns the call trace. */
-export function rop3QmSetState(q, state, full, ctx, calls = []) {
+export function rop3QmSetState(/** @type {any} */ q, /** @type {any} */ state, /** @type {any} */ full, /** @type {any} */ ctx, /** @type {any} */ calls = []) {
   q.loop = 0;
   q.state = state;
   let held;
@@ -104,10 +105,10 @@ export function rop3QmSetState(q, state, full, ctx, calls = []) {
   return calls;
 }
 
-/** QuickMenu_OnMsgOpen(a0, a1) @0x89dbc (the room cursor must be visible
+/* QuickMenu_OnMsgOpen(a0, a1) @0x89dbc (the room cursor must be visible
  *  and not in type 2 — @0x89de0..0x89df4). */
-export function rop3QmOpen(q, a0, a1, ctx) {
-  const calls = [];
+export function rop3QmOpen(/** @type {any} */ q, /** @type {any} */ a0, /** @type {any} */ a1, /** @type {any} */ ctx) {
+  const /** @type {any} */ calls = [];
   if (a0) {
     calls.push(['GameData_incInvenCnt'], ['Item_InitTemp']);
     if (q.cursorItem === -1) {
@@ -124,13 +125,13 @@ export function rop3QmOpen(q, a0, a1, ctx) {
   return calls;
 }
 
-/** QuickMenu_Close @0x87e90: the selected item becomes the cursor item. */
-function close(q, calls) {
+/* QuickMenu_Close @0x87e90: the selected item becomes the cursor item. */
+function close(/** @type {any} */ q, /** @type {any} */ calls) {
   if (rop3QmCount(q) > 0 && itemAt(q, q.sel) !== -1) calls.push(['Cursor_changeItem', itemAt(q, q.sel), q.sel]);
   calls.push(['GameFrame_SetElementFunc']);
 }
 
-function pushQmNoticeTail(q, ctx, calls) {
+function pushQmNoticeTail(/** @type {any} */ q, /** @type {any} */ ctx, /** @type {any} */ calls) {
   // ORIGINAL-BUG P3-S06-06: the high-id disassembly path reads bag[-1]
   // through the signed ItemData_getItemIdxDisAsm result, then the final
   // notice tail unconditionally re-arms bag[count-1].
@@ -152,8 +153,8 @@ function pushQmNoticeTail(q, ctx, calls) {
   calls.push(['Cursor_setItemCursor', itemAt(q, last), last], ['EventMgr_closeEvtPopup'], ['GameFrame_SetElementFunc']);
 }
 
-/** QuickMenu_PassKey @0x8919c (case 3 extracted from rop3QmKey). */
-function rop3QmPassKey(q, key, ctx, calls) {
+/* QuickMenu_PassKey @0x8919c (case 3 extracted from rop3QmKey). */
+function rop3QmPassKey(/** @type {any} */ q, /** @type {any} */ key, /** @type {any} */ ctx, /** @type {any} */ calls) {
   const lr = key === -4 || key === -3 || key === 0x34 || key === 0x36;
   if (key === -16) rop3QmSetState(q, 0, 0, ctx, calls);
   else if (key === -1 || key === -2 || key === 0x32 || key === 0x38) {
@@ -171,65 +172,101 @@ function rop3QmPassKey(q, key, ctx, calls) {
   }
 }
 
-/** QuickMenu_KeyPressed @0x89a4c. `nt` = EventMgr_isNtPopup (the item notice
- *  popup over the bag). */
-export function rop3QmKey(q, key, ctx) {
-  const calls = [];
-  if (ctx.nt) {
-    // @0x89aa0: OK / -16 under the notice popup -> Item_checkGetItemList; when
-    // the get-list is drained (0) the last bag item becomes the cursor item,
-    // the popup closes and the room resumes (@0x89b18..0x89b60).
-    if (key === -5 || key === 0x35 || key === -16) {
-      calls.push(['Item_checkGetItemList']);
-      if (!(ctx.checkGetItemList?.() ?? 0)) pushQmNoticeTail(q, ctx, calls);
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function rop3QmKeyNotice(arg) {
+  const { q, key, ctx, calls } = arg;
+  // @0x89aa0: OK / -16 under the notice popup -> Item_checkGetItemList; when
+  // the get-list is drained (0) the last bag item becomes the cursor item,
+  // the popup closes and the room resumes (@0x89b18..0x89b60).
+  if (key === -5 || key === 0x35 || key === -16) {
+    calls.push(['Item_checkGetItemList']);
+    if (!(ctx.checkGetItemList?.() ?? 0)) pushQmNoticeTail(q, ctx, calls);
+  }
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function rop3QmKeyState0(arg) {
+  const { q, key, ctx, calls, lr } = arg;
+  if (key === -16 || key === -1 || key === 0x32) rop3QmSetState(q, 1, 0, ctx, calls);
+  else if (lr) q.menuCur = shift3(q.menuCur, 3, key === -3 || key === 0x34 ? -3 : -4);
+  else if (key === -5 || key === 0x35) {
+    if (q.menuCur === 0) calls.push(['Item_processItemDisAsm', q.disasm, q.sel]);
+    else if (q.menuCur === 1) { if (itemAt(q, q.sel) !== -1) rop3QmSetState(q, 2, 0, ctx, calls); }
+    else if (q.menuCur === 2) {
+      const it = itemAt(q, q.sel);
+      if (q.chars === 0) rop3QmSetState(q, 7, 0, ctx, calls);
+      else if (ROP3_QM_SPECIAL_ITEMS.includes(it)) rop3QmSetState(q, 6, 0, ctx, calls);
+      else rop3QmSetState(q, 3, 0, ctx, calls);
     }
+  }
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function rop3QmKeyState1(arg) {
+  const { q, key, ctx, calls, lr } = arg;
+  if (key === -16 || key === 0x33) calls.push(['Cursor_changeHandCursor'], ['GameFrame_SetElementFunc']);
+  else if (lr) {
+    q.anim = key === -3 || key === 0x34 ? -1 : 1;
+    q.sel = shift3(q.sel, 16, key);
+  } else if (key === -5 || key === 0x35) {
+    const it = itemAt(q, q.sel);
+    if (rop3QmCount(q) > 0 && it !== -1) {
+      calls.push(['Cursor_changeItem', it, q.sel]); // QuickMenu_changeItemOccurEvt @0x87e10
+      if (ROP3_QM_SPECIAL_ITEMS.includes(it)) calls.push(['_isItemEventOccur', 1]);
+    } else {
+      calls.push(['GameData_initUseChar'], ['Cursor_setCursorMot', 0, 0, 0], ['Cursor_setItemCursor', -1, 0]);
+    }
+    close(q, calls);
+  } else if (key === -2 || key === 0x38) {
+    if (rop3QmCount(q) > 0 && itemAt(q, q.sel) !== -1) rop3QmSetState(q, 0, 0, ctx, calls);
+  }
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function rop3QmKeyState2(arg) {
+  const { q, key, ctx, calls, lr } = arg;
+  if (key === -16 || key === -1 || key === 0x32) rop3QmSetState(q, 0, 0, ctx, calls);
+  else if (lr) {
+    q.anim = key === -3 || key === 0x34 ? -1 : 1;
+    q.cur0 = shift3(q.cur0, 16, key);
+  } else if (key === -5 || key === 0x35) {
+    if (q.held6 !== q.cur0 && itemAt(q, q.cur0) !== -1) {
+      q.partner = itemAt(q, q.cur0);
+      calls.push(['Item_processItemMerge', itemAt(q, q.cur0)]);
+    }
+  }
+}
+
+/* QuickMenu_KeyPressed @0x89a4c. `nt` = EventMgr_isNtPopup (the item notice
+ *  popup over the bag). */
+export function rop3QmKey(/** @type {any} */ q, /** @type {any} */ key, /** @type {any} */ ctx) {
+  const /** @type {any} */ calls = [];
+  if (ctx.nt) {
+    rop3QmKeyNotice({ q, key, ctx, calls });
     return calls;
   }
   const lr = key === -4 || key === -3 || key === 0x34 || key === 0x36;
   switch (q.state) {
     case 0: // QuickMenu_MainKey @0x895b4
-      if (key === -16 || key === -1 || key === 0x32) rop3QmSetState(q, 1, 0, ctx, calls);
-      else if (lr) q.menuCur = shift3(q.menuCur, 3, key === -3 || key === 0x34 ? -3 : -4);
-      else if (key === -5 || key === 0x35) {
-        if (q.menuCur === 0) calls.push(['Item_processItemDisAsm', q.disasm, q.sel]);
-        else if (q.menuCur === 1) { if (itemAt(q, q.sel) !== -1) rop3QmSetState(q, 2, 0, ctx, calls); }
-        else if (q.menuCur === 2) {
-          const it = itemAt(q, q.sel);
-          if (q.chars === 0) rop3QmSetState(q, 7, 0, ctx, calls);
-          else if (ROP3_QM_SPECIAL_ITEMS.includes(it)) rop3QmSetState(q, 6, 0, ctx, calls);
-          else rop3QmSetState(q, 3, 0, ctx, calls);
-        }
-      }
+      rop3QmKeyState0({ q, key, ctx, calls, lr });
       return calls;
     case 1: // QuickMenu_InvenKey @0x897fc
-      if (key === -16 || key === 0x33) calls.push(['Cursor_changeHandCursor'], ['GameFrame_SetElementFunc']);
-      else if (lr) {
-        q.anim = key === -3 || key === 0x34 ? -1 : 1;
-        q.sel = shift3(q.sel, 16, key);
-      } else if (key === -5 || key === 0x35) {
-        const it = itemAt(q, q.sel);
-        if (rop3QmCount(q) > 0 && it !== -1) {
-          calls.push(['Cursor_changeItem', it, q.sel]); // QuickMenu_changeItemOccurEvt @0x87e10
-          if (ROP3_QM_SPECIAL_ITEMS.includes(it)) calls.push(['_isItemEventOccur', 1]);
-        } else {
-          calls.push(['GameData_initUseChar'], ['Cursor_setCursorMot', 0, 0, 0], ['Cursor_setItemCursor', -1, 0]);
-        }
-        close(q, calls);
-      } else if (key === -2 || key === 0x38) {
-        if (rop3QmCount(q) > 0 && itemAt(q, q.sel) !== -1) rop3QmSetState(q, 0, 0, ctx, calls);
-      }
+      rop3QmKeyState1({ q, key, ctx, calls, lr });
       return calls;
     case 2: // QuickMenu_MergeKey @0x893c8
-      if (key === -16 || key === -1 || key === 0x32) rop3QmSetState(q, 0, 0, ctx, calls);
-      else if (lr) {
-        q.anim = key === -3 || key === 0x34 ? -1 : 1;
-        q.cur0 = shift3(q.cur0, 16, key);
-      } else if (key === -5 || key === 0x35) {
-        if (q.held6 !== q.cur0 && itemAt(q, q.cur0) !== -1) {
-          q.partner = itemAt(q, q.cur0);
-          calls.push(['Item_processItemMerge', itemAt(q, q.cur0)]);
-        }
-      }
+      rop3QmKeyState2({ q, key, ctx, calls, lr });
       return calls;
     case 3: // QuickMenu_PassKey @0x8919c
       rop3QmPassKey(q, key, ctx, calls);
@@ -239,14 +276,14 @@ export function rop3QmKey(q, key, ctx) {
   }
 }
 
-/** The T_D_IG act bands of QuickMenu_checkTouchPoint @0x87af8 (pages set by
+/* The T_D_IG act bands of QuickMenu_checkTouchPoint @0x87af8 (pages set by
  *  setState @0x87f80: 0 -> 3+5, 1 -> 1+2, 2 -> 4+6, 3 -> 8+9, 4..7 -> 7). */
-export const ROP3_QM_TD_PAGES = Object.freeze({ 0: [3, 5], 1: [1, 2], 2: [4, 6], 3: [8, 9], 4: [7], 5: [7], 6: [7], 7: [7] });
+export const /** @type {any} */ ROP3_QM_TD_PAGES = Object.freeze({ 0: [3, 5], 1: [1, 2], 2: [4, 6], 3: [8, 9], 4: [7], 5: [7], 6: [7], 7: [7] });
 
 /** One tap act. Returns the trace: ['MainFrame_KeyPressed', key] injections
  *  or the direct cursor writes. */
 /** ROP3-B27 Pass carousel taps: 15009/15010 arrows, 15011..15015 slots (2=center). */
-function passCarouselTap(q, act, key) {
+function passCarouselTap(/** @type {any} */ q, /** @type {any} */ act, /** @type {any} */ key) {
   if (act === 15009) { key(-3); return; }
   if (act === 15010) { key(-4); return; }
   const pos = act - 15011;
@@ -255,7 +292,7 @@ function passCarouselTap(q, act, key) {
 }
 
 /** QuickMenu pass tap (state 3 extracted from rop3QmTap). */
-function rop3QmPassTap(q, act, key, ctx) {
+function rop3QmPassTap(/** @type {any} */ q, /** @type {any} */ act, /** @type {any} */ key, /** @type {any} */ ctx) {
   if (act >= 15001 && act <= 15006) {
     const lines = 6;
     const row = s8(((q.passCur < lines ? 0 : lines) + ((act + 0x67) & 0xff)) & 0xff);
@@ -271,31 +308,51 @@ function rop3QmPassTap(q, act, key, ctx) {
   }
 }
 
-export function rop3QmTap(q, act, ctx) {
-  const calls = [];
-  const key = (k) => calls.push(['MainFrame_KeyPressed', k]);
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function rop3QmTapBag(arg) {
+  const { q, act, ctx, key } = arg;
+  const st = q.state;
+  if (ctx.nt) { key(-5); return true; }
+  if (act >= 15004 && act <= 15008) { // the five carousel slots
+    const pos = (act + 0x64) & 0xff;
+    if (pos === 2) key(-5);
+    else q.loop = pos - 2; // _iQuickLoopCnt: Quick_checkLoop steps one slot per frame
+    return true;
+  }
+  if (act === 15000) key(-3);
+  else if (act === 15001) key(-4);
+  else if (act === 15002) key(st === 1 ? -2 : -1);
+  else if (act === 15010) key(-16);
+  return true;
+}
+
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function rop3QmTapMain(arg) {
+  const { q, act, ctx, key } = arg;
+  if (ctx.nt) { key(-5); return; }
+  if (act === 15000) key(-1);
+  else if (act >= 15001 && act <= 15003) {
+    const row = s8((act + 0x67) & 0xff);
+    if (q.menuCur !== row) q.menuCur = row; else key(-5);
+  } else if (act === 15004) key(-16);
+}
+
+export function rop3QmTap(/** @type {any} */ q, /** @type {any} */ act, /** @type {any} */ ctx) {
+  const /** @type {any} */ calls = [];
+  const key = (/** @type {any} */ k) => calls.push(['MainFrame_KeyPressed', k]);
   const st = q.state;
   if (st === 1 || st === 2) {
-    if (ctx.nt) { key(-5); return calls; }
-    if (act >= 15004 && act <= 15008) { // the five carousel slots
-      const pos = (act + 0x64) & 0xff;
-      if (pos === 2) key(-5);
-      else q.loop = pos - 2; // _iQuickLoopCnt: Quick_checkLoop steps one slot per frame
-      return calls;
-    }
-    if (act === 15000) key(-3);
-    else if (act === 15001) key(-4);
-    else if (act === 15002) key(st === 1 ? -2 : -1);
-    else if (act === 15010) key(-16);
+    rop3QmTapBag({ q, act, ctx, calls, key });
     return calls;
   }
   if (st === 0) {
-    if (ctx.nt) { key(-5); return calls; }
-    if (act === 15000) key(-1);
-    else if (act >= 15001 && act <= 15003) {
-      const row = s8((act + 0x67) & 0xff);
-      if (q.menuCur !== row) q.menuCur = row; else key(-5);
-    } else if (act === 15004) key(-16);
+    rop3QmTapMain({ q, act, ctx, key });
     return calls;
   }
   if (st === 3) {
@@ -308,13 +365,13 @@ export function rop3QmTap(q, act, ctx) {
 
 /* ------------------------------------------------------------- drawing -- */
 
-const ICON = (x, y, item, pct) => (item < 0 ? null : {
+const ICON = (/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ item, /** @type {any} */ pct) => (item < 0 ? null : {
   kind: 'gbm', record: 'i/MGR_I', child: item, x, y, anchor: 0x12, flip: 0x10, blend: 0, alpha255: rop3Change255Alpha(pct), icon: pct,
 });
-/** DM_change255Alpha @0x3a074: pct*255/100 (smulbb + the /100 magic). */
-export function rop3Change255Alpha(pct) { return Math.trunc((pct * 255) / 100) & 0xff; }
+/* DM_change255Alpha @0x3a074: pct*255/100 (smulbb + the /100 magic). */
+export function rop3Change255Alpha(/** @type {any} */ pct) { return Math.trunc((pct * 255) / 100) & 0xff; }
 
-function cmEff(q, slot, x, y, maxFrame, draws) {
+function cmEff(/** @type {any} */ q, /** @type {any} */ slot, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ maxFrame, /** @type {any} */ draws) {
   const [action, cell] = q.cm[slot];
   const max = s8(maxFrame('CMEFF', action));
   const drawn = s8(cell) < 0 || s8(cell) > max ? 0 : cell;
@@ -322,8 +379,8 @@ function cmEff(q, slot, x, y, maxFrame, draws) {
   q.cm[slot] = [action, max > s8(drawn) ? drawn + 1 : drawn];
 }
 
-/** QuickMenu_drawMainBack @0x88f1c (paper y; -0x5d = settled). */
-function mainBack(q, y, c, draws) {
+/* QuickMenu_drawMainBack @0x88f1c (paper y; -0x5d = settled). */
+function mainBack(/** @type {any} */ q, /** @type {any} */ y, /** @type {any} */ c, /** @type {any} */ draws) {
   const { W, H, CX } = c.lcd;
   const item = itemAt(q, q.state === 2 ? q.cur0 : q.sel);
   draws.push({ kind: 'fillAlpha', x: 0, y: 0, w: W, h: H, pct: 0x1e, color: 0 });
@@ -340,8 +397,8 @@ function mainBack(q, y, c, draws) {
   }
 }
 
-/** QuickMenu_drawInven @0x88a08 (touch arm) + drawItem / drawEmptyCircle. */
-function inven(q, y, mark, c, draws) {
+/* QuickMenu_drawInven @0x88a08 (touch arm) + drawItem / drawEmptyCircle. */
+function inven(/** @type {any} */ q, /** @type {any} */ y, /** @type {any} */ mark, /** @type {any} */ c, /** @type {any} */ draws) {
   const { W, CX } = c.lcd;
   const half = 0x12; const step = 0x24; const centre = 2; const n = 5;
   const x0 = CX - 0x48 - half - 2;
@@ -372,8 +429,8 @@ function inven(q, y, mark, c, draws) {
   if (q.anim !== 0) q.anim = 0; // @0x88ea4: one shifted frame per step
 }
 
-/** QuickMenu_drawArrow @0x88520. */
-function arrow(q, c, draws) {
+/* QuickMenu_drawArrow @0x88520. */
+function arrow(/** @type {any} */ q, /** @type {any} */ c, /** @type {any} */ draws) {
   if (c.nt) return;
   const { CX } = c.lcd;
   if (q.state === 1) {
@@ -383,11 +440,11 @@ function arrow(q, c, draws) {
   }
 }
 
-/** QuickMenu_drawDownMenu @0x88650. */
-function downMenu(q, cur, c, draws) {
+/* QuickMenu_drawDownMenu @0x88650. */
+function downMenu(/** @type {any} */ q, /** @type {any} */ cur, /** @type {any} */ c, /** @type {any} */ draws) {
   if (c.nt) return;
   const { CX } = c.lcd;
-  const xs = [CX - 0x31, CX - 2, CX + 0x2d];
+  const /** @type {any} */ xs = [CX - 0x31, CX - 2, CX + 0x2d];
   for (const x of xs) draws.push({ kind: 'gbm', record: 'i/MGR_QUICK', child: 3, x, y: 0x49, anchor: 0x12 });
   draws.push({ kind: 'gbm', record: 'i/MGR_QUICK', child: 3, x: xs[cur], y: 0x49, anchor: 0x12, flip: 0x10, blend: 7, alpha255: 0xff });
   if (q.state !== 0) {
@@ -401,16 +458,16 @@ function downMenu(q, cur, c, draws) {
   }
 }
 
-function curStateStr(q, c, draws) {
+function curStateStr(/** @type {any} */ q, /** @type {any} */ c, /** @type {any} */ draws) {
   draws.push({ kind: 'hftext', text: c.text(1, q.menuCur + 0xf), x: c.lcd.W - 5, y: 0x24, color: 0xffffff, anchor: 2 });
 }
-function errorText(text, c, draws) {
+function errorText(/** @type {any} */ text, /** @type {any} */ c, /** @type {any} */ draws) {
   draws.push({ kind: 'fillBlendAlpha', x: 0, y: 0x39, w: c.lcd.W, h: 0x17, mode: 3, alpha: 100, color: 0x8d8c8d });
   draws.push({ kind: 'hftext', text, x: c.lcd.CX, y: 0x3e, color: 0xc0b8ac, anchor: 1 });
 }
 
-/** QuickMenu_drawPass @0x88184 (rows of 6 per page, up to index 0xb). */
-function pass(q, c, draws) {
+/* QuickMenu_drawPass @0x88184 (rows of 6 per page, up to index 0xb). */
+function pass(/** @type {any} */ q, /** @type {any} */ c, /** @type {any} */ draws) {
   const { H, CX } = c.lcd;
   const top = H - 0xd9;
   draws.push({ kind: 'sprite', sprite: 'GMP', action: 0x11, dir: 0, cell: 0, x: CX, y: H - 0x77, flags: 0x12 });
@@ -437,14 +494,25 @@ function pass(q, c, draws) {
 }
 
 /**
+ * @param {any} q
+ * @param {any} calls
+ * @returns {any}
+ */
+function quickMenuLoopStep(q, calls) {
+  if (q.loop > 0) { calls.push(['MainFrame_KeyPressed', -4]); q.loop -= 1; return true; } // Quick_checkLoop @0x867e0
+  if (q.loop < 0) { calls.push(['MainFrame_KeyPressed', -3]); q.loop += 1; return true; }
+  return false;
+}
+
+/*
  * QuickMenu_Render @0x89b6c over the room (Map_drawMap(0)). `c` = { lcd,
  * nt, maxFrame, text(bank, id), itemName, itemDsc, charAt(i), charName,
  * charJob }. Mutates q (anim, init8, loop, CMEff cells) and returns
  * { draws, calls } (calls = the Quick_checkLoop key injections).
  */
-export function describeRoP3QuickMenu(q, c) {
-  const draws = [];
-  const calls = [];
+export function describeRoP3QuickMenu(/** @type {any} */ q, /** @type {any} */ c) {
+  const /** @type {any} */ draws = [];
+  const /** @type {any} */ calls = [];
   const st = q.state;
   if (st === 1) {
     let y = -0x5d;
@@ -464,15 +532,17 @@ export function describeRoP3QuickMenu(q, c) {
     curStateStr(q, c, draws);
     pass(q, c, draws);
   } else {
-    const text = st === 4 ? c.text(1, 9) : st === 5 ? c.text(1, 8) : st === 7 ? c.text(3, 0xd) : c.text(1, 0xa);
+    let /** @type {any} */ text;
+    if (st === 4) text = c.text(1, 9);
+    else if (st === 5) text = c.text(1, 8);
+    else if (st === 7) text = c.text(3, 0xd);
+    else text = c.text(1, 0xa);
     mainBack(q, -0x5d, c, draws);
     inven(q, 0xf, -2, c, draws);
     errorText(text, c, draws);
     curStateStr(q, c, draws);
   }
   if (q.init8 && q.frame > 2) q.init8 = 0;
-  let loopConsumed = false;
-  if (q.loop > 0) { calls.push(['MainFrame_KeyPressed', -4]); q.loop -= 1; loopConsumed = true; } // Quick_checkLoop @0x867e0
-  else if (q.loop < 0) { calls.push(['MainFrame_KeyPressed', -3]); q.loop += 1; loopConsumed = true; }
+  const loopConsumed = quickMenuLoopStep(q, calls);
   return { draws, calls, loopConsumed };
 }

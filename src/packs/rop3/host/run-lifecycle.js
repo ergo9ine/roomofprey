@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host lane: terminal surfaces, the
  * EventMgr touch latch, the audio drain, opening/landing staging, the
  * main-menu handoff and the native run start.
@@ -114,7 +115,7 @@ function ensureRoP3CreditsMount(c) {
 
 /**
  * True while any EventMgr touch slot still holds a positive signed X (the
- * replacement gate MainFrame_setTouchPoint @0x6e11c..@0x6e120 applies).
+ * replacement gate MainFrame_setTouchPoint 0x6e11c..0x6e120 applies).
  * @param {any} c
  * @returns {boolean}
  */
@@ -162,8 +163,8 @@ function consumeRop3SkipTouch(c) {
 
 /**
  * Consume the latched EventMgr touch point.
- * MainFrame_isTouchState @0x6e198 (0x6e1bc..0x6e1c4) returns 1 for signed
- * X >= 0 (including X = 0), while MainFrame_setTouchPoint @0x6e11c..0x6e120
+ * MainFrame_isTouchState 0x6e198 (0x6e1bc..0x6e1c4) returns 1 for signed
+ * X >= 0 (including X = 0), while MainFrame_setTouchPoint 0x6e11c..0x6e120
  * rejects replacement only when stored X > 0.
  * @param {any} c
  * @returns {string|null} the applied surface verdict, or null
@@ -224,7 +225,7 @@ function syncRoP3SelectMount(c, snap) {
 /* --------------------------------- audio ---------------------------------- */
 
 /**
- * Scene header music byte (`Map_eventSceneInfo @0x722c0`): the served
+ * Scene header music byte (`Map_eventSceneInfo 0x722c0`): the served
  * scenario's per-scene `header.music`, clamped to 0..255, else 0xff (silence).
  * @param {any} c
  * @param {number} mapId
@@ -315,7 +316,7 @@ function drainRop3EffectEntries(c) {
 /**
  * Drain the host audio effects exactly like the native frame order:
  * Map_eventSceneInfo stamp -> first-tick audio -> EventMgr_onMsgMapEvent's
- * final bgmReassert (@0x4c448-@0x4c44c). A drain failure is surfaced on the
+ * final bgmReassert (0x4c448-0x4c44c). A drain failure is surfaced on the
  * dataset without stopping the pump.
  * @param {any} c
  * @returns {void}
@@ -333,13 +334,13 @@ function drainRoP3Audio(c) {
 
 /* ----------------------------- run starts (native) ------------------------- */
 
-/** [P3-S21-10] StartMenu_select @0x8ed88 no-save row 0 runs loadDataType(0)
- *  (@0x8ee1c) and LoadFrame_setLoadWhat(3) (@0x8ee28 -> @0x6d750), which
+/** [P3-S21-10] StartMenu_select 0x8ed88 no-save row 0 runs loadDataType(0)
+ *  (0x8ee1c) and LoadFrame_setLoadWhat(3) (0x8ee28 -> 0x6d750), which
  *  only initializes the loader state and installs LoadFrame_Process/Render
- *  (@0x6d768/@0x6d770); it never calls GameFrame_loadRes or a Render. The
- *  next timer frame's LoadFrame_Process @0x6d8cc runs lw3 (@0x6d964): frees
- *  the StartMenu, PlaytimeStart @0x6d968, loads the game resources and
- *  Finalize @0x6d944 installs the game/event owner for that frame's
+ *  (0x6d768/0x6d770); it never calls GameFrame_loadRes or a Render. The
+ *  next timer frame's LoadFrame_Process 0x6d8cc runs lw3 (0x6d964): frees
+ *  the StartMenu, PlaytimeStart 0x6d968, loads the game resources and
+ *  Finalize 0x6d944 installs the game/event owner for that frame's
  *  Render. Stage the pack-3 opening so the pump's next frame owns it.
  * @param {any} c
  * @param {{ decoded: any, options: any } | null} [landing]
@@ -445,8 +446,8 @@ function consumeRop3LoaderStep(c) {
 }
 
 /**
- * [P3-C20] lw3 GameFrame_loadRes -> Map_loadMap (@0x50e70) is the same map
- * load a door or a minigame exit performs (lw4 @0x50d60): the entry chunk runs
+ * [P3-C20] lw3 GameFrame_loadRes -> Map_loadMap (0x50e70) is the same map
+ * load a door or a minigame exit performs (lw4 0x50d60): the entry chunk runs
  * on the event frames and parks on its own waits for the player. No drain.
  * S16-02: the landed scene header must be stamped BEFORE that entry tick,
  * and EventMgr_onMsgMapEvent's final request (0x4c448) asserted after it —
@@ -537,7 +538,7 @@ function rop3StageQuitToMainMenu(c) {
 function releaseRop3Mini(c) {
   const mini = c.state.mini.active;
   if (!mini) return;
-  try { disposeRoP3MiniGame(mini.state); } catch { /* expected: minigame dispose is best-effort during a menu return */ }
+  try { /** @type {any} */ (disposeRoP3MiniGame)(mini.state); } catch { /* expected: minigame dispose is best-effort during a menu return */ }
   c.state.mini.active = null;
 }
 
@@ -604,7 +605,7 @@ function rop3HandoffTitlePaint(c) {
 }
 
 /**
- * MainFrame_Render @0x6e654 tail MissionData_drawPop @0x6e674: composite the
+ * MainFrame_Render 0x6e654 tail MissionData_drawPop 0x6e674: composite the
  * queued mission-pop overlay on the completed handoff frame.
  * @param {any} c
  * @returns {void}
@@ -614,9 +615,9 @@ function rop3HandoffDrawPopTail(c) {
 }
 
 /**
- * MainFrame_Render @0x6e654: the newly installed MainMenu owner
- * Render (@0x6e66c) completes before the MissionData_drawPop tail
- * (@0x6e674) in this same completed frame. The title tick owns the
+ * MainFrame_Render 0x6e654: the newly installed MainMenu owner
+ * Render (0x6e66c) completes before the MissionData_drawPop tail
+ * (0x6e674) in this same completed frame. The title tick owns the
  * async owner paint; the one drawPop tail follows it.
  * @param {any} c
  * @param {any} ownerPaint
@@ -653,7 +654,7 @@ function consumeRop3PendingMainMenu(c, pending) {
 
 /**
  * Walk new VM effects for the lw5 hand-off. Native EventMgr_tickEvent
- * @0x4bfa8-@0x4bfb8 reads the leave byte [em+0x502] and calls
+ * 0x4bfa8-0x4bfb8 reads the leave byte [em+0x502] and calls
  * LoadFrame_setLoadWhat(5) unconditionally at the script end: it tests
  * neither saveStep nor quickState, so a completed collection notice never
  * holds the return.
@@ -684,8 +685,8 @@ function consumeRop3LeaveEffects(c) {
 /**
  * S17-05: The requesting frame stages the lw5 request and completes its
  * frame, preserving its framebuffer and input ownership; the next
- * Process phase (LoadFrame_Process @0x6d8cc) runs the cleanup, opens
- * MainMenu @0x6d858, and starts its BGM @0x6d864.
+ * Process phase (LoadFrame_Process 0x6d8cc) runs the cleanup, opens
+ * MainMenu 0x6d858, and starts its BGM 0x6d864.
  * @param {any} c
  * @returns {boolean}
  */
@@ -701,7 +702,7 @@ function rop3ConsumeMainMenuHandoff(c) {
 /**
  * Stage a fresh/deferred start: loadDataType(3) only stores the pending mode,
  * so prepare the run driver, unmount the title (null keys) and hand the loader
- * the mode the next LoadFrame_Process @0x6d8cc callback consumes.
+ * the mode the next LoadFrame_Process 0x6d8cc callback consumes.
  * @param {any} c
  * @param {string} mode
  * @param {boolean} deferred
@@ -749,7 +750,7 @@ function isRop3FreshStart(c, mode) {
 }
 
 /**
- * Native LoadFrame_Process @0x6d968: GameFrame_PlaytimeStart runs BEFORE loadRes @0x6d96c.
+ * Native LoadFrame_Process 0x6d968: GameFrame_PlaytimeStart runs BEFORE loadRes 0x6d96c.
  * Stamp playtime clock at entry for fresh game / loadWhat=3 modes.
  * @param {any} c
  * @returns {void}
@@ -775,7 +776,7 @@ function sampleRop3LoadWall(c) {
 
 /**
  * [S07-R2-05] Exclude the pre-start pending interval preceding PlaytimeStart
- * @0x4fd30 while preserving room/minigame clocks, so the time before the run
+ * 0x4fd30 while preserving room/minigame clocks, so the time before the run
  * is never charged to playtime.
  * @param {any} c
  * @param {number} loadStartWall
@@ -794,7 +795,7 @@ function creditRop3PreStartWall(c, loadStartWall) {
 
 /**
  * Fold the measured load wall into the playtime clock.
- * PlaytimePause folds now-stamp once (@0x4fcc4). Slice deliveries
+ * PlaytimePause folds now-stamp once (0x4fcc4). Slice deliveries
  * already took their share. The remainder is still inside the
  * pump's unconsumed wall pending, so credit it and let the next
  * fold drop it instead of counting the load twice.
@@ -829,9 +830,9 @@ async function settleRop3PendingOpening(c) {
  * Publish the completed run start: an empty continue/restart returns to the
  * title, otherwise the shell closes, the run flips to started and the element
  * frame rate syncs.
- * No unconditional SetElementFunc here: LoadFrame lw3 @0x6d968 runs
+ * No unconditional SetElementFunc here: LoadFrame lw3 0x6d968 runs
  * GameFrame_loadRes -> Map_loadMap, and EventMgr_onMsgMapLoaded calls
- * SetElementFunc @0x4c480 ONLY when no entry event owns the frame.
+ * SetElementFunc 0x4c480 ONLY when no entry event owns the frame.
  * @param {any} c
  * @param {string} mode
  * @param {any} result

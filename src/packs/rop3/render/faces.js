@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * [rop3-parity-faces] The pack-3 dialogue FACE machine, transliterated from
  * guest3.arm32 and replayed against the Unicorn run of the real routines
  * (tools/rop-audit/rop3-faces-cpu.py -> tests/rop3-parity-faces.test.js).
@@ -24,12 +25,12 @@
  * DM_ChangeHSB(pal, 0, 0, level) on every face palette).
  */
 
-const s8 = (v) => ((v & 0xff) << 24) >> 24;
-const u8 = (v) => v & 0xff;
+const s8 = (/** @type {any} */ v) => ((v & 0xff) << 24) >> 24;
+const u8 = (/** @type {any} */ v) => v & 0xff;
 
-/** EventMgr_getRealCharImgIdx @0x41590: u8 c > 200 -> c+0x38, > 100 -> c-100,
+/* EventMgr_getRealCharImgIdx @0x41590: u8 c > 200 -> c+0x38, > 100 -> c-100,
  *  > 50 -> c-50, then s8 % 12 (C truncation). */
-export function rop3RealCharImgIdx(charId) {
+export function rop3RealCharImgIdx(/** @type {any} */ charId) {
   let c = u8(charId);
   if (c > 0xc8) c = u8(c + 0x38);
   else if (c > 0x64) c = u8(c - 0x64);
@@ -37,14 +38,14 @@ export function rop3RealCharImgIdx(charId) {
   return s8(c) % 12;
 }
 
-/** EventMgr_loadFace @0x43aac: the IMAGE-container NUMBER for a face slot
+/* EventMgr_loadFace @0x43aac: the IMAGE-container NUMBER for a face slot
  *  (0x43ae4-0x43af8 maps 10->4, 9->3 only). 0x43b20 reloads the ORIGINAL
  *  face id before formatting the sprite name, so the shared image bank does
  *  NOT remap s/SPR_CH_09 / s/SPR_CH_10. */
-export function rop3FaceResourceNo(face) {
+export function rop3FaceResourceNo(/** @type {any} */ face) {
   return face === 10 ? 4 : (face === 9 ? 3 : face);
 }
-export function rop3FaceResourceNames(face) {
+export function rop3FaceResourceNames(/** @type {any} */ face) {
   const spriteNo = String(face).padStart(2, '0');
   const imageNo = String(rop3FaceResourceNo(face)).padStart(2, '0');
   return { sprite: `s/SPR_CH_${spriteNo}`, images: `i/MGR_CH_${imageNo}` };
@@ -55,21 +56,21 @@ const B = 9;
 
 /** The 16-bit word the native unchecked glyph fetch reads at 0xbc77c for the
  *  shipped a6 69 pair: 0x0000 before face 10 loads, 0x1600 after. */
-export function rop3FaceOobWord(st) {
+export function rop3FaceOobWord(/** @type {any} */ st) {
   return ((st?.oobFace10Count ?? 0) & 0xff) << 8;
 }
 
-/** EventMgr_setTalkerMotion @0x417ec ('#N' walked by the text draw). */
-export function rop3FaceTalkerMotion(st, motion) {
+/* EventMgr_setTalkerMotion @0x417ec ('#N' walked by the text draw). */
+export function rop3FaceTalkerMotion(/** @type {any} */ st, /** @type {any} */ motion) {
   if (st.slots[A + 1] !== s8(motion)) {
     st.slots[A + 1] = s8(motion);
     st.slots[A + 2] = s8(motion);
   }
 }
 
-/** EventMgr_PauseText @0x41a78 face side ([em+0x74] == 0 boxes only):
+/* EventMgr_PauseText @0x41a78 face side ([em+0x74] == 0 boxes only):
  *  pause -> closed mouth (curMotion = motion+1 when even); resume -> motion. */
-export function rop3FacePause(st, on) {
+export function rop3FacePause(/** @type {any} */ st, /** @type {any} */ on) {
   if (on) {
     if ((st.slots[A + 2] & 1) === 0) st.slots[A + 2] = s8(st.slots[A + 1] + 1);
   } else {
@@ -77,15 +78,15 @@ export function rop3FacePause(st, on) {
   }
 }
 
-/** EventMgr_setBright @0x483e8: returns the level applied (null when skipped). */
-function setBright(st, face, level) {
+/* EventMgr_setBright @0x483e8: returns the level applied (null when skipped). */
+function setBright(/** @type {any} */ st, /** @type {any} */ face, /** @type {any} */ level) {
   if (face < 0 || face > 11 || !st.loaded[face]) return null;
   if (st.bright[face] === s8(level)) return null;
   st.bright[face] = s8(level);
   return st.bright[face];
 }
 
-/**
+/*
  * EventMgr_drawNormalFace @0x48494 for one frame. `env`:
  *   frame      MainFrame counter (odd frames advance the idle cells)
  *   cy         getFaceY @0x41838 = lcd CY
@@ -97,12 +98,12 @@ function setBright(st, face, level) {
  * Returns the frame's calls in native order: {kind:'bright', face, level}
  * and {kind:'sprite', face, action, cell, x, y, flags: 0x12, ret}.
  */
-export function rop3FaceDraw(st, env) {
+export function rop3FaceDraw(/** @type {any} */ st, /** @type {any} */ env) {
   const S = st.slots;
-  const out = [];
+  /** @type {any[]} */ const out = [];
   const odd = (env.frame % 2) === 1;
   const y0 = env.cy;
-  const spDraw = (face, action, x, y) => {
+  const spDraw = (/** @type {any} */ face, /** @type {any} */ action, /** @type {any} */ x, /** @type {any} */ y) => {
     const cell = s8(st.cell[face]);
     let ret = 0;
     if (st.loaded[face]) {
@@ -112,12 +113,13 @@ export function rop3FaceDraw(st, env) {
     out.push({ kind: 'sprite', face, action: s8(action), cell, x, y, flags: 0x12, ret });
     return ret;
   };
-  const bright = (face, level) => {
+  const bright = (/** @type {any} */ face, /** @type {any} */ level) => {
     const applied = setBright(st, face, level);
     out.push({ kind: 'bright', face, level: s8(level), applied: applied !== null });
   };
   // slot B (the listener): drawn first, closed mouth, receding
-  if (u8(S[B]) <= 11) {
+  const drawSlotB = () => {
+    if (u8(S[B]) > 11) return;
     const face = S[B];
     let action = u8(S[B + 1]);
     if ((s8(action) % 2) !== 1) action = u8(action + 1);
@@ -132,7 +134,8 @@ export function rop3FaceDraw(st, env) {
       st.cell[face] = u8(st.cell[face] + 1);
       if (S[B + 4] <= 1) S[B + 4] = s8(S[B + 4] + 1);
     }
-  }
+  };
+  drawSlotB();
   if (u8(S[A]) > 11) return out;
   const face = S[A];
   const isSpeaker = face === rop3RealCharImgIdx(env.speaker);
@@ -159,16 +162,16 @@ export function rop3FaceDraw(st, env) {
 }
 
 /** The face brightness the palette currently carries (100 = untouched). */
-export function rop3FaceBrightness(st, face) {
+export function rop3FaceBrightness(/** @type {any} */ st, /** @type {any} */ face) {
   const b = st.bright[face];
   return b === 100 ? 0 : b;
 }
 
-/** drawTextFrame @0x47670-0x476a8 / @0x478bc-0x47990: which name box the
+/* drawTextFrame @0x47670-0x476a8 / @0x478bc-0x47990: which name box the
  *  frame draws (mode <= 1 sheet arm only). op49/50: [em+0xbe] 0 -> slot A
  *  (name +0xc4, side +0xc2 == 1), 1 -> slot B (+0xcd, +0xcb == 1), else none;
  *  op52/56: [em+0xbd] != 0xff -> (bd, +0xd2 == 1). */
-export function rop3FaceNameBoxArgs(st, { op, speaker, pdirSide }) {
+export function rop3FaceNameBoxArgs(/** @type {any} */ st, /** @type {any} */ { op, speaker, pdirSide }) {
   if (op === 49 || op === 50) {
     if (st.be === 0) return { id: u8(st.slots[A + 5]), side: st.slots[A + 3] === 1 ? 1 : 0 };
     if (st.be === 1) return { id: u8(st.slots[B + 5]), side: st.slots[B + 3] === 1 ? 1 : 0 };
@@ -178,7 +181,7 @@ export function rop3FaceNameBoxArgs(st, { op, speaker, pdirSide }) {
   return null;
 }
 
-/**
+/*
  * EventMgr_drawNameBox @0x46f88 (sl == 0 arm, x arg 0 as drawTextFrame
  * passes it): GUI child 0x10 through DM_DrawEffect anchor 9 at
  * y = boxY + 3 - H — side 1: mode 8 (mirrored) at x = 0; side 0: mode 0x10
@@ -187,13 +190,13 @@ export function rop3FaceNameBoxArgs(st, { op, speaker, pdirSide }) {
  * player (s8 _iCurPlayerIdx) else white, at y+5: side 1 left-anchored at 8,
  * side 0 right-anchored at lcdW - 8.
  */
-export function rop3NameBoxPlan({ id, side, boxY, lcdW, artW, artH, heroChar }) {
+export function rop3NameBoxPlan(/** @type {any} */ { id, side, boxY, lcdW, artW, artH, heroChar }) {
   const y = boxY + 3 - artH;
   const art = side ? { child: 0x10, x: 0, y, mirror: true, mode: 8 } : { child: 0x10, x: lcdW - artW, y, mirror: false, mode: 0x10 };
   // drawer: ItemData_DrawOutlineTextAnchor @0x6a2bc (flag 1 = the [len][bytes]
   // char-name record, flag 0 = a whole Text_getText string) or
   // HF_DrawTextOutline @0x662dc; both outline every glyph (rop3DrawOutlineGlyphs).
-  let source;
+  /** @type {any} */ let source;
   if (id === 0xca) source = { kind: 'char', id: 8, drawer: 'item', flag: 1 };
   else if (id === 0xcb || id === 0xd1) source = { kind: 'text', bank: 3, index: 3, drawer: 'hf', flag: -1 };
   else if (id === 0x3d) source = { kind: 'text', bank: 3, index: 0xc, drawer: 'hf', flag: -1 };
@@ -209,7 +212,7 @@ export function rop3NameBoxPlan({ id, side, boxY, lcdW, artW, artH, heroChar }) 
   };
 }
 
-/**
+/*
  * [rop3-parity-faces] The MainFrame counter the face idle cells read
  * (tools/rop-audit/rop3-faceloop-cpu.py — the real event loop under Unicorn):
  *   - every frame MainFrame_Process @0x6e4d8 steps it (old > 1000 -> 0) BEFORE
@@ -223,8 +226,8 @@ export function rop3NameBoxPlan({ id, side, boxY, lcdW, artW, artH, heroChar }) 
  *     length (initTextBox never clears it) — the face's "typing" test reads it.
  */
 export function createRoP3EvtClock() { return { n: 0, stalePageLen: 0, seq: null }; }
-export function rop3EvtClockStep(c) { c.n = c.n > 1000 ? 0 : c.n + 1; return c.n; }
-export function rop3EvtClockInitTextBox(c, pageLen = null) {
+export function rop3EvtClockStep(/** @type {any} */ c) { c.n = c.n > 1000 ? 0 : c.n + 1; return c.n; }
+export function rop3EvtClockInitTextBox(/** @type {any} */ c, /** @type {any} */ pageLen = null) {
   c.n = 0;
   if (Number.isInteger(pageLen)) c.stalePageLen = pageLen;
 }

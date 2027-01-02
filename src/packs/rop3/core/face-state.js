@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * [rop3-parity-faces] The pack-3 dialogue FACE STATE machine, transliterated
  * from guest3.arm32 and replayed against the Unicorn run of the real routines
  * (tools/rop-audit/rop3-faces-cpu.py -> tests/rop3-parity-faces.test.js).
@@ -21,12 +22,15 @@
  * @0x417ec ('#N'), PauseText @0x41a78.
  */
 
+/**
+ * @param {any} v
+ */
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
 
-/** EventMgr_setCenterFace @0x415f0 jump table: x = CX + dx[face] (face > 11: CX). */
+/* EventMgr_setCenterFace @0x415f0 jump table: x = CX + dx[face] (face > 11: CX). */
 export const ROP3_CENTER_FACE_DX = Object.freeze([-0x2d, -0x2d, -0x2d, -0x3a, -0x37, -0x41, -0x32, -0x37, -0x2d, -0x3a, -0x37, -0x2d]);
 
-/** Shipped s/SPR_CH_04 action count: the head `01 00 16` of the sprite record
+/* Shipped s/SPR_CH_04 action count: the head `01 00 16` of the sprite record
  *  (public/assets3/sprites.json). SP_loadSprite @0x8b470 stores this byte in
  *  the resource holder; the OOB glyph fetch of S09-08 reads it as the HIGH
  *  byte of the word at _aabHanInfo-1992 = 0xbc77c (holder+0x18). */
@@ -49,7 +53,15 @@ export function createRoP3FaceState() {
 const A = 0;
 const B = 9;
 
+/**
+ * @param {any} st
+ * @param {any} face
+ */
 export function rop3FaceLoad(st, face) { loadFace(st, face); }
+/**
+ * @param {any} st
+ * @param {any} face
+ */
 function loadFace(st, face) {
   if (face < 0 || face > 11 || st.loaded[face]) return;
   st.loaded[face] = true;
@@ -61,10 +73,20 @@ function loadFace(st, face) {
   if (face === 10) st.oobFace10Count = ROP3_FACE10_SPRITE_ACTION_COUNT;
 }
 
+/**
+ * @param {any} st
+ * @param {any} face
+ */
 function releaseFace(st, face) {
   if (face < 0 || face > 11) return;
   st.loaded[face] = false;
 }
+/**
+ * @param {any} st
+ * @param {any} base
+ * @param {any} face
+ * @param {any} motion
+ */
 function setNewFace(st, base, face, motion) {
   st.slots[base + 4] = 2;
   st.slots[base + 6] = 0;
@@ -72,19 +94,31 @@ function setNewFace(st, base, face, motion) {
   st.slots[base + 1] = s8(motion);
   st.slots[base + 2] = s8(motion);
 }
+/**
+ * @param {any} st
+ * @param {any} dst
+ * @param {any} src
+ * @param {any} n
+ */
 function copySlot(st, dst, src, n) {
   const tmp = st.slots.slice(src, src + n);
   for (let k = 0; k < n; k += 1) st.slots[dst + k] = tmp[k];
 }
 
-/** EventMgr_releaseFaceAll @0x43618. */
+/* EventMgr_releaseFaceAll @0x43618. */
+/**
+ * @param {any} st
+ */
 export function rop3FaceReleaseAll(st) {
   for (let f = 0; f < 12; f += 1) releaseFace(st, f);
   st.slots.fill(-1);
 }
 
-/** EventMgr_releaseAllFaceData @0x436e0 (bytes 6..8 come from stack garbage
+/* EventMgr_releaseAllFaceData @0x436e0 (bytes 6..8 come from stack garbage
  *  natively — only bytes 0..6 are ever read for a live slot). */
+/**
+ * @param {any} st
+ */
 export function rop3FaceReleaseAllData(st) {
   for (const base of [A, B]) {
     if (st.slots[base] !== -1) {
@@ -94,8 +128,12 @@ export function rop3FaceReleaseAllData(st) {
   }
 }
 
-/** EventMgr_setTextBoxWithFace @0x43c04 (op49): face = getRealCharImgIdx(op0),
+/* EventMgr_setTextBoxWithFace @0x43c04 (op49): face = getRealCharImgIdx(op0),
  *  raw = s8 op0 (the name id), motion = s8 op1; cx = lcd CX. */
+/**
+ * @param {any} st
+ * @param {any} arg1
+ */
 export function rop3FaceSetWithFace(st, { face, raw, motion, cx }) {
   const S = st.slots;
   if (S[A + 3] === 2) {
@@ -148,7 +186,11 @@ export function rop3FaceSetWithFace(st, { face, raw, motion, cx }) {
   st.d8 = cx;
 }
 
-/** EventMgr_setTextBoxCenterFace @0x43b74 (op50). */
+/* EventMgr_setTextBoxCenterFace @0x43b74 (op50). */
+/**
+ * @param {any} st
+ * @param {any} arg1
+ */
 export function rop3FaceSetCenter(st, { face, raw, motion, cx }) {
   const S = st.slots;
   if (S[A] !== face) {

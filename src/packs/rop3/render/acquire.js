@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) acquisition popup — EventMgr_setEvtPopup @0x42014 +
+// @ts-check
+/* GAME-PACK 3 (RoP3) acquisition popup — EventMgr_setEvtPopup @0x42014 +
  *  EventMgr_drawEvtPopup @0x42368 (MenuFrame_DrawPopupY @0x784ec), pure.
  *  Replayed against the guest by tests/rop3-parity-acquire.test.js (vectors:
  *  tools/rop-audit/rop3-acquire-cpu.py, four types x two LCD sizes).
@@ -29,19 +30,19 @@ export const ROP3_ACQUIRE = Object.freeze({
  *  resolves the strings: { item(id), char(id), keyword(id), profile(id),
  *  message(type) } — each may return null (then the text op is kept with
  *  text: null, so the placement is still checkable). */
-export function describeRoP3AcquireDraw({ type, arg = 0, item = 0, lcdW, lcdH, frameW = 120, frameH = 30, names = {} }) {
+export function describeRoP3AcquireDraw(/** @type {any} */ { type, arg = 0, item = 0, lcdW, lcdH, frameW = 120, frameH = 30, names = {} }) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH)) throw new RangeError('rop3 acquire: live lcd required');
   const A = ROP3_ACQUIRE;
   const CX = lcdW >> 1;
   const y0 = (lcdH >> 1) - 0x4a;
-  const s8 = (v) => (v << 24) >> 24;
+  const s8 = (/** @type {any} */ v) => (v << 24) >> 24;
   const calls = [['fillA', 0, 0, lcdW, lcdH, A.dimPct, 0], ...rop3PopupYFrameCalls(lcdW, y0, frameW, frameH)];
   if (type < 0 || type > 3) return { calls: [calls[0], ...calls.slice(1, 5)], texts: [] };
   if (type === 0) calls.push(['itemIcon', CX - 0x2d, y0 + 0x19, item & 0xff, 100]);
   else calls.push(['gbm', type === 2 ? A.keywordChild : A.charChild, CX - 0x33, y0 + 0x11, 9]);
   calls.push(['fill', CX - 0x16, y0 + 0xf, 2, 0x1d, A.barRgb]);
-  const texts = [];
-  const resolve = (n, id) => {
+  /** @type {any[]} */ const texts = [];
+  const resolve = (/** @type {any} */ n, /** @type {any} */ id) => {
     const f = names[n];
     if (typeof f !== 'function') return null;
     try { return f(id); } catch { return null; }
@@ -59,10 +60,10 @@ export function describeRoP3AcquireDraw({ type, arg = 0, item = 0, lcdW, lcdH, f
   return { calls, texts, y0, CX };
 }
 
-/** MenuFrame_DrawPopupY @0x784ec at y0: GUI child 0x16 four times, anchor
+/* MenuFrame_DrawPopupY @0x784ec at y0: GUI child 0x16 four times, anchor
  *  0x12 (plain / H-mirror / V-mirror / rotated 180) — the same frame
  *  drawEvtPopup and the op57 text popup use. */
-export function rop3PopupYFrameCalls(lcdW, y0, frameW = 120, frameH = 30) {
+export function rop3PopupYFrameCalls(/** @type {any} */ lcdW, /** @type {any} */ y0, /** @type {any} */ frameW = 120, /** @type {any} */ frameH = 30) {
   const CX = lcdW >> 1;
   const w2 = frameW >> 1;
   const h2 = frameH >> 1;
@@ -74,7 +75,7 @@ export function rop3PopupYFrameCalls(lcdW, y0, frameW = 120, frameH = 30) {
   ];
 }
 
-/** op57 EventMgr_setTextPopup @0x41b48 (title = +0x86, body = +0x88, mode 4):
+/* op57 EventMgr_setTextPopup @0x41b48 (title = +0x86, body = +0x88, mode 4):
  *  drawText case 4 @0x489d8 -> MenuFrame_DrawPopupY(CY - 0x4a), then
  *  drawTextFrame @0x47714-0x47848 — a 0x86 x 1 divider 0x3b352c at
  *  (CX - 0x42, y0 + 0x1e), the title (white) and the body (0xc6beaf) through
@@ -83,7 +84,7 @@ export function rop3PopupYFrameCalls(lcdW, y0, frameW = 120, frameH = 30) {
  *  typed — and drawDnArrow(lcdW - 0x13, CY - 0x20) (the box measures nothing:
  *  +0x98 == +0x9c == 0). The first OK closes it (keyPressedInTextBox). */
 export const ROP3_TEXT_POPUP = Object.freeze({ divider: 0x3b352c, outline: 0x3b352c, title: 0xffffff, body: 0xc6beaf });
-export function describeRoP3TextPopupDraw({ lcdW, lcdH, frameW = 120, frameH = 30, title = null, body = null }) {
+export function describeRoP3TextPopupDraw(/** @type {any} */ { lcdW, lcdH, frameW = 120, frameH = 30, title = null, body = null }) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH)) throw new RangeError('rop3 text popup: live lcd required');
   const CX = lcdW >> 1;
   const CY = lcdH >> 1;

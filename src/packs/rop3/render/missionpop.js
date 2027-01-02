@@ -1,4 +1,5 @@
-/** Pack-3 mission-complete pop (MissionData_drawPop @0x349e0 ->
+// @ts-check
+/* Pack-3 mission-complete pop (MissionData_drawPop @0x349e0 ->
  *  MissionData_drawBase @0x34694). The per-frame state machine is
  *  stepRoP3MissionPop (src/game/rop3/saves3.js); this module turns one of its
  *  { x, y, alpha, alpha2, id } frames into native draw ops and paints them
@@ -26,8 +27,8 @@ import { blitRop3Image } from './rop3-draw.js';
 import { rop3HfLineWidth } from './text.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 
-/** DM_change255Alpha @0x3a074: (pct*255/100) & 0xff. */
-export const rop3Change255Alpha = (pct) => Math.trunc(((pct | 0) * 255) / 100) & 0xff;
+/* DM_change255Alpha @0x3a074: (pct*255/100) & 0xff. */
+export const rop3Change255Alpha = (/** @type {any} */ pct) => Math.trunc(((pct | 0) * 255) / 100) & 0xff;
 
 export const ROP3_MISSION_POP = Object.freeze({
   record: 'i/MGR_CM', child: 0x10, anchor: 0x21,
@@ -44,7 +45,7 @@ export const ROP3_MISSION_POP = Object.freeze({
 });
 
 /** Ordered ops of one MissionData_drawBase call. */
-export function describeRoP3MissionPopDraw(frame, opts = {}) {
+export function describeRoP3MissionPopDraw(/** @type {any} */ frame, /** @type {any} */ opts = {}) {
   if (!frame) return Object.freeze([]);
   const P = ROP3_MISSION_POP;
   const { x, y } = frame;
@@ -55,10 +56,10 @@ export function describeRoP3MissionPopDraw(frame, opts = {}) {
   const a = rop3Change255Alpha(frame.alpha);
   const singlePct = applyRoP3Patch(policy, 'ROP3-B31', 'missionpop:singleAlphaPercent', { alpha: frame.alpha });
   const fillPct = singlePct ? (frame.alpha | 0) : a;
-  const ops = [
+  /** @type {any[]} */ const ops = [
     { kind: 'gbm', record: P.record, child: P.child, x, y, anchor: P.anchor },
     { kind: 'fillAlpha', x: x + P.line.dx, y: y + P.line.dy, w: P.line.w, h: P.line.h, pct: fillPct, color: P.line.color },
-    ...P.strips.map((s) => ({ kind: 'fillBlendAlpha', x: x + s.dx, y: y + P.stripDy, w: s.w, h: P.stripH, mode: P.mode, alpha: a, color: s.color })),
+    ...P.strips.map((/** @type {any} */ s) => ({ kind: 'fillBlendAlpha', x: x + s.dx, y: y + P.stripDy, w: s.w, h: P.stripH, mode: P.mode, alpha: a, color: s.color })),
   ];
   if ((frame.alpha2 | 0) !== 0) {
     // ORIGINAL-BUG P3-S09-07: MissionData_drawBase @0x3480c-10 passes the raw
@@ -70,10 +71,10 @@ export function describeRoP3MissionPopDraw(frame, opts = {}) {
     ops.push({ kind: 'text', role: 'title', missionId: frame.id, x: x + P.title.dx, y: y + P.title.dy, color: P.title.color, alphaByte: frame.alpha2, alpha255 });
     ops.push({ kind: 'text', role: 'label', bank: P.label.bank, textId: P.label.textId, x, y: y + P.label.dy, color: P.label.color, alphaByte: frame.alpha2, alpha255 });
   }
-  return Object.freeze(ops.map((o) => Object.freeze(o)));
+  return Object.freeze(ops.map((/** @type {any} */ o) => Object.freeze(o)));
 }
 
-function missionPopTextAlpha(op, art, opts) {
+function missionPopTextAlpha(/** @type {any} */ op, /** @type {any} */ art, /** @type {any} */ opts) {
   const policy = opts?.policy ?? art?.policy ?? op?.policy ?? null;
   const raw = op.alphaByte ?? op.alpha255 ?? 255;
   if (raw === 100 || raw === 255) return 255;
@@ -85,10 +86,10 @@ function missionPopTextAlpha(op, art, opts) {
 /** Paint the ops. art = { cm: image[] (i/MGR_CM), font: { font, layout,
  *  drawPage } | null, text: (op) => string | null }. Returns an audit; a
  *  missing gbm child is reported by name (never invented). */
-export function paintRoP3MissionPop(ctx, ops, art = {}, opts = {}) {
+export function paintRoP3MissionPop(/** @type {any} */ ctx, /** @type {any} */ ops, /** @type {any} */ art = {}, /** @type {any} */ opts = {}) {
   // A canvas context (wrapped once) or a 565 framebuffer target.
   const fb = rop3AsFb565(ctx);
-  const audit = { painted: 0, missing: [] };
+  /** @type {any} */ const audit = { painted: 0, missing: [] };
   for (const op of ops) {
     if (op.kind === 'gbm') {
       const img = art.cm?.[op.child];

@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK 3 (RoP3) opcode geometry — explicit named re-export wrapper
  * over the shared Classic tables in `src/platform/classic/opcode-tables.js`
  * (promoted verbatim values and export names; see that module for the
@@ -30,7 +31,7 @@ export {
   ROP3_GEOMETRY,
 };
 
-/**
+/*
  * Native `EventMgr_doInterpreteScript @0x4b4ac` escape rule: an 0xFF OPCODE
  * byte in a FUNCTION stream is NOT an opcode — it consumes TWO further bytes
  * (total 3). If the first of those is zero the native falls through to
@@ -49,13 +50,16 @@ export {
  */
 export const FUNCTION_ESCAPE_BYTES = 3;
 
+/**
+ * @param {any} bytes
+ */
 function toHex(bytes) {
   let out = '';
   for (let i = 0; i < bytes.length; i += 1) out += bytes[i].toString(16).padStart(2, '0');
   return out;
 }
 
-/**
+/*
  * Decodes one RoP3 function chunk into instructions
  * [{opcode, offset, byteOffset, operands, escape?}] with EXACT EOF
  * consumption (the shared `decodeFunctionChunk` cannot be used: it has no
@@ -64,24 +68,29 @@ function toHex(bytes) {
  * Truncation throws ScriptDecodeError; opcode bytes 107..254 decode as
  * zero-width out-of-range instructions (native default arm @0x4ac84).
  */
+/**
+ * @param {any} input
+ * @param {any} context
+ * @param {any} geometry
+ */
 export function decodeRoP3FunctionChunk(input, context = {}, geometry = ROP3_GEOMETRY) {
   const bytes = input instanceof Uint8Array ? input : hexToBytes(input);
   const widths = geometry?.functionWidths ?? FUNCTION_WIDTHS_ROP3;
   const maxOp = geometry?.functionOpcodeMax ?? FUNCTION_OPCODE_MAX_ROP3;
   const mapId = context.mapId ?? null;
   const chunkId = context.chunkId ?? null;
-  const hex = toHex(bytes);
+  const hex = /** @type {any} */ (toHex(bytes));
   const instructions = [];
   let p = 0;
   while (p < bytes.length) {
-    const byteOffset = p;
+    const byteOffset = /** @type {any} */ (p);
     const opcode = bytes[p];
     if (opcode === 0xff) {
       if (p + FUNCTION_ESCAPE_BYTES > bytes.length) {
-        throw new ScriptDecodeError({
+        throw new ScriptDecodeError(/** @type {any} */ ({
           mapId, chunkId, byteOffset, hex,
           message: `Function map ${mapId} chunk ${chunkId} offset ${byteOffset}: 0xFF escape needs ${FUNCTION_ESCAPE_BYTES} bytes, ${bytes.length - p} remain`,
-        });
+        }));
       }
       instructions.push({
         opcode: -1, escape: true, offset: byteOffset, byteOffset,
@@ -100,14 +109,14 @@ export function decodeRoP3FunctionChunk(input, context = {}, geometry = ROP3_GEO
         p += 1;
         continue;
       }
-      throw createUnsupportedOpcodeError({ kind: 'function', mapId, chunkId, byteOffset, opcode, hex });
+      throw createUnsupportedOpcodeError(/** @type {any} */ ({ kind: 'function', mapId, chunkId, byteOffset, opcode, hex }));
     }
     const width = widths[opcode];
     if (p + 1 + width > bytes.length) {
-      throw new ScriptDecodeError({
+      throw new ScriptDecodeError(/** @type {any} */ ({
         mapId, chunkId, byteOffset, opcode, hex,
         message: `Function map ${mapId} chunk ${chunkId} offset ${byteOffset}: opcode ${opcode} needs ${width} operand bytes, ${bytes.length - p - 1} remain`,
-      });
+      }));
     }
     instructions.push({
       opcode, offset: byteOffset, byteOffset,

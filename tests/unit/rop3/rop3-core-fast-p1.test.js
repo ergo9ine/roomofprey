@@ -1320,9 +1320,9 @@ test('built: op49/50 decode — face=op[0]%12, motion=op[1], charId=op[0], textI
 /* ============ 6. skip zone is a function of lcdH ============ */
 
 test('built: skip zone [0..51] x [lcdH-20..lcdH-2] is derived from the live height', () => {
-  // Canonical definition: resources/hud-descriptor.js (re-exported by
-  // host/state.js); the pack entrypoint owns no geometry any more.
-  const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
+  // Canonical definition lives in src/platform/classic/hud-descriptors.js
+  // (re-exported by resources/hud-descriptor.js and host/state.js).
+  const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'platform', 'classic', 'hud-descriptors.js'), 'utf8');
   const m = hudSrc.match(/export function rop3SkipZone\(lcdW = ROP3_HUD_LCD\.W, lcdH = ROP3_HUD_LCD\.H\) \{\s*void lcdW;\s*return Object\.freeze\(\{ x0: 0, x1: 51, y0: lcdH - 20, y1: lcdH - 2 \}\);\s*\}/);
   assert.ok(m, 'rop3SkipZone derives x1=51 / y0=lcdH-20 / y1=lcdH-2 from the live LCD');
   // Native words (SoftKey1 @0x6de58): width 51, height 18, y = lcdH-20.

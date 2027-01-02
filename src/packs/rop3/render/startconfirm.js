@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) START-MENU CONFIRM / MESSAGE SCREENS + the saved-run
+// @ts-check
+/* GAME-PACK 3 (RoP3) START-MENU CONFIRM / MESSAGE SCREENS + the saved-run
  *  READ-DATA panel — draw plans only (pure; the host replays them through
  *  `paintRoP3Plan`). Every coordinate is a native word of guest3.arm32
  *  (`[rop3-parity-lifecycle]`); `lcd` = the `_lcdG` halfwords
@@ -19,10 +20,10 @@
 import { rop3EucKrLength } from './frontmenu.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 
-export const ROP3_LCD_DEFAULT = Object.freeze({ CX: 120, CY: 200, W: 240, H: 400 });
+export const /** @type {any} */ ROP3_LCD_DEFAULT = Object.freeze({ CX: 120, CY: 200, W: 240, H: 400 });
 
 /** HF colours (HF_SetColor literals). */
-export const ROP3_CONFIRM_COLORS = Object.freeze({
+export const /** @type {any} */ ROP3_CONFIRM_COLORS = Object.freeze({
   subTitle: '#332f28', // drawSubTitle @0x6eb78
   body: '#37322a', // drawYesNoPop/drawOkPop @0x6f1e4 / @0x6f2b4
   dim: '#5f5b54', // drawYesNo unselected @0x6e7cc
@@ -34,50 +35,50 @@ export const ROP3_CONFIRM_COLORS = Object.freeze({
 });
 
 /** StartMenu_RenderCommon sub/body ids by `_startMenu` cursor row. */
-export function startConfirmTextIds(sel) {
+export function startConfirmTextIds(/** @type {any} */ sel) {
   if (sel === 1) return { sub: 2, body: 7 };
   if (sel === 4) return { sub: 5, body: 8 };
   if (sel === 0) return { sub: 1, body: 6 };
   return { sub: 0, body: 0 };
 }
 
-/** StartMenu_TimeToChar @0x8cb44: "%d%d:%d%d:%d%d" of the u16-truncated
+/* StartMenu_TimeToChar @0x8cb44: "%d%d:%d%d:%d%d" of the u16-truncated
  *  hours, minutes and seconds of `_lPlayTime / 1000` (@0x8ef88 #0x3e8). */
-export function rop3TimeToChar(playTimeMs) {
+export function rop3TimeToChar(/** @type {any} */ playTimeMs) {
   const s = Math.trunc((Number.isFinite(playTimeMs) ? playTimeMs : 0) / 1000) | 0;
   const h = (Math.trunc(s / 3600) & 0xffff) << 16 >> 16;
   const rem = s - h * 3600;
   const m = Math.trunc(rem / 60);
   const sec = rem - m * 60;
-  const d = (v) => `${Math.trunc(v / 10)}${v - Math.trunc(v / 10) * 10}`;
+  const d = (/** @type {any} */ v) => `${Math.trunc(v / 10)}${v - Math.trunc(v / 10) * 10}`;
   return `${d(h)}:${d(m)}:${d(sec)}`;
 }
 
-/** RestartMenu_drawReadData @0x8e740-@0x8e768 floor label: 6 'Park',
+/* RestartMenu_drawReadData @0x8e740-@0x8e768 floor label: 6 'Park',
  *  7 '??', 0 'B1', else '%dF'. */
-export function rop3ReadDataFloorLabel(floor) {
+export function rop3ReadDataFloorLabel(/** @type {any} */ floor) {
   if (floor === 6) return 'Park';
   if (floor === 7) return '??';
   if (floor === 0) return 'B1';
   return `${floor}F`;
 }
 
-/** Text_getTextSize @0x8f448: the CP949 byte length up to the NUL. Used by
+/* Text_getTextSize @0x8f448: the CP949 byte length up to the NUL. Used by
  *  MainMenu_drawYesNo @0x6e82c as the OUTLINE RGB word of the selected button
  *  (an original bug: 예 -> 2, 아니오 -> 6, both quantize to black). */
-export function rop3TextSizeBytes(text) {
+export function rop3TextSizeBytes(/** @type {any} */ text) {
   let n = 0;
-  for (const ch of String(text ?? '')) n += ch.codePointAt(0) < 0x80 ? 1 : 2;
+  for (const ch of String(text ?? '')) n += (ch.codePointAt(0) ?? 0) < 0x80 ? 1 : 2;
   return n;
 }
 
-function subTitle(texts, sub, L) {
+function subTitle(/** @type {any} */ texts, /** @type {any} */ sub, /** @type {any} */ L) {
   const t = texts?.(5, sub);
   return { kind: 'text-outline', x: L.CX - 0x2e, y: L.CY - 0x44, text: t == null ? '' : `- ${t}`, fill: ROP3_CONFIRM_COLORS.subTitle, mode: 0, cite: 'MainMenu_drawSubTitle @0x6eb4c ("- %s", y CY-0x44)' };
 }
 
-/** MainMenu_drawYesNoPop @0x6f1bc + MainMenu_drawYesNo @0x6e79c. */
-function yesNoPop({ texts, bodyY, yesNoY, dx, bodyId, sel, L, policy = null } = {}) {
+/* MainMenu_drawYesNoPop @0x6f1bc + MainMenu_drawYesNo @0x6e79c. */
+function yesNoPop(/** @type {any} */ { texts, bodyY, yesNoY, dx, bodyId, sel, L, policy = null } = {}) {
   const leftSel = sel !== 0; // _isYesNoLSel != 0: 예 (left) is the selected one
   const yesX = L.CX - dx;
   const noX = L.CX + dx;
@@ -103,7 +104,7 @@ function yesNoPop({ texts, bodyY, yesNoY, dx, bodyId, sel, L, policy = null } = 
   ];
 }
 
-/** QuitMenu_Render @0x6f8fc (main menu cancel): GameMenu_drawDefaultBg
+/* QuitMenu_Render @0x6f8fc (main menu cancel): GameMenu_drawDefaultBg
  *  @0x56a3c, MainMenu_drawSubTitle("게임종료") at (CX-0x57, CY-0x44), the
  *  ELF-resident prompt at (CX-7, CY+6) width 0xaa (HF_DrawTextAnchorH2
  *  @0x67d78), then t/T_SYS 0/1 at x CX-0x37 / CX+0x29, y CY+0x40
@@ -112,7 +113,7 @@ function yesNoPop({ texts, bodyY, yesNoY, dx, bodyId, sel, L, policy = null } = 
  *  CM cursor at x-0x1b, y-6 (@0x6fa6c..@0x6fad4). `yesNoSel` is
  *  _isYesNoLSel: 1 = 예 (left), 0 = 아니오 (right); QuitMenu_OnMsgOpen
  *  @0x6f7c0 stores 0, so the screen opens on 아니오. */
-export function describeRoP3QuitMenuDraw({
+export function describeRoP3QuitMenuDraw(/** @type {any} */ {
   yesNoSel = 0, yesText = '예', noText = '아니오',
   subtitle = '- 게임종료', prompt = '종료하시겠습니까?', lcd = ROP3_LCD_DEFAULT,
 } = {}) {
@@ -136,8 +137,8 @@ export function describeRoP3QuitMenuDraw({
   };
 }
 
-/** MainMenu_drawOkPop @0x6f294. */
-function okPop(texts, bodyY, okY, bodyId, L) {
+/* MainMenu_drawOkPop @0x6f294. */
+function okPop(/** @type {any} */ texts, /** @type {any} */ bodyY, /** @type {any} */ okY, /** @type {any} */ bodyId, /** @type {any} */ L) {
   return [
     { kind: 'text-outline', x: L.CX, y: bodyY, text: texts?.(5, bodyId) ?? '', fill: ROP3_CONFIRM_COLORS.body, mode: 1,
       wrap: L.W <= 0xf0 ? L.W - 0x14 : 0xdc },
@@ -148,12 +149,12 @@ function okPop(texts, bodyY, okY, bodyId, L) {
   ];
 }
 
-/** RestartMenu_drawReadData @0x8e680. `data` = { hasKg, floor, roomTitle,
+/* RestartMenu_drawReadData @0x8e680. `data` = { hasKg, floor, roomTitle,
  *  charName, timeText } (the RAM StartMenu_initVal @0x8eed8 loaded). */
-export function describeRoP3ReadData(data = {}, { texts = null, lcd = ROP3_LCD_DEFAULT } = {}) {
+export function describeRoP3ReadData(/** @type {any} */ data = {}, /** @type {any} */ { texts = null, lcd = ROP3_LCD_DEFAULT } = {}) {
   const L = lcd;
   const C = ROP3_CONFIRM_COLORS;
-  const draws = [
+  const /** @type {any} */ draws = [
     { kind: 'overlay', x: L.CX - 0x60, y: L.CY - 0x2a, w: 0xc0, h: 0x32, color: C.readFill, alphaPct: 100, blend: 3, cite: 'DM_FillRectBlendingRGB @0x8e6c8' },
     { kind: 'rect', x: L.CX - 0x5e, y: L.CY - 0x28, w: 0xbc, h: 0x2e, color: C.readFrame, cite: 'DM_DrawRectRGB @0x8e6f4' },
     { kind: 'fill', x: L.CX, y: L.CY - 0xc, w: 2, h: 0xe, color: C.readBar, cite: 'DM_FillRectRGB @0x8e71c' },
@@ -179,9 +180,9 @@ export function describeRoP3ReadData(data = {}, { texts = null, lcd = ROP3_LCD_D
  *  (StartMenu_RenderCommon), 'restartQ', 'restartSaved', 'initComp'.
  *  `startSel` = the start-menu row (drives RenderCommon's ids); `yesNoSel` =
  *  _isYesNoLSel; `texts(bank, id)` -> string|null; `readData` see above. */
-export function describeRoP3StartConfirmDraw({ kind, startSel = 0, yesNoSel = 1, texts = null, readData = null, lcd = ROP3_LCD_DEFAULT, policy = null } = {}) {
+export function describeRoP3StartConfirmDraw(/** @type {any} */ { kind, startSel = 0, yesNoSel = 1, texts = null, readData = null, lcd = ROP3_LCD_DEFAULT, policy = null } = {}) {
   const L = lcd;
-  const draws = [
+  const /** @type {any} */ draws = [
     { kind: 'menu-bg', cite: 'GameMenu_drawDefaultBg @0x56a3c' },
     { kind: 'marker', what: 'mm-title', x: L.CX - 0x6e, y: L.CY - 0x50, cite: 'MainMenu_drawTitle @0x6fe70 (_cMMImage)' },
   ];
@@ -209,7 +210,7 @@ export function describeRoP3StartConfirmDraw({ kind, startSel = 0, yesNoSel = 1,
 
 /* ================= native confirmation renderer ========================= */
 /** Native HF colours (HF_SetColor literals; see ROP3_CONFIRM_COLORS above). */
-export const ROP3_CONFIRM_NATIVE = Object.freeze({
+export const /** @type {any} */ ROP3_CONFIRM_NATIVE = Object.freeze({
   body: 0x37322a, // HF_SetColor in MainMenu_drawYesNoPop @0x6f1e4 / drawOkPop @0x6f2b4
   sub: 0x332f28, // MainMenu_drawSubTitle @0x6eb78
   dim: 0x5f5b54, // MainMenu_drawYesNo unselected @0x6e7cc
@@ -223,22 +224,22 @@ export const ROP3_CONFIRM_NATIVE = Object.freeze({
   cmDx: -0x23, cmDy: -0xb, // MenuFrame_drawCMEff call sites (drawYesNo @0x6e858, drawOkPop @0x6f35c)
 });
 
-/** SP_drawSprite clamp: a stored cell outside [0,max] draws cell 0 (@0x8afc4). */
-function clampCellNative(cell, max) {
+/* SP_drawSprite clamp: a stored cell outside [0,max] draws cell 0 (@0x8afc4). */
+function clampCellNative(/** @type {any} */ cell, /** @type {any} */ max) {
   const c = (cell << 24) >> 24; const m = (max << 24) >> 24;
   return c < 0 || c > m ? 0 : cell;
 }
 
-function subTitleNative(texts, sub, L) {
+function subTitleNative(/** @type {any} */ texts, /** @type {any} */ sub, /** @type {any} */ L) {
   const t = texts?.(5, sub);
   return { kind: 'hftext', text: t == null ? '' : `- ${t}`, x: L.CX - 0x2e, y: L.CY - 0x44, color: ROP3_CONFIRM_NATIVE.sub, anchor: 0, cite: 'MainMenu_drawSubTitle @0x6eb4c ("- %s", y CY-0x44, HF_DrawTextAnchorH anchor 0)' };
 }
 
-/** RestartMenu_drawReadData @0x8e680: mode-3 preview at (CX-0x60, CY-0x2a)
+/* RestartMenu_drawReadData @0x8e680: mode-3 preview at (CX-0x60, CY-0x2a)
  *  192x50, 1-px frame, 2x14 bar, then the three HF_DrawTextAnchorH lines. */
-function readDataNative(data = {}, texts, L) {
+function readDataNative(/** @type {any} */ data = {}, /** @type {any} */ texts, /** @type {any} */ L) {
   const N = ROP3_CONFIRM_NATIVE;
-  const draws = [
+  const /** @type {any} */ draws = [
     { kind: 'fillBlend', x: L.CX - 0x60, y: L.CY - 0x2a, w: 0xc0, h: 0x32, mode: 3, color: N.readFill, cite: 'DM_FillRectBlendingRGB @0x8e6c8 (w 0xc0 h 0x32 mode 3 0xdfdfdf)' },
     { kind: 'rectOutline', x: L.CX - 0x5e, y: L.CY - 0x28, w: 0xbc, h: 0x2e, color: N.readFrame, cite: 'DM_DrawRectRGB @0x8e6f4' },
     { kind: 'rect', x: L.CX, y: L.CY - 0xc, w: 2, h: 0xe, color: N.readBar, cite: 'DM_FillRectRGB @0x8e71c' },
@@ -260,12 +261,12 @@ function readDataNative(data = {}, texts, L) {
   return draws;
 }
 
-/** MainMenu_drawYesNoPop @0x6f1bc -> drawYesNo @0x6e79c: the body is
+/* MainMenu_drawYesNoPop @0x6f1bc -> drawYesNo @0x6e79c: the body is
  *  HF_DrawTextAnchorH2 (wrap, ';' breaks, centred lines) then the two sides,
  *  the selected one white in HF_DrawTextOutline (the native 5th argument is
  *  Text_getTextSize, i.e. the byte length, so the outline pen is near-black),
  *  and MenuFrame_drawCMEff(slot 0, selX-0x23, y-0xb, 0x12). */
-function yesNoPopNative({ texts, bodyY, yesNoY, dx, bodyId, sel, maxFrame, L, policy = null } = {}) {
+function yesNoPopNative(/** @type {any} */ { texts, bodyY, yesNoY, dx, bodyId, sel, maxFrame, L, policy = null } = {}) {
   const N = ROP3_CONFIRM_NATIVE;
   const leftSel = sel !== 0;
   const yes = texts?.(0, 0) ?? '';
@@ -275,7 +276,7 @@ function yesNoPopNative({ texts, bodyY, yesNoY, dx, bodyId, sel, maxFrame, L, po
   const noOutline = patched ? 0x37322a : rop3EucKrLength(no);
   const yesX = L.CX - dx; const noX = L.CX + dx;
   const selText = leftSel ? yes : no; const selX = leftSel ? yesX : noX;
-  const draws = [
+  const /** @type {any} */ draws = [
     { kind: 'hfwrap', text: texts?.(5, bodyId) ?? '', x: L.CX, y: bodyY, w: L.W <= 0xf0 ? L.W - 0x14 : 0xdc, color: N.body, anchor: 1, cite: 'HF_DrawTextAnchorH2 @0x6f25c (wrap W-0x14, <=0xdc)' },
     { kind: 'hftext', text: yes, x: yesX, y: yesNoY, color: leftSel ? N.sel : N.dim, anchor: 1, ...(leftSel ? { outline: yesOutline } : {}) },
     { kind: 'hftext', text: no, x: noX, y: yesNoY, color: leftSel ? N.dim : N.sel, anchor: 1, ...(leftSel ? {} : { outline: noOutline }) },
@@ -283,12 +284,12 @@ function yesNoPopNative({ texts, bodyY, yesNoY, dx, bodyId, sel, maxFrame, L, po
   return { draws, sel: { text: selText, x: selX, y: yesNoY }, maxFrame };
 }
 
-/** MainMenu_drawOkPop @0x6f294: body + the white outlined 확인/OK label and
+/* MainMenu_drawOkPop @0x6f294: body + the white outlined 확인/OK label and
  *  the CMEff cursor at (CX-0x23, okY-0xb). The label's HF_DrawTextOutline
  *  @0x6f350 5th argument is r8 = the body colour literal 0x37322a (ldr r8
  *  @0x6f2b4 from 0x6f3d0, stored by `stm sp,{r8,sl}` @0x6f34c): unlike
  *  drawYesNo it is NOT the label's Text_getTextSize byte length. */
-function okPopNative(texts, bodyY, okY, bodyId, maxFrame, L) {
+function okPopNative(/** @type {any} */ texts, /** @type {any} */ bodyY, /** @type {any} */ okY, /** @type {any} */ bodyId, /** @type {any} */ maxFrame, /** @type {any} */ L) {
   const N = ROP3_CONFIRM_NATIVE;
   const ok = texts?.(0, 0x19) ?? '';
   return {
@@ -300,7 +301,7 @@ function okPopNative(texts, bodyY, okY, bodyId, maxFrame, L) {
   };
 }
 
-/** One NATIVE confirmation/message frame (StartMenu_RenderCommon @0x8e9e0,
+/* One NATIVE confirmation/message frame (StartMenu_RenderCommon @0x8e9e0,
  *  RestartQ_Render @0x8e590, RestartSaved_Render @0x8e42c, InitComp_Render
  *  @0x8e384):
  *   1. GameMenu_drawDefaultBg @0x56a3c = GameMenu_drawBg @0x55adc (black,
@@ -311,53 +312,62 @@ function okPopNative(texts, bodyY, okY, bodyId, maxFrame, L) {
  *      anchor 9), then the screen's subtitle/read-data/YesNo|Ok content.
  * `st` = { kind, mainSel, yesNoSel, bgCell, frame, paper, cm }; returns the
  * next animation state. Painted by paintRoP3MainMenuNative. */
-export function describeRoP3StartConfirmNative(st = {}, maxFrame, lcd = ROP3_LCD_DEFAULT) {
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function startConfirmReadyContent(arg) {
+  const { st, kind, L, N, draws, next, maxFrame } = arg;
+  const mainSel = st.mainSel ?? 0;
+  draws.push({ kind: 'gbm', record: 'i/MGR_MM', child: [0, 1, 2, 3, 4][mainSel] + 4, x: L.CX + N.titleDx, y: L.CY + N.titleDy, anchor: 9, cite: 'MainMenu_drawTitle @0x6fe70' });
+  let /** @type {any} */ pop = null;
+  if (kind === 'restart' || kind === 'continue' || kind === 'gameinit') {
+    const sel = kind === 'restart' ? 0 : kind === 'continue' ? 1 : 4;
+    const ids = startConfirmTextIds(sel);
+    draws.push(subTitleNative(st.texts, ids.sub, L));
+    draws.push(...readDataNative(st.readData ?? {}, st.texts, L));
+    pop = yesNoPopNative({ texts: st.texts, bodyY: L.CY + 0x16, yesNoY: L.CY + 0x53, dx: 0x28, bodyId: ids.body, sel: st.yesNoSel ?? 0, maxFrame, L, policy: st.policy });
+  } else if (kind === 'restartQ') {
+    draws.push(subTitleNative(st.texts, 1, L));
+    pop = yesNoPopNative({ texts: st.texts, bodyY: L.CY - 5, yesNoY: L.CY + 0x41, dx: 0x32, bodyId: 0xb, sel: st.yesNoSel ?? 0, maxFrame, L, policy: st.policy });
+  } else if (kind === 'restartSaved') {
+    draws.push(subTitleNative(st.texts, 1, L));
+    pop = okPopNative(st.texts, L.CY - 7, L.CY + 0x41, 0xc, maxFrame, L);
+  } else if (kind === 'initComp') {
+    draws.push(subTitleNative(st.texts, 5, L));
+    pop = okPopNative(st.texts, L.CY - 0xf, L.CY + 0x41, 9, maxFrame, L);
+  } else {
+    throw new Error(`rop3 start confirm native: unknown screen "${String(kind)}"`);
+  }
+  if (pop) {
+    draws.push(...pop.draws);
+    const max = maxFrame('CMEFF', next.cm.action);
+    const drawn = clampCellNative(next.cm.cell, max);
+    draws.push({ kind: 'sprite', sprite: 'CMEFF', action: next.cm.action, dir: 0, cell: drawn, x: pop.sel.x + N.cmDx, y: pop.sel.y + N.cmDy, flags: 0x12, cite: 'MenuFrame_drawCMEff @0x6e8c0' });
+    next.cm.cell = ((max << 24) >> 24) > ((drawn << 24) >> 24) ? drawn + 1 : drawn;
+  }
+}
+
+export function describeRoP3StartConfirmNative(/** @type {any} */ st = {}, /** @type {any} */ maxFrame, /** @type {any} */ lcd = ROP3_LCD_DEFAULT) {
   const L = lcd;
   const N = ROP3_CONFIRM_NATIVE;
   const kind = st.kind;
-  const draws = [];
+  const /** @type {any} */ draws = [];
   const bgDrawn = clampCellNative(st.bgCell ?? 0, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: L.W, h: L.H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: L.CX, y: L.CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
-  const paperRes = st.paper.drawPaper(1, (mot) => maxFrame('GMP', mot));
+  const paperRes = st.paper.drawPaper(1, (/** @type {any} */ mot) => maxFrame('GMP', mot));
   for (const op of paperRes.ops) {
     if (op.kind === 'sprite') draws.push({ ...op, sprite: 'GMP' });
     else draws.push({ kind: 'clear', x: op.x, y: op.y, w: op.w, h: op.h, color: op.rgb });
   }
-  const next = {
+  const /** @type {any} */ next = {
     bgCell: (bgDrawn + (((st.frame ?? 0) & 1) === 0 ? 1 : 0)) & 0xff,
     cm: { ...(st.cm ?? { action: 1, cell: 0 }) },
   };
   if (st.paper.paperMot === N.paperReady) {
-    const mainSel = st.mainSel ?? 0;
-    draws.push({ kind: 'gbm', record: 'i/MGR_MM', child: [0, 1, 2, 3, 4][mainSel] + 4, x: L.CX + N.titleDx, y: L.CY + N.titleDy, anchor: 9, cite: 'MainMenu_drawTitle @0x6fe70' });
-    let pop = null;
-    if (kind === 'restart' || kind === 'continue' || kind === 'gameinit') {
-      const sel = kind === 'restart' ? 0 : kind === 'continue' ? 1 : 4;
-      const ids = startConfirmTextIds(sel);
-      draws.push(subTitleNative(st.texts, ids.sub, L));
-      draws.push(...readDataNative(st.readData ?? {}, st.texts, L));
-      pop = yesNoPopNative({ texts: st.texts, bodyY: L.CY + 0x16, yesNoY: L.CY + 0x53, dx: 0x28, bodyId: ids.body, sel: st.yesNoSel ?? 0, maxFrame, L, policy: st.policy });
-    } else if (kind === 'restartQ') {
-      draws.push(subTitleNative(st.texts, 1, L));
-      pop = yesNoPopNative({ texts: st.texts, bodyY: L.CY - 5, yesNoY: L.CY + 0x41, dx: 0x32, bodyId: 0xb, sel: st.yesNoSel ?? 0, maxFrame, L, policy: st.policy });
-    } else if (kind === 'restartSaved') {
-      draws.push(subTitleNative(st.texts, 1, L));
-      pop = okPopNative(st.texts, L.CY - 7, L.CY + 0x41, 0xc, maxFrame, L);
-    } else if (kind === 'initComp') {
-      draws.push(subTitleNative(st.texts, 5, L));
-      pop = okPopNative(st.texts, L.CY - 0xf, L.CY + 0x41, 9, maxFrame, L);
-    } else {
-      throw new Error(`rop3 start confirm native: unknown screen "${String(kind)}"`);
-    }
-    if (pop) {
-      draws.push(...pop.draws);
-      const max = maxFrame('CMEFF', next.cm.action);
-      const drawn = clampCellNative(next.cm.cell, max);
-      draws.push({ kind: 'sprite', sprite: 'CMEFF', action: next.cm.action, dir: 0, cell: drawn, x: pop.sel.x + N.cmDx, y: pop.sel.y + N.cmDy, flags: 0x12, cite: 'MenuFrame_drawCMEff @0x6e8c0' });
-      next.cm.cell = ((max << 24) >> 24) > ((drawn << 24) >> 24) ? drawn + 1 : drawn;
-    }
+    startConfirmReadyContent({ st, kind, L, N, draws, next, maxFrame });
   }
   return { kind: `rop3-start-${kind}-native`, draws, next };
 }

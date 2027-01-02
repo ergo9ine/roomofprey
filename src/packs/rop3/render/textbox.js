@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) NATIVE TEXTBOX MACHINE — pure, browser-safe, no DOM.
+// @ts-check
+/* GAME-PACK 3 (RoP3) NATIVE TEXTBOX MACHINE — pure, browser-safe, no DOM.
  *
  * The EventMgr textbox and HF_* text walkers of guest3.arm32 reproduced over
  * a BYTE-CELL view of the decoded string: every CP949 two-byte (Hangul)
@@ -40,26 +41,26 @@
  */
 import { applyRoP3Patch, isRoP3PatchEnabled, fireRoP3Patch } from '../core/patches/policy.js';
 
-/** _iWidthEng @0xa808c — the per-character ASCII widths for 0x20..0x7d
+/* _iWidthEng @0xa808c — the per-character ASCII widths for 0x20..0x7d
  *  (read from the shipped .data; pinned word-for-word by the parity test). */
-export const ROP3_ENG_WIDTHS = Object.freeze([
+export const /** @type {any} */ ROP3_ENG_WIDTHS = Object.freeze([
   3, 2, 4, 8, 6, 6, 8, 3, 4, 4, 5, 7, 3, 8, 2, 6, 6, 4, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 6, 6, 6, 6,
   8, 7, 6, 6, 6, 6, 6, 6, 6, 2, 5, 6, 6, 7, 6, 7, 6, 7, 6, 6, 7, 6, 7, 7, 7, 7, 6, 4, 6, 4, 6, 7,
   4, 6, 5, 5, 5, 5, 5, 5, 5, 2, 4, 5, 2, 7, 5, 5, 5, 5, 4, 5, 4, 5, 5, 5, 5, 6, 5, 4, 2, 4,
 ]);
-/** HF_Initialize @0x84ec0 arguments: WIDTH_ENG 7 (the fallback width),
+/* HF_Initialize @0x84ec0 arguments: WIDTH_ENG 7 (the fallback width),
  *  REAL_WIDTH_HAN 10 (Hangul extent; advance 11), HEIGHT_HAN 11 (row pitch 16). */
-export const ROP3_HF = Object.freeze({ engFallback: 7, hanExtent: 10, hanAdvance: 11, lineAdvance: 16 });
-/** TALK_SPEED @0xa805c (3 bytes: the speed-mode frame divisors the +0x8b
+export const /** @type {any} */ ROP3_HF = Object.freeze({ engFallback: 7, hanExtent: 10, hanAdvance: 11, lineAdvance: 16 });
+/* TALK_SPEED @0xa805c (3 bytes: the speed-mode frame divisors the +0x8b
  *  counter compares, `ldrb r3,[r1,r3] @0x48294`). The index is the unsigned
  *  +0x8a byte, so a speed digit outside '0'..'2' (only debug strings such as
  *  "'S" / "'." carry one) reads the NEIGHBOURING .data — BATTLE_BOX_X/Y,
  *  _lRankTime, _iOptionMaxSel ... _iWidthEng — taken here as the shipped
  *  static image (256 bytes from 0xa805c). */
-export const ROP3_TALK_SPEED = Object.freeze([1, 1, 4, 0, 221, 255, 240, 255, 5, 0, 25, 0, 96, 255, 179, 255, 6, 0, 89, 0, 24, 38, 117, 21, 0, 0, 0, 0, 6, 2, 2, 2, 2, 2, 5, 2, 2, 2, 0, 0, 0, 2, 4, 9, 1, 0, 0, 0, 3, 2, 4, 8, 6, 6, 8, 3, 4, 4, 5, 7, 3, 8, 2, 6, 6, 4, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 6, 6, 6, 6, 8, 7, 6, 6, 6, 6, 6, 6, 6, 2, 5, 6, 6, 7, 6, 7, 6, 7, 6, 6, 7, 6, 7, 7, 7, 7, 6, 4, 6, 4, 6, 7, 4, 6, 5, 5, 5, 5, 5, 5, 5, 2, 4, 5, 2, 7, 5, 5, 5, 5, 4, 5, 4, 5, 5, 5, 5, 6, 5, 4, 2, 4, 8, 255, 255, 0, 255, 255, 1, 0, 0, 0, 255, 255, 255, 255, 7, 10, 13, 16, 19, 0, 0, 0, 6, 10, 14, 18, 22, 0, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 255, 0, 0, 0, 51, 255, 52, 53, 54, 56, 58, 60, 62, 64, 66, 67, 255, 69, 71, 73, 255, 255, 255, 255, 55, 57, 59, 61, 63, 65, 255, 255, 255, 70, 72, 74, 255, 255, 255, 255, 2, 4, 6, 9, 7, 6, 2, 5, 2, 5, 4, 7, 218, 255, 14, 0, 184, 255, 64, 0, 228, 255, 0, 0, 49, 0, 79, 0, 109, 0, 139, 0, 168, 0, 203, 0]);
-/** t/CTT escapes (the colour chars) and their RGB; the base text colour is
+export const /** @type {any} */ ROP3_TALK_SPEED = Object.freeze([1, 1, 4, 0, 221, 255, 240, 255, 5, 0, 25, 0, 96, 255, 179, 255, 6, 0, 89, 0, 24, 38, 117, 21, 0, 0, 0, 0, 6, 2, 2, 2, 2, 2, 5, 2, 2, 2, 0, 0, 0, 2, 4, 9, 1, 0, 0, 0, 3, 2, 4, 8, 6, 6, 8, 3, 4, 4, 5, 7, 3, 8, 2, 6, 6, 4, 5, 5, 5, 5, 5, 5, 5, 5, 2, 2, 6, 6, 6, 6, 8, 7, 6, 6, 6, 6, 6, 6, 6, 2, 5, 6, 6, 7, 6, 7, 6, 7, 6, 6, 7, 6, 7, 7, 7, 7, 6, 4, 6, 4, 6, 7, 4, 6, 5, 5, 5, 5, 5, 5, 5, 2, 4, 5, 2, 7, 5, 5, 5, 5, 4, 5, 4, 5, 5, 5, 5, 6, 5, 4, 2, 4, 8, 255, 255, 0, 255, 255, 1, 0, 0, 0, 255, 255, 255, 255, 7, 10, 13, 16, 19, 0, 0, 0, 6, 10, 14, 18, 22, 0, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 255, 0, 0, 0, 51, 255, 52, 53, 54, 56, 58, 60, 62, 64, 66, 67, 255, 69, 71, 73, 255, 255, 255, 255, 55, 57, 59, 61, 63, 65, 255, 255, 255, 70, 72, 74, 255, 255, 255, 255, 2, 4, 6, 9, 7, 6, 2, 5, 2, 5, 4, 7, 218, 255, 14, 0, 184, 255, 64, 0, 228, 255, 0, 0, 49, 0, 79, 0, 109, 0, 139, 0, 168, 0, 203, 0]);
+/* t/CTT escapes (the colour chars) and their RGB; the base text colour is
  *  HF_SetColor(0xc7c1b8) @0x47530 (equal to '&'). */
-export const ROP3_CTT = Object.freeze({
+export const /** @type {any} */ ROP3_CTT = Object.freeze({
   '&': '#c7c1b8', $: '#a32d24', '{': '#d78330', '}': '#c69f59', '|': '#ab5636', '\\': '#3b352c',
 });
 export const ROP3_TEXT_BASE_COLOR = '#c7c1b8';
@@ -73,7 +74,7 @@ const LOOK = '#';
 const SPEED = "'";
 
 const EUC_KR_DECODER = new TextDecoder('euc-kr');
-let cp949RevMap = null;
+let /** @type {any} */ cp949RevMap = null;
 function getCp949RevMap() {
   if (cp949RevMap) return cp949RevMap;
   const rev = new Map();
@@ -94,10 +95,10 @@ function getCp949RevMap() {
 }
 
 /** Build the byte-cell view of a decoded string. */
-export function rop3Cells(raw) {
+export function rop3Cells(/** @type {any} */ raw) {
   const rev = getCp949RevMap();
-  const cells = [];
-  const bytes = [];
+  const /** @type {any} */ cells = [];
+  const /** @type {any} */ bytes = [];
   for (const ch of String(raw ?? '')) {
     const cp = ch.charCodeAt(0);
     if (cp > 0x7f) {
@@ -115,29 +116,29 @@ export function rop3Cells(raw) {
   return cells;
 }
 
-function isWideCell(c) { return c !== undefined && c !== '' && c.charCodeAt(0) > 0x7f; } // `tst rX,#0x80`
-function isEscape(c) { return c === ';' || Object.prototype.hasOwnProperty.call(ROP3_CTT, c); } // HF_IsEscape @0x62dc4
-function code(c) { return c === undefined || c === '' ? 0 : c.charCodeAt(0); }
+function isWideCell(/** @type {any} */ c) { return c !== undefined && c !== '' && c.charCodeAt(0) > 0x7f; } // `tst rX,#0x80`
+function isEscape(/** @type {any} */ c) { return c === ';' || Object.prototype.hasOwnProperty.call(ROP3_CTT, c); } // HF_IsEscape @0x62dc4
+function code(/** @type {any} */ c) { return c === undefined || c === '' ? 0 : c.charCodeAt(0); }
 
-/** HF_getRealEngWidth @0x62d40: `sub r2,r0,#0x20; cmp r2,#0x5d; bls` table,
+/* HF_getRealEngWidth @0x62d40: `sub r2,r0,#0x20; cmp r2,#0x5d; bls` table,
  *  else WIDTH_ENG. */
-export function rop3EngWidth(ch) {
+export function rop3EngWidth(/** @type {any} */ ch) {
   const k = code(ch) - 0x20;
   return k >= 0 && k <= 0x5d ? ROP3_ENG_WIDTHS[k] : ROP3_HF.engFallback;
 }
 
-function requireWidth(width) {
+function requireWidth(/** @type {any} */ width) {
   if (!Number.isInteger(width) || width < ROP3_HF.hanExtent) {
     throw new RangeError(`rop3 textbox: wrap width ${String(width)} cannot hold one glyph`);
   }
 }
 
-/** HF_GetByteLenPrintableForPanicR @0x6350c (str, end, start, width, maxLines):
+/* HF_GetByteLenPrintableForPanicR @0x6350c (str, end, start, width, maxLines):
  *  space at pen 0 skipped; Hangul fits iff pen+10 <= width (else the line
  *  breaks without consuming); escapes consumed ( ';' breaks); pause consumed;
  *  look/speed consume two bytes; NUL stops; ASCII fits iff pen+w <= width,
  *  advance w+1. Loop while pos < end && lines < maxLines. Returns the span. */
-export function rop3SpanPanic(cells, start, width, maxLines, end = cells.length) {
+export function rop3SpanPanic(/** @type {any} */ cells, /** @type {any} */ start, /** @type {any} */ width, /** @type {any} */ maxLines, /** @type {any} */ end = cells.length) {
   requireWidth(width);
   const stop = Math.min(end, cells.length);
   let pos = start;
@@ -166,10 +167,10 @@ export function rop3SpanPanic(cells, start, width, maxLines, end = cells.length)
   return pos - start;
 }
 
-/** HF_GetByteLenPrintable @0x63138: the same walk WITHOUT the pause / look /
+/* HF_GetByteLenPrintable @0x63138: the same walk WITHOUT the pause / look /
  *  speed arms — those bytes are measured as ASCII (used by HF_GetLineCount and
  *  HF_GetLineWidth). */
-export function rop3SpanPlain(cells, start, width, maxLines, end = cells.length) {
+export function rop3SpanPlain(/** @type {any} */ cells, /** @type {any} */ start, /** @type {any} */ width, /** @type {any} */ maxLines, /** @type {any} */ end = cells.length) {
   requireWidth(width);
   const stop = Math.min(end, cells.length);
   let pos = start;
@@ -196,8 +197,8 @@ export function rop3SpanPlain(cells, start, width, maxLines, end = cells.length)
   return pos - start;
 }
 
-/** HF_GetLineCount @0x63250 (str, end, width): one-line plain spans until 0. */
-export function rop3NativeLineCount(cells, width, end = cells.length) {
+/* HF_GetLineCount @0x63250 (str, end, width): one-line plain spans until 0. */
+export function rop3NativeLineCount(/** @type {any} */ cells, /** @type {any} */ width, /** @type {any} */ end = cells.length) {
   let pos = 0;
   let n = 0;
   for (;;) {
@@ -209,7 +210,7 @@ export function rop3NativeLineCount(cells, width, end = cells.length) {
 }
 
 /** PanicR line count: one-line Panic spans until 0 (ROP3-B31 mode-2 helper). */
-export function rop3PanicLineCount(cells, width, end = cells.length) {
+export function rop3PanicLineCount(/** @type {any} */ cells, /** @type {any} */ width, /** @type {any} */ end = cells.length) {
   let pos = 0;
   let n = 0;
   for (;;) {
@@ -220,10 +221,10 @@ export function rop3PanicLineCount(cells, width, end = cells.length) {
   }
 }
 
-/** HF_GetNextLenForPanicR @0x6343c (str, end, start, cur, flag=1): spaces,
+/* HF_GetNextLenForPanicR @0x6343c (str, end, start, cur, flag=1): spaces,
  *  escapes and pauses walked over; look/speed skip two bytes; returns just
  *  past the first printable glyph (one per call); end-start at the end. */
-export function rop3NextLen(cells, start, cur, end = cells.length) {
+export function rop3NextLen(/** @type {any} */ cells, /** @type {any} */ start, /** @type {any} */ cur, /** @type {any} */ end = cells.length) {
   let p = start + cur;
   while (p < end) {
     const c = cells[p];
@@ -236,10 +237,10 @@ export function rop3NextLen(cells, start, cur, end = cells.length) {
 }
 
 const WORD_DELIMS = new Set(['\n', ' ', '!', ',', '.', '?']); // jump table @0x63340 (0x0a,0x20,0x21,0x2c,0x2e,0x3f)
-/** HF_GetNextWordForPanicR @0x632b4: escapes/pauses walked; look/speed skip
+/* HF_GetNextWordForPanicR @0x632b4: escapes/pauses walked; look/speed skip
  *  two; Hangul +2; a delimiter is revealed WITH the word; end+1-start at the
  *  end (clamped by the caller). */
-export function rop3NextWord(cells, start, cur, end = cells.length) {
+export function rop3NextWord(/** @type {any} */ cells, /** @type {any} */ start, /** @type {any} */ cur, /** @type {any} */ end = cells.length) {
   let p = start + cur;
   while (p < end) {
     const c = cells[p];
@@ -252,7 +253,7 @@ export function rop3NextWord(cells, start, cur, end = cells.length) {
 }
 
 /** Resolve (policy, panicControls) from an opt that is a policy or {policy, panicControls}. */
-function resolveWidthArgs(opt, panicArg) {
+function resolveWidthArgs(/** @type {any} */ opt, /** @type {any} */ panicArg) {
   let policy = opt ?? null;
   let panicControls = panicArg;
   if (opt && typeof opt === 'object' && !(typeof opt.isEnabled === 'function') && ('policy' in opt || 'panicControls' in opt)) {
@@ -262,11 +263,11 @@ function resolveWidthArgs(opt, panicArg) {
   return { policy, panicControls };
 }
 
-/** HF_GetWidth2 @0x62e3c (str, end, pos, maxW): 1 + advances to `end`,
+/* HF_GetWidth2 @0x62e3c (str, end, pos, maxW): 1 + advances to `end`,
  *  stopping at ';' or NUL; escapes add nothing; every other byte (pause and
  *  controls included) adds its ASCII width+1; an add past maxW (>0) returns
  *  the width before it; a width of 1 reads 0. */
-export function rop3GetWidth2(cells, end, pos, maxW, opt = null, panicArg) {
+export function rop3GetWidth2(/** @type {any} */ cells, /** @type {any} */ end, /** @type {any} */ pos, /** @type {any} */ maxW, /** @type {any} */ opt = null, /** @type {any} */ panicArg = undefined) {
   const { policy, panicControls } = resolveWidthArgs(opt, panicArg);
   const skipFix = panicControls !== false && isRoP3PatchEnabled('ROP3-B31', policy);
   let w = 1;
@@ -288,10 +289,10 @@ export function rop3GetWidth2(cells, end, pos, maxW, opt = null, panicArg) {
   return w === 1 ? 0 : w;
 }
 
-/** HF_GetLineWidth @0x6367c (str, start, width, lineNo): two plain spans from
+/* HF_GetLineWidth @0x6367c (str, start, width, lineNo): two plain spans from
  *  `start` over a 1000-byte end, then GetWidth2(end = a+b, pos = a) with the
  *  SPANS used as absolute indices (the guest's own quirk, kept). */
-export function rop3GetLineWidth(cells, start, width, lineNo, opt = null, panicArg) {
+export function rop3GetLineWidth(/** @type {any} */ cells, /** @type {any} */ start, /** @type {any} */ width, /** @type {any} */ lineNo, /** @type {any} */ opt = null, /** @type {any} */ panicArg = undefined) {
   const { policy, panicControls } = resolveWidthArgs(opt, panicArg);
   const end = Math.min(1000, cells.length);
   const a = rop3SpanPlain(cells, start, width, lineNo - 1, end);
@@ -303,7 +304,7 @@ export function rop3GetLineWidth(cells, start, width, lineNo, opt = null, panicA
   return rop3GetWidth2(cells, a + b, a, width, { policy, panicControls });
 }
 
-/**
+/*
  * HF_DrawTextAnchorH2ForPanicR @0x6631c over [start, end) — the glyphs the
  * frame draws. Colour state: base colour, then every CTT escape in [0,start)
  * (the pre-pass @0x663d0). Per byte: pause -> stop at the (pauseSkip+1)-th
@@ -315,14 +316,14 @@ export function rop3GetLineWidth(cells, start, width, lineNo, opt = null, panicA
  * recolour (@0x67040), else a glyph, +w+1. Line origin per anchor: 0 -> X,
  * 1 -> X - GetWidth2(end,pos)/2, 2 -> X - GetLineWidth(start,lineNo).
  */
-function walkOrigin({ anchor, X, cells, end, pos, start, width, lineNo, policy = null, panicControls = true }) {
-  const opts = { policy, panicControls };
+function walkOrigin(/** @type {any} */ { anchor, X, cells, end, pos, start, width, lineNo, policy = null, panicControls = true }) {
+  const /** @type {any} */ opts = { policy, panicControls };
   if (anchor === 1) return X - (rop3GetWidth2(cells, end, pos, width, opts) >> 1);
   if (anchor === 2) return X - rop3GetLineWidth(cells, start, width, lineNo, opts);
   return X;
 }
 
-function readPanicControl(c, cells, pos) {
+function readPanicControl(/** @type {any} */ c, /** @type {any} */ cells, /** @type {any} */ pos) {
   // ORIGINAL-BUG P3-S09-R2-05: in-text speed/look controls consume one raw CP949 byte; a swallowed Hangul lead leaves its trail byte to be re-read
   // ORIGINAL-BUG P3-S02-R2-02: HF_DrawTextOutlineH2ForPanicR @0x64850 / HF_DrawTextAnchorH2ForPanicR @0x6631c read the raw CP949 operand byte after the control and index TALK_SPEED out-of-bounds
   const rawByte = cells.bytes ? cells.bytes[pos + 1] : code(cells[pos + 1]);
@@ -330,7 +331,7 @@ function readPanicControl(c, cells, pos) {
   return { kind: c === LOOK ? 'motion' : 'speed', value: d, pos };
 }
 
-function walkInitialColor(cells, start, baseColor, colorEscapes) {
+function walkInitialColor(/** @type {any} */ cells, /** @type {any} */ start, /** @type {any} */ baseColor, /** @type {any} */ colorEscapes) {
   let color = baseColor;
   if (!colorEscapes) return color;
   const limit = Math.min(start, cells.length);
@@ -338,7 +339,7 @@ function walkInitialColor(cells, start, baseColor, colorEscapes) {
   return color;
 }
 
-function walkPanicEscape(c, cells, pos, pauseSkip, state, controls) {
+function walkPanicEscape(/** @type {any} */ c, /** @type {any} */ cells, /** @type {any} */ pos, /** @type {any} */ pauseSkip, /** @type {any} */ state, /** @type {any} */ controls) {
   if (c === PAUSE) {
     state.pauses += 1;
     if (state.pauses - 1 === pauseSkip) { state.pauseHit = true; return 'break'; }
@@ -350,14 +351,14 @@ function walkPanicEscape(c, cells, pos, pauseSkip, state, controls) {
 }
 
 /** Fire ROP3-B31 once per walk when a zero-width control avoids a wrap. */
-function maybeFireWrap(wctx, c) {
+function maybeFireWrap(/** @type {any} */ wctx, /** @type {any} */ c) {
   if (!wctx.fixWrap || wctx.wrapFired) return;
   if (wctx.state.pen + rop3EngWidth(c) <= wctx.width) return;
   wctx.wrapFired = true;
   fireRoP3Patch('ROP3-B31', 'textbox:wrapControlBeforeWidth', { pos: wctx.state.pos, char: c }, wctx.policy);
 }
 
-function stepWalkCell(c, wctx) {
+function stepWalkCell(/** @type {any} */ c, /** @type {any} */ wctx) {
   const { state, width, Y, glyphs, panicControls, colorEscapes } = wctx;
   if (code(c) === 0) return 'break';
   if (panicControls) {
@@ -405,20 +406,20 @@ function stepWalkCell(c, wctx) {
   return 'continue';
 }
 
-export function rop3DrawWalk(cells, { start = 0, end = cells.length, width, anchor = 0, x: X = 0, y: Y = 0, pauseSkip = 0, baseColor = ROP3_TEXT_BASE_COLOR, colorEscapes = true, panicControls = true, policy = null } = {}) {
+export function rop3DrawWalk(/** @type {any} */ cells, /** @type {any} */ { start = 0, end = cells.length, width, anchor = 0, x: X = 0, y: Y = 0, pauseSkip = 0, baseColor = ROP3_TEXT_BASE_COLOR, colorEscapes = true, panicControls = true, policy = null } = {}) {
   requireWidth(width);
   const stop = Math.min(end, cells.length);
   const fixWrap = isRoP3PatchEnabled('ROP3-B31', policy);
-  const glyphs = [];
-  const controls = [];
-  const state = {
+  const /** @type {any} */ glyphs = [];
+  const /** @type {any} */ controls = [];
+  const /** @type {any} */ state = {
     pos: start, pen: 0, line: 0, lineNo: 1, pauses: 0, pauseHit: false,
     color: walkInitialColor(cells, start, baseColor, colorEscapes),
     x: 0,
   };
   const syncX = () => { state.x = walkOrigin({ anchor, X, cells, end, pos: state.pos, start, width, lineNo: state.lineNo, policy, panicControls }); };
   syncX();
-  const wctx = {
+  const /** @type {any} */ wctx = {
     cells, width, Y, pauseSkip, panicControls, colorEscapes, glyphs, controls, state, fixWrap, policy, wrapFired: false,
     newline: () => { state.lineNo += 1; state.line += 1; state.pen = 0; syncX(); },
   };
@@ -430,18 +431,18 @@ export function rop3DrawWalk(cells, { start = 0, end = cells.length, width, anch
 
 /* ------------------------------------------------------------ the box --- */
 
-/** tickMovie @0x49d48 opcode table: ops 44/45/48/54/55 take the dwell arm
+/* tickMovie @0x49d48 opcode table: ops 44/45/48/54/55 take the dwell arm
  *  @0x49f18 (auto-close after +0x80 frames once the string is typed, unless
  *  +0x7c); 49/50/52/56/57/60 the plain talk arm @0x49fdc. */
-export const ROP3_DWELL_OPS = Object.freeze([44, 45, 48, 54, 55]);
+export const /** @type {any} */ ROP3_DWELL_OPS = Object.freeze([44, 45, 48, 54, 55]);
 const DWELL_OPS = new Set(ROP3_DWELL_OPS);
 
-/** The setTextScript @0x4a548 per-op box words: mode (+0x84), lines per page
+/* The setTextScript @0x4a548 per-op box words: mode (+0x84), lines per page
  *  (+0xb8; initTextBox @0x48b8c leaves 3), and the hold byte for 48/54/55
  *  (1 -> OK box: +0x7c=1, +0x80=0; else +0x7c=0, +0x80=hold). */
-export function rop3TextOpBox(op, operands = [], { lcdH = 400 } = {}) {
-  const s8 = (v) => ((v ?? 0) << 24) >> 24;
-  const u8 = (v) => (v ?? 0) & 0xff;
+export function rop3TextOpBox(/** @type {any} */ op, /** @type {any} */ operands = [], /** @type {any} */ { lcdH = 400 } = {}) {
+  const s8 = (/** @type {any} */ v) => ((v ?? 0) << 24) >> 24;
+  const u8 = (/** @type {any} */ v) => (v ?? 0) & 0xff;
   switch (op) {
     case 48: case 54: return { mode: 2, maxLines: 5, textId: u8(operands[0]), hold: s8(operands[1]) };
     case 55: return { mode: s8(operands[0]) + 5, maxLines: 3, textId: u8(operands[1]), hold: s8(operands[2]) };
@@ -451,8 +452,8 @@ export function rop3TextOpBox(op, operands = [], { lcdH = 400 } = {}) {
   }
 }
 
-/** EventMgr_setTextBox @0x41c70 wrap ladder (+0xb0) in native branch order. */
-export function rop3TextBoxWidth({ mode = 0, op = null, textAuto = false, battleFace = false } = {}, lcdW = 240) {
+/* EventMgr_setTextBox @0x41c70 wrap ladder (+0xb0) in native branch order. */
+export function rop3TextBoxWidth(/** @type {any} */ { mode = 0, op = null, textAuto = false, battleFace = false } = {}, /** @type {any} */ lcdW = 240) {
   if (mode === 4) return lcdW - 0x32;
   if (op === 54 || op === 48 || textAuto) return lcdW - 0x28;
   if (mode === 9 && battleFace) return 0x74;
@@ -462,7 +463,7 @@ export function rop3TextBoxWidth({ mode = 0, op = null, textAuto = false, battle
 
 /** A fresh box: setTextScript + setTextBox (+0x8a speed 0, +0x80 -1, page 0,
  *  pause init). `hold` is the 48/54/55 s8 byte (null for the other ops). */
-export function rop3OpenTextBox({ raw = '', op = null, mode = 0, width, maxLines = 3, hold = null, textAuto = false, stalePageLen = 0, policy = null } = {}) {
+export function rop3OpenTextBox(/** @type {any} */ { raw = '', op = null, mode = 0, width, maxLines = 3, hold = null, textAuto = false, stalePageLen = 0, policy = null } = {}) {
   requireWidth(width);
   const cells = rop3Cells(raw);
   const keyFlag = hold === null ? 0 : (hold === 1 ? 1 : 0); // +0x7c
@@ -486,7 +487,7 @@ export function rop3OpenTextBox({ raw = '', op = null, mode = 0, width, maxLines
   };
 }
 
-function setCurLineLength(tb) {
+function setCurLineLength(/** @type {any} */ tb) {
   tb.pageLen = rop3SpanPanic(tb.cells, tb.pageStart, tb.width, tb.maxLines, tb.total); // @0x4826c
   let next = tb.cursor;
   if (tb.speed === 0) next = rop3NextLen(tb.cells, tb.pageStart, tb.cursor, tb.total); // @0x4830c
@@ -506,7 +507,7 @@ function setCurLineLength(tb) {
 /** The frame's draw side effects (HF_DrawTextAnchorH2ForPanicR over
  *  [+0x90, +0x90+0x98)): the (skip+1)-th pause sets the pause state; every
  *  walked speed/look control writes +0x8a / the talker motion. */
-function observeDraw(tb) {
+function observeDraw(/** @type {any} */ tb) {
   const walk = rop3DrawWalk(tb.cells, { start: tb.pageStart, end: tb.pageStart + tb.cursor, width: tb.width, pauseSkip: tb.pauseSkip, policy: tb.policy ?? null });
   for (const k of walk.controls) {
     if (k.kind === 'speed') tb.speed = k.value & 0xff; // strb @0x41828
@@ -516,13 +517,13 @@ function observeDraw(tb) {
   return walk;
 }
 
-/**
+/*
  * One game frame: tickMovie's arm for the op (dwell @0x49f18 / talk @0x49fdc)
  * -> tickTextBox @0x48384 (re-measure + step while the pause state is not 1,
  * or whenever +0x9c is 0), the dwell countdown once the WHOLE string is typed
  * (+0x80 <= 0 closes via initTextBox @0x49f6c), then the frame's draw.
  */
-export function rop3TextBoxTick(tb, { beforeDraw = null } = {}) {
+export function rop3TextBoxTick(/** @type {any} */ tb, /** @type {any} */ { beforeDraw = null } = {}) {
   if (tb.closed) return { moved: false, close: false };
   const before = tb.cursor;
   if (tb.pageLen === 0 || tb.pauseState !== 1) setCurLineLength(tb);
@@ -536,18 +537,18 @@ export function rop3TextBoxTick(tb, { beforeDraw = null } = {}) {
   const walk = observeDraw(tb);
   return {
     moved: tb.cursor !== before, close: false, paused: tb.pauseState === 1,
-    looks: walk.controls.filter((k) => k.kind !== 'speed').map((k) => k.value), pauseHit: walk.pauseHit === true,
+    looks: walk.controls.filter((/** @type {any} */ k) => k.kind !== 'speed').map((/** @type {any} */ k) => k.value), pauseHit: walk.pauseHit === true,
   };
 }
 
-/**
+/*
  * EventMgr_keyPressedInTextBox @0x48c0c for one OK: 'ignored' while +0x80 > 0;
  * 'unpause' (PauseText(0): skip+1, state 2); 'reveal' (cursor := +0x9c while
  * typing); 'page' (+0x90 += cursor, page+1, re-measure, cursor 0 — only once
  * the page was measured, +0x8c); 'close' at the end (initTextBox; a +0xbc
  * textAuto box stays: 'hold').
  */
-export function rop3TextBoxKey(tb) {
+export function rop3TextBoxKey(/** @type {any} */ tb) {
   if (tb.closed) return 'close';
   if (tb.dwell > 0) return 'ignored'; // @0x48c20-0x48c28
   if (tb.pauseState === 1) { tb.pauseSkip += 1; tb.pauseState = 2; return 'unpause'; } // PauseText(0) @0x41ac4: the NEXT frame's draw re-walks
@@ -568,9 +569,9 @@ export function rop3TextBoxKey(tb) {
 }
 
 /** Page spans of a whole string (the +0x90 walk). */
-export function rop3TextBoxPages(raw, width, maxLines) {
+export function rop3TextBoxPages(/** @type {any} */ raw, /** @type {any} */ width, /** @type {any} */ maxLines) {
   const cells = rop3Cells(raw);
-  const spans = [];
+  const /** @type {any} */ spans = [];
   let start = 0;
   while (start < cells.length && spans.length < 200) {
     const s = rop3SpanPanic(cells, start, width, maxLines);
@@ -581,7 +582,7 @@ export function rop3TextBoxPages(raw, width, maxLines) {
   return spans;
 }
 
-function resolveTextBoxMode2Total(tb, selectBarLines, lcdW, drawPolicy) {
+function resolveTextBoxMode2Total(/** @type {any} */ tb, /** @type {any} */ selectBarLines, /** @type {any} */ lcdW, /** @type {any} */ drawPolicy) {
   // EventMgr_getSelectBarLine @0x41c34: HF_GetLineCount(str, size, lcdW - 0x1d)
   if (Number.isInteger(selectBarLines)) return selectBarLines;
   if (isRoP3PatchEnabled('ROP3-B31', drawPolicy)) {
@@ -592,7 +593,7 @@ function resolveTextBoxMode2Total(tb, selectBarLines, lcdW, drawPolicy) {
   return rop3NativeLineCount(tb.cells, lcdW - 0x1d);
 }
 
-function resolveTextBoxBoxY(mode, box, CY, lcdH, tb, total) {
+function resolveTextBoxBoxY(/** @type {any} */ mode, /** @type {any} */ box, /** @type {any} */ CY, /** @type {any} */ lcdH, /** @type {any} */ tb, /** @type {any} */ total) {
   let boxY;
   switch (mode) {
     case 1: boxY = 2; break;
@@ -611,7 +612,7 @@ function resolveTextBoxBoxY(mode, box, CY, lcdH, tb, total) {
   return (boxY << 16) >> 16;
 }
 
-function resolveTextBoxAnchor(mode, box, CX, lcdW, boxY) {
+function resolveTextBoxAnchor(/** @type {any} */ mode, /** @type {any} */ box, /** @type {any} */ CX, /** @type {any} */ lcdW, /** @type {any} */ boxY) {
   let x = 10;
   let y = boxY + 5;
   let anchor = 0;
@@ -626,7 +627,7 @@ function resolveTextBoxAnchor(mode, box, CX, lcdW, boxY) {
   return { x, y, anchor };
 }
 
-function resolveTextBoxMarker(tb, flag, mode, lcdW, lcdH, CY) {
+function resolveTextBoxMarker(/** @type {any} */ tb, /** @type {any} */ flag, /** @type {any} */ mode, /** @type {any} */ lcdW, /** @type {any} */ lcdH, /** @type {any} */ CY) {
   const proceeding = tb.cursor < tb.pageLen; // EventMgr_isProceedTalk @0x417bc
   if (flag) {
     if (proceeding) {
@@ -639,7 +640,7 @@ function resolveTextBoxMarker(tb, flag, mode, lcdW, lcdH, CY) {
   return null;
 }
 
-/**
+/*
  * The frame's text layer as EventMgr_drawText @0x48874 / drawTextFrame
  * @0x47444 lay it out (live LCD, `show` = the Map_getShow* rect):
  *   box Y (jump table @0x488a8): 0/3/default -> lcdH-0x4b; 1 -> 2;
@@ -654,7 +655,7 @@ function resolveTextBoxMarker(tb, flag, mode, lcdW, lcdH, CY) {
  *   page, the last included (@0x475d4-0x478b4) — at (lcdW-0x13, lcdH-0x19);
  *   mode 4 fully typed -> drawDnArrow at (lcdW-0x13, CY-0x20).
  */
-export function rop3TextBoxDrawPlan(tb, { lcdW, lcdH, show = null, selectBarLines = null, selectPopup = false, policy = null } = {}) {
+export function rop3TextBoxDrawPlan(/** @type {any} */ tb, /** @type {any} */ { lcdW, lcdH, show = null, selectBarLines = null, selectPopup = false, policy = null } = {}) {
   if (!Number.isInteger(lcdW) || !Number.isInteger(lcdH)) throw new RangeError('rop3 textbox draw: live LCD required');
   const drawPolicy = policy ?? tb.policy ?? null;
   const box = show ?? { x: 0, y: 0, w: lcdW, h: lcdH };
@@ -684,12 +685,12 @@ export function rop3TextBoxDrawPlan(tb, { lcdW, lcdH, show = null, selectBarLine
   };
 }
 
-/** The HF glyph blit of the PanicR drawer: Hangul 16x11 cells at (x, y)
+/* The HF glyph blit of the PanicR drawer: Hangul 16x11 cells at (x, y)
  *  (@0x669d4-0x66ed4); ASCII 8x11 t/HFE rows at (x, y+1) (the 8-wide arm
  *  @0x66f74 — RoP3 drops the ASCII cell ONE row, not the RoP1 two). Draws
  *  through the shared bitmap font's glyph tables (fillRect per lit pixel). */
 export const ROP3_ASCII_ROW_SHIFT = 1;
-/** ORIGINAL-BUG P3-S09-08: the shipped text pair a6 69 (Unicode 쫒) is outside
+/* ORIGINAL-BUG P3-S09-08: the shipped text pair a6 69 (Unicode 쫒) is outside
  *  the CP949 table. HF_DrawTextAnchorH2ForPanicR @0x669d4-0x66a0c computes
  *  idx=(lead-0xb0)*94+trail-0xa1 unchecked; for a6 69 that is -996, so the
  *  glyph word is read at _aabHanInfo(0xbcf44)-1992 = 0xbc77c instead of t/HIT.
@@ -698,13 +699,13 @@ export const ROP3_ASCII_ROW_SHIFT = 1;
  *  The two normalized 16x11 cells below are the native composition of those
  *  words (t/HFK+t/HCT+t/T10115): 6 ink pixels and 21 ink pixels.
  */
-export const ROP3_OOB_GLYPH = Object.freeze({
+export const /** @type {any} */ ROP3_OOB_GLYPH = Object.freeze({
   char: '쫒',
   word0000: Object.freeze([0x60, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
   word1600: Object.freeze([0xfc, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0xfe, 0x00, 0x00, 0x00]),
 });
 
-function rop3BlitHangulCell(ctx, cell, x, y, color) {
+function rop3BlitHangulCell(/** @type {any} */ ctx, /** @type {any} */ cell, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ color) {
   ctx.fillStyle = color;
   for (let row = 0; row < 11; row += 1) {
     const word = (cell[2 * row] << 8) | cell[2 * row + 1];
@@ -712,6 +713,15 @@ function rop3BlitHangulCell(ctx, cell, x, y, color) {
   }
 }
 
+/**
+ * @param {any} ctx
+ * @param {any} font
+ * @param {any} ch
+ * @param {any} x
+ * @param {any} y
+ * @param {any} color
+ * @param {any} oobWord
+ */
 export function rop3DrawGlyph(ctx, font, ch, x, y, color, oobWord = 0) {
   if (ch === ROP3_OOB_GLYPH.char) {
     // ORIGINAL-BUG P3-S09-08: reproduce the original out-of-bounds glyph,
@@ -731,13 +741,13 @@ export function rop3DrawGlyph(ctx, font, ch, x, y, color, oobWord = 0) {
   font.drawGlyph(ctx, ch, x, y, color);
 }
 
-/** HF_DrawTextOutlineH2 @0x6522c (ItemData_DrawOutlineText* @0x6a200/@0x6a2bc):
+/* HF_DrawTextOutlineH2 @0x6522c (ItemData_DrawOutlineText* @0x6a200/@0x6a2bc):
  *  per glyph, the cell is first stamped at the nine offsets dx,dy in -1..1 in
  *  the OUTLINE colour (HF_DrawOutlinePixel @0x637a0), then drawn once in its
  *  own colour — glyph by glyph, so a following glyph's outline overwrites the
  *  previous glyph's edge pixels (proven pixel-final by
  *  tests/rop3-parity-acquire.test.js). */
-export function rop3DrawOutlineGlyphs(ctx, font, glyphs, outlineCss, css = (c) => c, oobWord = 0) {
+export function rop3DrawOutlineGlyphs(/** @type {any} */ ctx, /** @type {any} */ font, /** @type {any} */ glyphs, /** @type {any} */ outlineCss, /** @type {any} */ css = (/** @type {any} */ c) => c, /** @type {any} */ oobWord = 0) {
   for (const g of glyphs) {
     for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) rop3DrawGlyph(ctx, font, g.char, g.x + dx, g.y + dy, outlineCss, oobWord);
     rop3DrawGlyph(ctx, font, g.char, g.x, g.y, css(g.color), oobWord);

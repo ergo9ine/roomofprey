@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) session host on the shared runtime
  * kernel: host-context construction, patch-policy resolution & restore, the
  * browser boot sequence (splash, shell records, catalogs), adapter mounting,
@@ -146,9 +147,11 @@ function isRop3NonMarginTarget(target, canvas) {
  */
 function createRop3MarginTapController({ doc, canvas, shell, signal }) {
   if (shell && typeof shell.setMarginTapHandler === 'function') {
-    return (fn) => shell.setMarginTapHandler(fn);
+    return (/** @param {any} fn */ (fn) => shell.setMarginTapHandler(fn));
   }
+  /** @type {any} */
   let listener = null;
+  /** @type {any} */
   let handler = null;
   const detach = () => {
     if (listener && doc && typeof doc.removeEventListener === 'function') {
@@ -157,11 +160,11 @@ function createRop3MarginTapController({ doc, canvas, shell, signal }) {
     listener = null;
     handler = null;
   };
-  const setMarginTapHandler = (fn) => {
+  const setMarginTapHandler = (/** @param {any} fn */ (fn) => {
     detach();
     handler = typeof fn === 'function' ? fn : null;
     if (!handler || !doc || typeof doc.addEventListener !== 'function') return;
-    listener = (event) => {
+    listener = (/** @param {any} event */ (event) => {
       try {
         if (!handler) return;
         if (isRop3NonMarginTarget(event.target, canvas)) return;
@@ -174,9 +177,9 @@ function createRop3MarginTapController({ doc, canvas, shell, signal }) {
       } catch {
         /* expected: margin tap routing is best-effort */
       }
-    };
+    });
     doc.addEventListener('pointerdown', listener);
-  };
+  });
   signal?.addEventListener?.('abort', detach, { once: true });
   return setMarginTapHandler;
 }
@@ -201,26 +204,26 @@ function createRop3SessionContext(ports, options) {
   const locationSearch = () => readRop3LocationPart(win, 'search');
   const patchPolicy = resolveRop3SessionPatchPolicy(options, hostOptions, locationSearch);
   const restoreActivePolicy = bindRop3SessionActivePolicy(patchPolicy);
-  const notify = (message) => {
+  const notify = (/** @param {any} message */ (message) => {
     try { ports.diag?.setStatus?.(String(message ?? '')); } catch { /* expected: status is best-effort */ }
-  };
-  const reportError = (error, tok) => {
+  });
+  const reportError = (/** @param {any} error @param {any} tok */ (error, tok) => {
     try { ports.diag?.reportError?.(error, tok); } catch { /* expected: diag report is best-effort */ }
-  };
+  });
   const renderer = new Rop3Renderer(canvas, {
     assetLoadTimeoutMs: 0,
     maxCacheBytes: PACK_MEMORY_BUDGETS[3],
   });
-  const isEditableKeyTarget = (target) => {
+  const isEditableKeyTarget = (/** @param {any} target */ (target) => {
     if (shell && typeof shell.isEditableKeyTarget === 'function') return shell.isEditableKeyTarget(target);
     if (typeof ports.input?.isEditableTarget === 'function') return ports.input.isEditableTarget(target);
     return false;
-  };
-  const bindPackHostInput = (gesture, isLive, point, release) => (
+  });
+  const bindPackHostInput = (/** @param {any} gesture @param {any} isLive @param {any} point @param {any} release */ (gesture, isLive, point, release) => (
     shell && typeof shell.bindPackHostInput === 'function'
       ? shell.bindPackHostInput(gesture, isLive, point, release)
       : ports.input.bindGestureBoundary({ gesture, isLive, point, release, signal: sessionSignal })
-  );
+  ));
   return {
     GAME_PACK: ROP3_PACK,
     canvas,
@@ -244,9 +247,12 @@ function createRop3SessionContext(ports, options) {
     startBtn: doc?.getElementById?.('btn-start') ?? null,
     newcycleBtn: doc?.getElementById?.('btn-newcycle') ?? null,
     renderer,
+    /** @param {any} rel */
     fetchJson: (rel) => ports.net.fetchJson(String(rel)),
+    /** @param {any} event */
     eventLogicalPoint: (event, lw = 240, lh = 400) => ports.input.projectClientPoint(event, lw, lh),
     clampTouchToFrame,
+    /** @param {any} event */
     isPrimaryPointerButton: (event) => ports.input.isPrimaryButton(event),
     isEditableKeyTarget,
     shouldSkipVisibleBlurForFocusLoss: () => shouldSkipVisibleBlurForFocusLoss(ROP3_PACK, doc),
@@ -336,7 +342,7 @@ function runRop3SessionTask(c, invoke) {
   try {
     const pending = invoke();
     if (pending && typeof pending.catch === 'function') {
-      pending.catch((error) => recordRop3SessionError(c, error));
+      pending.catch((/** @param {any} error */ (error) => recordRop3SessionError(c, error)));
     }
   } catch (error) {
     recordRop3SessionError(c, error);
@@ -382,17 +388,17 @@ function prepareRop3BootSeams(c, rop3) {
 async function loadRop3ShellAssets(c) {
   await Promise.all([
     typeof c.rop3.prepareSplash === 'function' ? c.rop3.prepareSplash() : Promise.resolve(),
-    c.fetchJson('shell-records.json').then((shell) => {
+    c.fetchJson('shell-records.json').then((/** @param {any} shell */ (shell) => {
       c.state.art.touchLayouts = loadTouchLayouts(shell);
       c.state.art.content = { textBanks: loadShellTexts(shell).banks };
-    }).catch((error) => {
-      stampRop3Dataset(c, 'rop3ShellError', error?.message ?? error);
-    }),
-    c.fetchJson('catalogs.json').then((doc) => {
+    })).catch((/** @param {any} error */ (error) => {
+      stampRop3Dataset(c, 'rop3ShellError', /** @type {any} */ (error)?.message ?? error);
+    })),
+    c.fetchJson('catalogs.json').then((/** @param {any} doc */ (doc) => {
       c.state.art.catalogs = loadRoP3Catalogs(doc);
-    }).catch((error) => {
-      stampRop3Dataset(c, 'rop3CatalogError', error?.message ?? error);
-    }),
+    })).catch((/** @param {any} error */ (error) => {
+      stampRop3Dataset(c, 'rop3CatalogError', /** @type {any} */ (error)?.message ?? error);
+    })),
   ]);
 }
 
@@ -446,9 +452,9 @@ function startRop3HostSurfaces(c) {
   host.hud.mount();
   host.front.mount();
   host.title.mount();
-  void c.ensureRoP3HostArt().catch((error) => {
-    stampRop3Dataset(c, 'rop3HostArtError', error?.message ?? error);
-  });
+  void c.ensureRoP3HostArt().catch((/** @param {any} error */ (error) => {
+    stampRop3Dataset(c, 'rop3HostArtError', /** @type {any} */ (error)?.message ?? error);
+  }));
   c.attachRop3InputListeners();
   c.attachRop3LifecycleListeners();
   // [P3-S21-12] MyTimer_setTimer @0x7e9ec arms the initial 10 ms timer in the
@@ -512,7 +518,7 @@ async function bootRop3Session(c) {
     // diagnostics port's gate. Only the current boot may show the reload UI.
     if (!c.disposed && c.gate.isCurrent(c.token)) {
       if (c.startBtn) c.startBtn.disabled = true;
-      if (error?.name !== 'RoP3ContentError' || !c.shell?.showFrameError?.(error.message)) {
+      if (/** @type {any} */ (error)?.name !== 'RoP3ContentError' || !c.shell?.showFrameError?.(/** @type {any} */ (error).message)) {
         c.reportError(error);
       }
     }
@@ -612,7 +618,9 @@ export function createRop3SessionHost(ports, options = {}) {
     boot: () => bootRop3Session(c),
     step() { stepRop3Session(c); },
     paint() { paintRop3Session(c); },
+    /** @param {any} input */
     handleInput(input) { return handleRop3SessionInput(c, input); },
+    /** @param {any} kind */
     onLifecycle(kind) { handleRop3SessionLifecycle(c, kind); },
     getSnapshot() { return snapshotRop3Session(c); },
     dispose() { disposeSession(c); },

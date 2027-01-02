@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) MAIN MENU — 5 rows driven by the runtime order table
+// @ts-check
+/* GAME-PACK 3 (RoP3) MAIN MENU — 5 rows driven by the runtime order table
  *  `_iMainMenuOrder @0xa8108 = {0,1,2,3,4}`, the RoP3 CURSOR MODEL tap, and the
  *  MenuFrame row math. Fork in shape of src/render/rop2/title.js's main-menu
  *  half + src/ui/rop2/menu.js's cursor rule, but with RoP3's OWN geometry.
@@ -33,7 +34,7 @@ import {
 } from './prim565.js';
 import { hasFbBlit, blitRop3Image } from './rop3-draw.js';
 
-const s16 = (v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xffff)) | 0);
+const s16 = (/** @type {any} */ v) => (((v & 0xffff) >= 0x8000 ? (v & 0xffff) - 0x10000 : (v & 0xffff)) | 0);
 
 /** The five rows and their native order ids. order -> target id. */
 export const ROP3_MAINMENU_ORDER = Object.freeze([0, 1, 2, 3, 4]); // _iMainMenuOrder @0xa8108
@@ -45,7 +46,7 @@ export const ROP3_MAINMENU_TARGETS = Object.freeze({
  *  plan shape (`excluded` flag) and the export stay stable for SB-19. */
 export const ROP3_MAINMENU_EXCLUDED = Object.freeze({});
 
-/** Geometry (MainMenu_initVal @0x6f6fc + checkTouchPoint @0x70afc). INCLUSIVE rects.
+/* Geometry (MainMenu_initVal @0x6f6fc + checkTouchPoint @0x70afc). INCLUSIVE rects.
  *  Explicit proven values (avoid bit-twiddle confusion): x = CX-0x26 = 82, w
  *  0x4c=76, h 0x1a=26, y0 = _iMMSY = CY-0x3c = 140, stride 0x1d=29. */
 export const ROP3_MAINMENU_ROWS = Object.freeze((() => {
@@ -56,13 +57,13 @@ export const ROP3_MAINMENU_ROWS = Object.freeze((() => {
   const h = 0x1a;      // 26  (00070bc4 mov ip,#0x1a)
   const y0 = CY - 0x3c; // 140 (_iMMSY, 0006f724 sub r4,r4,#0x3c)
   const stride = 0x1d;  // 29  (00070b98 add r4,r4,#0x1d)
-  return [0, 1, 2, 3, 4].map((i) => Object.freeze({
-    row: i, order: ROP3_MAINMENU_ORDER[i], target: ROP3_MAINMENU_TARGETS[ROP3_MAINMENU_ORDER[i]],
+  return [0, 1, 2, 3, 4].map((/** @type {any} */ i) => Object.freeze({
+    row: i, order: ROP3_MAINMENU_ORDER[i], target: (/** @type {any} */ (ROP3_MAINMENU_TARGETS))[ROP3_MAINMENU_ORDER[i]],
     rect: Object.freeze({ x, y: y0 + stride * i, w, h }), // (82,140/169/198/227/256,76,26)
   }));
 })());
 
-/** MenuFrame_initVal @0x6f6fc: setMenu(_mainMenu, 5, 1, 5). */
+/* MenuFrame_initVal @0x6f6fc: setMenu(_mainMenu, 5, 1, 5). */
 export function createMainMenu() {
   return {
     menu: setMenu({ count: 5, cols: 1, perPage: 5 }),
@@ -72,21 +73,21 @@ export function createMainMenu() {
   };
 }
 
-/** MainFrame_isPointInZone @0x6dd80 (INCLUSIVE both edges — the hardcoded zone
+/* MainFrame_isPointInZone @0x6dd80 (INCLUSIVE both edges — the hardcoded zone
  *  semantics, NOT the td/ half-open rule). */
-export function mainMenuIsPointInZone(x, y, rect) {
+export function mainMenuIsPointInZone(/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ rect) {
   return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
 }
 
 /** Row index a tap lands on (native scans rows 0..4 first-hit-wins). */
-export function mainMenuRowAt(x, y) {
+export function mainMenuRowAt(/** @type {any} */ x, /** @type {any} */ y) {
   for (const r of ROP3_MAINMENU_ROWS) {
     if (mainMenuIsPointInZone(s16(x | 0), s16(y | 0), r.rect)) return r.row;
   }
   return -1;
 }
 
-/** The CURSOR-MODEL tap (MainMenu_checkTouchPoint @0x70afc / @0x70bf0).
+/* The CURSOR-MODEL tap (MainMenu_checkTouchPoint @0x70afc / @0x70bf0).
  *  Returns { outcome:'none'|'move'|'activate'|'survey', row, selAfter, key }.
  *   - act 15005 (td/T_D_MM page 3, installed @0x71334) -> key 0x23 -> survey
  *     (@0x70c28; checked BEFORE the rows). Pass the host-resolved act, or
@@ -95,7 +96,7 @@ export function mainMenuRowAt(x, y) {
  *   - tap a NON-cursor row -> curSel = row, setSelMot (resets _cSprMM[0x40]=0),
  *     SM_PlayEff(0,0), and STOP (no key emitted).
  *   - tap the CURSOR row -> synthetic key -5 (activate). */
-export function mainMenuCheckTouch(state, x, y, act = null) {
+export function mainMenuCheckTouch(/** @type {any} */ state, /** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ act = null) {
   if (act === 15005) return { outcome: 'survey', row: -1, selAfter: state.menu.curSel, key: 0x23 };
   const row = mainMenuRowAt(x, y);
   const r = cursorTapOutcome(row, state.menu.curSel);
@@ -110,13 +111,13 @@ export function mainMenuCheckTouch(state, x, y, act = null) {
 }
 
 /** Move the cursor to a specific row (used by the host / tests). */
-export function setSelRow(state, row) { return setSel(state.menu, row); }
+export function setSelRow(/** @type {any} */ state, /** @type {any} */ row) { return setSel(state.menu, row); }
 
 /** Map the ordered row id to its target + exclusion verdict. */
-export function mainMenuTargetForRow(curSel) {
+export function mainMenuTargetForRow(/** @type {any} */ curSel) {
   const order = ROP3_MAINMENU_ORDER[curSel] ?? -1;
-  const target = ROP3_MAINMENU_TARGETS[order] ?? null;
-  return { order, target, excluded: !!ROP3_MAINMENU_EXCLUDED[target] };
+  const target = (/** @type {any} */ (ROP3_MAINMENU_TARGETS))[order] ?? null;
+  return { order, target, excluded: !!(/** @type {any} */ (ROP3_MAINMENU_EXCLUDED))[target] };
 }
 
 /** Legacy offline notice (PB-N1: no main-menu row refuses anymore — kept for
@@ -127,20 +128,20 @@ export const ROP3_MAINMENU_EXCLUDED_NOTICE = Object.freeze({
   text: '오프라인 빌드에서는 사용할 수 없습니다', // "unavailable in the offline build"
 });
 
-/** Activate the cursor row (MainMenu_selMain @0x70f3c): order 0 -> StartMenu(1),
+/* Activate the cursor row (MainMenu_selMain @0x70f3c): order 0 -> StartMenu(1),
  *  1 -> HelpMenu(1), 2 -> OptMainMenu(1), 3 -> InqueryMenu(1) @0x70f9c,
  *  4 -> CommMenu(1) @0x70f7c. PB-N1: every row OPENS (nothing is excluded). */
-export function mainMenuActivate(state) {
+export function mainMenuActivate(/** @type {any} */ state) {
   const { order, target, excluded } = mainMenuTargetForRow(state.menu.curSel);
   if (order < 0) return { op: 'none', target: null };
   if (excluded) return { op: 'refuse', target, notice: { ...ROP3_MAINMENU_EXCLUDED_NOTICE } };
   return { op: 'open', target, full: 1 }; // every selMain arm passes r0=1 @0x70f7c-0x70fa0
 }
 
-/** MainMenu_KeyPressed @0x70fb4. Returns { verdict, ... } the host acts on:
+/* MainMenu_KeyPressed @0x70fb4. Returns { verdict, ... } the host acts on:
  *  -16 -> QuitMenu; -5/0x35 -> activate cursor row; UP/DOWN -> keyUpDownRow
  *  (+ setSelMot, host anim); 0x23 -> SurveyMain(1) @0x71114. */
-export function mainMenuKeyPressed(state, key) {
+export function mainMenuKeyPressed(/** @type {any} */ state, /** @type {any} */ key) {
   if (isCancelKey(key)) return { verdict: 'open', target: 'quitmenu' };
   if (isOkKey(key)) {
     const act = mainMenuActivate(state);
@@ -156,8 +157,8 @@ export function mainMenuKeyPressed(state, key) {
  *  selected row is drawn at alpha 0x32 (50 pct) via DM_change255Alpha. Row
  *  labels come from t/T_MAINM ids 0x1d..0x21 (host supplies; the module takes
  *  them as data so no I/O here). */
-export function describeRoP3MainMenuDraw(state, { labels = [] } = {}) {
-  const draws = [{ kind: 'menu-bg' }]; // GameMenu_drawBg backdrop (host)
+export function describeRoP3MainMenuDraw(/** @type {any} */ state, /** @type {any} */ { labels = [] } = {}) {
+  /** @type {any[]} */ const draws = [{ kind: 'menu-bg' }]; // GameMenu_drawBg backdrop (host)
   for (const r of ROP3_MAINMENU_ROWS) {
     const selected = r.row === state.menu.curSel;
     draws.push({
@@ -165,7 +166,7 @@ export function describeRoP3MainMenuDraw(state, { labels = [] } = {}) {
       x: r.rect.x, y: r.rect.y, w: r.rect.w, h: r.rect.h,
       alphaPct: selected ? 0x32 : 100, // 00 selected row 50 pct
       label: labels[r.row] ?? null,
-      excluded: !!ROP3_MAINMENU_EXCLUDED[r.target],
+      excluded: !!(/** @type {any} */ (ROP3_MAINMENU_EXCLUDED))[r.target],
     });
   }
   return { kind: 'rop3-main-menu', sel: state.menu.curSel, draws };
@@ -175,21 +176,21 @@ export function describeRoP3MainMenuDraw(state, { labels = [] } = {}) {
 // The rows are i/MGR_MM gbm ART, never text: the t/T_MAINM 0x1d.. lines the
 // legacy describeRoP3MainMenuDraw labels rows with are timeline date strings.
 
-/** Animation state of one main-menu visit. MainMenu_OnMsgOpen @0x712e0 calls
+/* Animation state of one main-menu visit. MainMenu_OnMsgOpen @0x712e0 calls
  *  MainMenu_setSelMot(curSel*2) (@0x71310..0x7131c: `lsl #0x19 / asr #0x18`),
  *  which stores _iMMSprMot and zeroes _cSprMM[0x40] (@0x6e73c/@0x6e748). The
  *  backdrop cell is _cSprMTitle[0x40] (kept from the title). */
-export function createRoP3MainMenuAnim(curSel = 0, bgCell = 0) {
+export function createRoP3MainMenuAnim(/** @type {any} */ curSel = 0, /** @type {any} */ bgCell = 0) {
   return { selMot: (curSel * 2) << 24 >> 24, selCell: 0, bgCell, frame: 0 };
 }
 
-/** MainMenu_setSelMot @0x6e728 for a cursor move (key @0x71140 and tap
+/* MainMenu_setSelMot @0x6e728 for a cursor move (key @0x71140 and tap
  *  @0x70b6c both pass curSel*2). */
-export function rop3MainMenuSetSelMot(anim, curSel) {
+export function rop3MainMenuSetSelMot(/** @type {any} */ anim, /** @type {any} */ curSel) {
   return { ...anim, selMot: (curSel * 2) << 24 >> 24, selCell: 0 };
 }
 
-/** One MainMenu_Render frame as ordered ops + the next animation state.
+/* One MainMenu_Render frame as ordered ops + the next animation state.
  *  `maxFrame(sprite, action)` is SP_getMaxFrame. SP_drawSprite @0x8af58 draws
  *  cell 0 when the stored cell is < 0 or > maxFrame (@0x8afc4..0x8afe0) and
  *  returns the cell it drew.
@@ -207,17 +208,17 @@ export function rop3MainMenuSetSelMot(anim, curSel) {
  *   4. Gbm_DrawGbmImg(_cMMImage, 0xc, W, H, 0x24) @0x70e98.
  *   5. _cSprMM cell > maxFrame(_iMMSprMot) and the motion even -> motion+1
  *      (@0x70ebc..0x70ed8: the select-in action hands over to its loop). */
-export function describeRoP3MainMenuNative(curSel, anim, maxFrame, lcd = { W: 240, H: 400, CX: 120, CY: 200 }) {
+export function describeRoP3MainMenuNative(/** @type {any} */ curSel, /** @type {any} */ anim, /** @type {any} */ maxFrame, /** @type {any} */ lcd = { W: 240, H: 400, CX: 120, CY: 200 }) {
   const { W, H, CX, CY } = lcd;
-  const clamp = (cell, max) => ((cell << 24 >> 24) < 0 || (cell << 24 >> 24) > (max << 24 >> 24) ? 0 : cell);
-  const draws = [];
+  const clamp = (/** @type {any} */ cell, /** @type {any} */ max) => ((cell << 24 >> 24) < 0 || (cell << 24 >> 24) > (max << 24 >> 24) ? 0 : cell);
+  /** @type {any[]} */ const draws = [];
   const bgDrawn = clamp(anim.bgCell, maxFrame('TITLE', 6));
   draws.push({ kind: 'clear', x: 0, y: 0, w: W, h: H, color: '#000000' });
   draws.push({ kind: 'sprite', sprite: 'TITLE', action: 6, dir: 0, cell: bgDrawn, x: CX, y: CY, flags: 0x12 });
   draws.push({ kind: 'udgra' });
   draws.push({ kind: 'gbm', record: 'i/MGR_MM', child: 0, x: CX, y: CY + 0xc, anchor: 0x12 });
   const y0 = CY - 0x3c;
-  let selDrawn = null;
+  /** @type {any} */ let selDrawn = null;
   for (let i = 0; i < 5; i += 1) {
     const y = y0 + 0x1d * i;
     const child = ROP3_MAINMENU_ORDER[i] + 4;
@@ -236,16 +237,16 @@ export function describeRoP3MainMenuNative(curSel, anim, maxFrame, lcd = { W: 24
   return { kind: 'rop3-main-menu-native', draws, next };
 }
 
-/** DM_CalcAnchor @0x39c74 (Gbm_DrawGbmImg -> DM_DrawImage): 0x10 -> x -=
+/* DM_CalcAnchor @0x39c74 (Gbm_DrawGbmImg -> DM_DrawImage): 0x10 -> x -=
  *  w>>1, else 0x20 -> x -= w; 2 -> y -= h>>1, else 4 -> y -= h. */
-export function rop3DmAnchorTopLeft(x, y, w, h, anchor) {
+export function rop3DmAnchorTopLeft(/** @type {any} */ x, /** @type {any} */ y, /** @type {any} */ w, /** @type {any} */ h, /** @type {any} */ anchor) {
   let l = x; let t = y;
   if (anchor & 0x10) l = x - (w >> 1); else if (anchor & 0x20) l = x - w;
   if (anchor & 2) t = y - (h >> 1); else if (anchor & 4) t = y - h;
   return [l, t];
 }
 
-/** GM_DrawImageMirrorClip565 @0x62498 flip arms -> canvas mirrors [H, V]:
+/* GM_DrawImageMirrorClip565 @0x62498 flip arms -> canvas mirrors [H, V]:
  *  0x10 copies straight (@0x62708), 8 walks each row right-to-left (@0x62780),
  *  4 walks the rows bottom-up (@0x62684), 0x0c both (@0x6258c); any other
  *  flip byte leaves @0x62588 without drawing (kept on the wide arm here). */
@@ -256,10 +257,10 @@ const ROP3_PLAIN_MIRROR = Object.freeze({
   0x0c: Object.freeze([true, true]),
 });
 
-/** The plain GM_DrawImageRotateClip @0x5afcc copy: every 565 word as is (the
+/* The plain GM_DrawImageRotateClip @0x5afcc copy: every 565 word as is (the
  *  leaf's `cmp #0 / strhne` skips word 0, which the staged art keeps as its
  *  alpha-0 key), mirrored per ROP3_PLAIN_MIRROR. */
-function rop3PlainBlit(ctx, img, left, top, [mirrorH, mirrorV]) {
+function rop3PlainBlit(/** @type {any} */ ctx, /** @type {any} */ img, /** @type {any} */ left, /** @type {any} */ top, /** @type {any} */ [mirrorH, mirrorV]) {
   ctx.globalAlpha = 1;
   if (hasFbBlit(ctx)) {
     blitRop3Image(ctx, img, left, top, { flipH: Boolean(mirrorH), flipV: Boolean(mirrorV) });
@@ -278,7 +279,7 @@ function rop3PlainBlit(ctx, img, left, top, [mirrorH, mirrorV]) {
 
 /** The `gbm` arm of paintRoP3MainMenuNative, split out to keep that
  *  dispatcher under the complexity gate. Returns the audit entry. */
-function paintMainMenuGbmOp(ctx, d, assets) {
+function paintMainMenuGbmOp(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ assets) {
   const img = assets?.gbm?.[d.record]?.[d.child];
   if (!img) throw new Error(`rop3 main menu paint: ${d.record} child ${d.child} missing (fail closed)`);
   const [left, top] = rop3DmAnchorTopLeft(d.x, d.y, img.width, img.height, d.anchor);
@@ -289,7 +290,7 @@ function paintMainMenuGbmOp(ctx, d, assets) {
   // only blend != 0 or alpha != 0xff reaches the 565 blending leaf
   // GM_DrawImageBlendingRotateClip (b @0x5bf70), whose opaque store keeps
   // just the top five green bits (the event/notebook close-up art).
-  const plainMirror = (d.blend ?? 0) === 0 && (d.alpha255 ?? 0xff) === 0xff ? ROP3_PLAIN_MIRROR[d.flip ?? 0x10] : undefined;
+  const plainMirror = (d.blend ?? 0) === 0 && (d.alpha255 ?? 0xff) === 0xff ? (/** @type {any} */ (ROP3_PLAIN_MIRROR))[d.flip ?? 0x10] : undefined;
   if (plainMirror) {
     rop3PlainBlit(ctx, img, left, top, plainMirror);
   } else if (Number.isInteger(d.flip) || Number.isInteger(d.blend)) {
@@ -315,7 +316,7 @@ function paintMainMenuGbmOp(ctx, d, assets) {
 
 /** The fill/rect/border arms of paintRoP3MainMenuNative, split out for the
  *  complexity gate. Returns the audit entry, or null for any other kind. */
-function paintMainMenuFillOp(ctx, d) {
+function paintMainMenuFillOp(/** @type {any} */ ctx, /** @type {any} */ d) {
   if (d.kind === 'fillBlend') {
     dmFillRectBlendingRGB3(ctx, d.x, d.y, d.w, d.h, d.mode, d.color); // DM_FillRectBlendingRGB @0x38fb0
     return { kind: 'fillBlend', mode: d.mode, x: d.x, y: d.y, w: d.w, h: d.h };
@@ -346,38 +347,42 @@ function paintMainMenuFillOp(ctx, d) {
 /** Paint a describeRoP3MainMenuNative plan. `assets` = the title art bundle
  *  (banks incl. i/IMG_TITLE_GRA, sprites/spriteImages TITLE + MMSPR) plus
  *  gbm: { 'i/MGR_MM': image[] }. Missing art throws (fail closed). */
-export function paintRoP3MainMenuNative(ctx, plan, assets) {
-  const audit = [];
-  for (const d of plan.draws) {
-    if (d.kind === 'clear' || d.kind === 'sprite') {
-      paintRoP3TitlePlan(ctx, { kind: 'rop3-title', draws: [d] }, assets);
-      audit.push({ kind: d.kind, sprite: d.sprite, action: d.action, cell: d.cell });
-    } else if (d.kind === 'udgra') {
-      paintRoP3TitlePlan(ctx, { kind: 'rop3-title', draws: describeRoP3TitleUDGra() }, assets);
-      audit.push({ kind: 'udgra' });
-    } else if (d.kind === 'gbm') {
-      audit.push(paintMainMenuGbmOp(ctx, d, assets));
-    } else if (d.kind === 'hfpage') {
-      paintRoP3HfPage(ctx, d, assets?.font ?? null);
-      audit.push({ kind: 'hfpage', from: d.from, anchor: d.anchor ?? 0, x: d.x, y: d.y });
-    } else if (d.kind === 'hftext') {
-      paintRoP3HfText(ctx, d, assets?.font ?? null);
-      audit.push({ kind: 'hftext', x: d.x, y: d.y, outline: d.outline ?? null, anchor: d.anchor ?? 0 });
-    } else if (d.kind === 'hfwrap') {
-      // HF_DrawTextAnchorH2 @0x67d78: ';' line breaks + width wrap, anchor 1
-      // centres each line; the optional outline is HF_DrawTextOutlineH2.
-      const lines = paintRoP3HfWrap(ctx, d, assets?.font ?? null);
-      audit.push({ kind: 'hfwrap', x: d.x, y: d.y, outline: d.outline ?? null, anchor: d.anchor ?? 0, lines });
-    } else {
-      const filled = paintMainMenuFillOp(ctx, d);
-      if (!filled) throw new Error(`rop3 main menu paint: unknown op ${d.kind}`);
-      audit.push(filled);
-    }
+function paintMainMenuOp(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ assets) {
+  if (d.kind === 'clear' || d.kind === 'sprite') {
+    paintRoP3TitlePlan(ctx, { kind: 'rop3-title', draws: [d] }, assets);
+    return { kind: d.kind, sprite: d.sprite, action: d.action, cell: d.cell };
   }
+  if (d.kind === 'udgra') {
+    paintRoP3TitlePlan(ctx, { kind: 'rop3-title', draws: describeRoP3TitleUDGra() }, assets);
+    return { kind: 'udgra' };
+  }
+  if (d.kind === 'gbm') return paintMainMenuGbmOp(ctx, d, assets);
+  if (d.kind === 'hfpage') {
+    paintRoP3HfPage(ctx, d, assets?.font ?? null);
+    return { kind: 'hfpage', from: d.from, anchor: d.anchor ?? 0, x: d.x, y: d.y };
+  }
+  if (d.kind === 'hftext') {
+    paintRoP3HfText(ctx, d, assets?.font ?? null);
+    return { kind: 'hftext', x: d.x, y: d.y, outline: d.outline ?? null, anchor: d.anchor ?? 0 };
+  }
+  if (d.kind === 'hfwrap') {
+    // HF_DrawTextAnchorH2 @0x67d78: ';' line breaks + width wrap, anchor 1
+    // centres each line; the optional outline is HF_DrawTextOutlineH2.
+    const lines = paintRoP3HfWrap(ctx, d, assets?.font ?? null);
+    return { kind: 'hfwrap', x: d.x, y: d.y, outline: d.outline ?? null, anchor: d.anchor ?? 0, lines };
+  }
+  const filled = paintMainMenuFillOp(ctx, d);
+  if (!filled) throw new Error(`rop3 main menu paint: unknown op ${d.kind}`);
+  return filled;
+}
+
+export function paintRoP3MainMenuNative(/** @type {any} */ ctx, /** @type {any} */ plan, /** @type {any} */ assets) {
+  /** @type {any[]} */ const audit = [];
+  for (const d of plan.draws) audit.push(paintMainMenuOp(ctx, d, assets));
   return { kind: plan.kind, audit };
 }
 
-/** HF text at (x, y): anchor 1 centres on x (HF_DrawTextAnchorH @0x68b74:
+/* HF text at (x, y): anchor 1 centres on x (HF_DrawTextAnchorH @0x68b74:
  *  x - HF_GetWidth/2), anchor 2 right-aligns, else left. With `outline`,
  *  HF_DrawTextOutlineH2 @0x6522c writes the outline word over the full 3x3
  *  neighbourhood of every set glyph pixel (@0x658d8..0x65944, raw word via
@@ -385,12 +390,31 @@ export function paintRoP3MainMenuNative(ctx, plan, assets) {
  *  (@0x65954..0x659cc); the glyph gap (advance - extent = 1) keeps adjacent
  *  glyphs disjoint, so a whole-line outline pass then a fill pass is the
  *  same image. Pens are 565 words (MC_grpGetPixelFromRGB). */
-export function paintRoP3HfText(ctx, d, font) {
+/* One glyph's 3x3 outline stamp of paintRoP3HfText (HF_DrawTextOutlineH2
+ *  @0x6522c neighbourhood @0x658d8..0x65944). */
+function paintHfGlyphOutline(/** @type {any} */ { ctx, font, line, x0, y }) {
+  for (let dy = -1; dy <= 1; dy += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) font.drawPage(ctx, font.font, { lines: [line] }, x0 + dx, y + dy, {});
+  }
+}
+
+/* The outlined pass of paintRoP3HfText: per glyph, outline then fill, so a
+ *  later glyph's outline can overwrite an earlier glyph's rightmost ink
+ *  (the S09-10 pixel the whole-line pass got wrong). */
+function paintHfOutlinedText(/** @type {any} */ { ctx, font, fill, ol, x0, y }) {
+  for (let i = 0; i < fill.items.length; i += 1) {
+    const oit = ol?.items?.[i];
+    if (oit) paintHfGlyphOutline({ ctx, font, line: { ...ol, items: [oit], lineIndex: 0 }, x0, y });
+    font.drawPage(ctx, font.font, { lines: [{ ...fill, items: [fill.items[i]], lineIndex: 0 }] }, x0, y, {});
+  }
+}
+
+export function paintRoP3HfText(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ font) {
   if (!d.text) return;
   if (!font?.font || typeof font.layout !== 'function' || typeof font.drawPage !== 'function') {
     throw new Error('rop3 hf text: font missing (fail closed)');
   }
-  const lineOf = (rgb) => font.layout(String(d.text), { font: font.font, width: 999, maxLines: 1, defaultColor: rop3Css565(rgb) })?.pages?.[0]?.lines?.[0];
+  const lineOf = (/** @type {any} */ rgb) => font.layout(String(d.text), { font: font.font, width: 999, maxLines: 1, defaultColor: rop3Css565(rgb) })?.pages?.[0]?.lines?.[0];
   const fill = lineOf(d.color);
   if (!fill) return;
   // HF_GetWidth2 @0x62e3c initializes sl = 1 (0x62e64) with optional maxW bound;
@@ -398,36 +422,26 @@ export function paintRoP3HfText(ctx, d, font) {
   const w = rop3HfLineWidth(fill, d.w);
   const x0 = d.anchor === 1 ? d.x - (w >> 1) : d.anchor === 2 ? d.x - w : d.x;
   if (Number.isInteger(d.outline)) {
-    const ol = lineOf(d.outline);
     // HF_DrawTextOutlineH2 @0x6522c completes ONE glyph's 3x3 outline
     // (@0x658d8..0x65944) and its fill (@0x65954..0x659cc) before advancing, so
     // a later glyph's outline can overwrite an earlier glyph's rightmost ink.
     // Drawing every outline before every fill produced the wrong pixel (S09-10).
-    for (let i = 0; i < fill.items.length; i += 1) {
-      const oit = ol?.items?.[i];
-      if (oit) {
-        const one = { ...ol, items: [oit], lineIndex: 0 };
-        for (let dy = -1; dy <= 1; dy += 1) {
-          for (let dx = -1; dx <= 1; dx += 1) font.drawPage(ctx, font.font, { lines: [one] }, x0 + dx, d.y + dy, {});
-        }
-      }
-      font.drawPage(ctx, font.font, { lines: [{ ...fill, items: [fill.items[i]], lineIndex: 0 }] }, x0, d.y, {});
-    }
+    paintHfOutlinedText({ ctx, font, fill, ol: lineOf(d.outline), x0, y: d.y });
     return;
   }
   font.drawPage(ctx, font.font, { lines: [{ ...fill, lineIndex: 0 }] }, x0, d.y, {});
 }
 
-/** HF_DrawTextAnchorH2 @0x67d78 (and its outline twin HF_DrawTextOutlineH2
+/* HF_DrawTextAnchorH2 @0x67d78 (and its outline twin HF_DrawTextOutlineH2
  *  @0x6522c): ';' is a line break, the text wraps at `w` and anchor 1 centres
  *  EVERY line on x by its own width; rows are ROP3_HF.lineAdvance apart. The
  *  walk is the same textbox engine `paintRoP3Plan` replays. */
-export function paintRoP3HfWrap(ctx, d, font) {
+export function paintRoP3HfWrap(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ font) {
   if (!d.text) return 0;
   if (!font?.font || typeof font.font.glyphForChar !== 'function') throw new Error('rop3 hf wrap: font missing (fail closed)');
-  const walk = rop3DrawWalk(rop3Cells(String(d.text)), {
+  const walk = rop3DrawWalk(rop3Cells(String(d.text)), /** @type {any} */ ({
     width: d.w, anchor: d.anchor ?? 0, x: d.x, y: d.y, baseColor: rop3Css565(d.color),
-  });
+  }));
   if (Number.isInteger(d.outline)) rop3DrawOutlineGlyphs(ctx, font.font, walk.glyphs, rop3Css565(d.outline));
   else for (const g of walk.glyphs) rop3DrawGlyph(ctx, font.font, g.char, g.x, g.y, g.color);
   return walk.lines;
@@ -436,20 +450,20 @@ export function paintRoP3HfWrap(ctx, d, font) {
 /** A MenuFrame page-text window: the text laid out at width `w` by the
  *  pack-3 text engine (layoutRoP3Text — the HF wrap owner), lines
  *  [from, from+lines) drawn from (x, y) at the engine's line pitch. */
-export function paintRoP3HfPage(ctx, d, font) {
+export function paintRoP3HfPage(/** @type {any} */ ctx, /** @type {any} */ d, /** @type {any} */ font) {
   if (!d.text) return;
   if (!font?.font || typeof font.layout !== 'function') throw new Error('rop3 hf page: font missing (fail closed)');
   const laid = font.layout(String(d.text), { font: font.font, width: d.w, maxLines: 999, defaultColor: rop3Css565(d.color) });
-  const all = (laid?.pages ?? []).flatMap((p) => p.lines ?? []);
+  const all = (laid?.pages ?? []).flatMap((/** @type {any} */ p) => p.lines ?? []);
   // HF_GetColorBy @0x63838 / HF_SetColor @0x63974: the CTT palette bytes
   // (the $ and backslash escapes) also run through MC_grpGetPixelFromRGB
   // @0x91be0 before they reach the font pen — quantize escape-selected item
   // colors at this page seam, exactly like the default pen above.
-  const quantLine = (line) => ({
+  const quantLine = (/** @type {any} */ line) => ({
     ...line,
-    items: (line.items ?? []).map((it) => (typeof it.color === 'string' ? { ...it, color: rop3Css565(it.color) } : it)),
+    items: (line.items ?? []).map((/** @type {any} */ it) => (typeof it.color === 'string' ? { ...it, color: rop3Css565(it.color) } : it)),
   });
-  const view = all.slice(d.from, d.from + d.lines).map((line, i) => ({ ...quantLine(line), lineIndex: i }));
+  const view = all.slice(d.from, d.from + d.lines).map((/** @type {any} */ line, /** @type {any} */ i) => ({ ...quantLine(line), lineIndex: i }));
   if (view.length) {
     if (d.anchor === 1 || d.anchor === 2) {
       for (let i = 0; i < view.length; i += 1) {
@@ -466,8 +480,8 @@ export function paintRoP3HfPage(ctx, d, font) {
 
 /** Line count of a page-text window (HF_GetLineCount stand-in through the
  *  same text engine). */
-export function rop3HfLineCount(font, text, w) {
+export function rop3HfLineCount(/** @type {any} */ font, /** @type {any} */ text, /** @type {any} */ w) {
   if (!text || !font?.font || typeof font.layout !== 'function') return 0;
   const laid = font.layout(String(text), { font: font.font, width: w, maxLines: 999 });
-  return (laid?.pages ?? []).reduce((n, p) => n + (p.lines?.length ?? 0), 0);
+  return (laid?.pages ?? []).reduce((/** @type {any} */ n, /** @type {any} */ p) => n + (p.lines?.length ?? 0), 0);
 }

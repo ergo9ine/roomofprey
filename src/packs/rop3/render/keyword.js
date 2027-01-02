@@ -1,4 +1,5 @@
-/** RoP3 (game pack 3) KEYWORD LIST geometry + paint plan (pure; list surface).
+// @ts-check
+/* RoP3 (game pack 3) KEYWORD LIST geometry + paint plan (pure; list surface).
  *
  *  Shape mirrors src/render/rop3/select.js (the pack-3 sibling): one frozen
  *  table, geometry builders over LIVE inputs, one two-tap outcome, one paint
@@ -111,14 +112,14 @@ export const ROP3_KEYWORD = Object.freeze({
   }),
 });
 
-function requireInt(v, what, min = -Infinity, max = Infinity) {
+function requireInt(/** @type {any} */ v, /** @type {any} */ what, /** @type {any} */ min = -Infinity, /** @type {any} */ max = Infinity) {
   if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`rop3 keyword: ${what} = ${v}`);
   return v;
 }
 
-/** Grid origin: x0 = CX-0x5f (@0x6bfd0); y0 = (CY+1)+(0 in | -12 out)
+/* Grid origin: x0 = CX-0x5f (@0x6bfd0); y0 = (CY+1)+(0 in | -12 out)
  *  (@0x6bf64..0x6bf83). CX/CY are DEVICE-DERIVED: pass them live. */
-export function keywordGridOrigin(CX, CY, { inGame = false } = {}) {
+export function keywordGridOrigin(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ { inGame = false } = {}) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   const g = ROP3_KEYWORD.grid;
@@ -128,11 +129,11 @@ export function keywordGridOrigin(CX, CY, { inGame = false } = {}) {
   });
 }
 
-/** Cell draw position for a page-relative cellIdx 0..20:
+/* Cell draw position for a page-relative cellIdx 0..20:
  *  (x0 + col*27 + jx[cellIdx], y0 + row*30 + jy[cellIdx]).
  *  jx/jy are the static s8 tables _iRandomNoteX @0xa802c /
  *  _iRandomNoteY @0xa8044 (values 0..3, fixture-pinned); absent => 0. */
-export function keywordCellXY(CX, CY, { inGame = false, cellIdx = 0, jx = null, jy = null } = {}) {
+export function keywordCellXY(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ { inGame = false, cellIdx = 0, jx = null, jy = null } = {}) {
   requireInt(cellIdx, 'cellIdx', 0, ROP3_KEYWORD.perPage - 1);
   const { x0, y0 } = keywordGridOrigin(CX, CY, { inGame });
   const g = ROP3_KEYWORD.grid;
@@ -144,16 +145,16 @@ export function keywordCellXY(CX, CY, { inGame = false, cellIdx = 0, jx = null, 
 }
 
 /** Header tab x positions: CX+{0x1a,0x3a,0x54}; y = (CY-0x20)+(-12 out|0 in). */
-export function keywordTabPositions(CX, CY, { inGame = false } = {}) {
+export function keywordTabPositions(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ { inGame = false } = {}) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   const t = ROP3_KEYWORD.tabs;
   const y = CY - t.ySub + (inGame ? 0 : t.yOutShift);
-  return Object.freeze(t.xAdds.map((add) => Object.freeze({ x: CX + add, y })));
+  return Object.freeze(t.xAdds.map((/** @type {any} */ add) => Object.freeze({ x: CX + add, y })));
 }
 
 /** Bottom panel rect: (CX-0x70, (CY+0x69)+(-12|0), 225, 39). */
-export function keywordPanelRect(CX, CY, { inGame = false } = {}) {
+export function keywordPanelRect(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ { inGame = false } = {}) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   const p = ROP3_KEYWORD.panel;
@@ -163,15 +164,15 @@ export function keywordPanelRect(CX, CY, { inGame = false } = {}) {
 }
 
 /** Percent origin: (CX-0x6b, CY-0x32) DEVICE-DERIVED — never (13,150). */
-export function keywordPercentXY(CX, CY) {
+export function keywordPercentXY(/** @type {any} */ CX, /** @type {any} */ CY) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   return Object.freeze({ x: CX - ROP3_KEYWORD.percent.xSub, y: CY - ROP3_KEYWORD.percent.ySub });
 }
 
-/** Scrollbar: {x: CX+0x69, y: (CY+7)+(-12|0), len: 79} iff pages > 1,
+/* Scrollbar: {x: CX+0x69, y: (CY+7)+(-12|0), len: 79} iff pages > 1,
  *  else null (menu[7] > 1 @0x6c10c). */
-export function keywordScrollbar(CX, CY, { inGame = false, total = 0 } = {}) {
+export function keywordScrollbar(/** @type {any} */ CX, /** @type {any} */ CY, /** @type {any} */ { inGame = false, total = 0 } = {}) {
   requireInt(CX, 'CX');
   requireInt(CY, 'CY');
   requireInt(total, 'total', 0);
@@ -183,17 +184,17 @@ export function keywordScrollbar(CX, CY, { inGame = false, total = 0 } = {}) {
 
 /* -------------------------------------------------------------- window */
 
-/** Page window over the built id list: page is 1-based
+/* Page window over the built id list: page is 1-based
  *  (getCurPage = curSel/21+1 @0x77614), start = (page-1)*21 (@0x779fc).
  *  Cells walk 7x3 row-major and BREAK at the total (partial tail). */
-export function keywordWindow(ids, cursor) {
+export function keywordWindow(/** @type {any} */ ids, /** @type {any} */ cursor) {
   const list = Array.isArray(ids) ? ids : [];
   const per = ROP3_KEYWORD.perPage;
   const cur = list.length === 0 ? 0 : Math.max(0, Math.min(list.length - 1, cursor | 0));
   const page = list.length === 0 ? 1 : Math.floor(cur / per) + 1;
   const pages = list.length === 0 ? 1 : Math.floor((list.length - 1) / per) + 1;
   const start = (page - 1) * per;
-  const cells = [];
+  /** @type {any[]} */ const cells = [];
   for (let j = 0; j < ROP3_KEYWORD.rows; j += 1) {
     for (let i = 0; i < ROP3_KEYWORD.cols; i += 1) {
       const global = start + j * ROP3_KEYWORD.cols + i;
@@ -212,7 +213,7 @@ export function keywordWindow(ids, cursor) {
  *  a missing reader FAILS CLOSED (effect follows the switch bank, nothing
  *  else). Footer: empty list -> Text(1,0x17); selected sw>=2 -> subject text;
  *  else Text(1,0x15). */
-export function describeKeywordDraw({
+export function describeKeywordDraw(/** @type {any} */ {
   CX, CY, inGame = false, ids = [], cursor = 0,
   getSwitch, subjectOf = null, jx = null, jy = null,
 } = {}) {
@@ -222,7 +223,7 @@ export function describeKeywordDraw({
     throw new RangeError('rop3 keyword plan: getSwitch(id)->0..3 required (the cell icon follows the switch bank, nothing else)');
   }
   const win = keywordWindow(ids, cursor);
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   const panel = keywordPanelRect(CX, CY, { inGame });
   ops.push(Object.freeze({ kind: 'fillBlend', ...panel, level: ROP3_KEYWORD.panel.level, rgb: ROP3_KEYWORD.panel.rgb }));
   const pct = keywordPercentXY(CX, CY);
@@ -273,8 +274,8 @@ export function describeKeywordDraw({
 }
 
 /** Fail closed on a malformed plan binding — never paints silently. */
-export function validateKeywordAssets(plan) {
-  const missing = [];
+export function validateKeywordAssets(/** @type {any} */ plan) {
+  /** @type {any[]} */ const missing = [];
   if (!plan || !Array.isArray(plan.ops)) missing.push('not a rop3-keyword plan');
   else {
     for (const d of plan.ops) {
@@ -293,7 +294,7 @@ export function validateKeywordAssets(plan) {
  *  origins for any live CX/CY. Takes any fillRect-shaped sink (a recording
  *  stub needs no canvas); a blank sink scores 0. Earned ART pixels are NOT
  *  painted (gbm child art unlocated as pixels) — markers only. */
-export function paintKeywordPlan(sink, plan) {
+export function paintKeywordPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 keyword paint: fillRect-shaped sink required');
   }
@@ -314,7 +315,7 @@ export function paintKeywordPlan(sink, plan) {
   return Object.freeze(audit);
 }
 
-/** KeywordDscMenu detail paint — BUILT from tests/fixtures/rop3-detail-paints-words
+/* KeywordDscMenu detail paint — BUILT from tests/fixtures/rop3-detail-paints-words
  *  (KeywordDscMenu_drawBg @0x6b128 + drawText @0x6aec0): arrows/icon/cursor,
  *  title panel (CX-0x70, CY-2+OOG), the three reader arms, body through the
  *  shared MenuFrame_drawPageText helper (6 lines/page, spacing 2, scrollbar

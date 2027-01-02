@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host room/dialogue paint lane.
  *
  * Owns the published room stats and VM snapshot, the GameFrame HUD band
@@ -109,16 +110,16 @@ function publishRop3VmBanks(d, session) {
   try { d.rop3Pending = JSON.stringify(session.pendingRequest ?? null); } catch { /* expected: publish is best-effort; a minimal session keeps the prior request */ }
 }
 
-/** [P3-C23] GameFrame_Render @0x51e14: GameFrame_drawGameSituation @0x50ac8
- *  right after drawGameBotUI @0x51e10 (then the (0,7,3) name arm @0x51e24 —
- *  no pixel overlap — and drawTimer @0x51e30). Its ONLY caller is
+/** [P3-C23] GameFrame_Render 0x51e14: GameFrame_drawGameSituation 0x50ac8
+ *  right after drawGameBotUI 0x51e10 (then the (0,7,3) name arm 0x51e24 —
+ *  no pixel overlap — and drawTimer 0x51e30). Its ONLY caller is
  *  GameFrame_Render, so the strip lands only on a GameFrame frame
  *  (situView().gameFrame): never under an EventMgr frame (dialogue, select,
  *  popup, close-up, delay/yield/screenFx, title) nor a shell element
- *  (GameMenu / leaves). QuickSave_Render @0x533ac calls GameFrame_Render, so
+ *  (GameMenu / leaves). QuickSave_Render 0x533ac calls GameFrame_Render, so
  *  the in-room save notice repaints it frozen (the VM does not tick there).
  * @param {any} c
- * @param {{ CX: number, CY: number, W: number, H: number, dpy: number }} lcd
+ * @param {any} lcd
  * @param {any} art
  * @returns {void}
  */
@@ -178,11 +179,11 @@ function findRop3BannerSprite(audit) {
 // can repaint the same VM step several times (rAF between 50 ms frames);
 // hud.js owns the "one advance per native step" rule. The cell state itself
 // is `c.state.frame.titleBanner` (created by `createRop3HostState`).
-/** [p3-G2] GameFrame_Render @0x51e40-54 / EventMgr_Render @0x4c190-1a0:
- *  banner bit-7 gate then tail-b GameFrame_drawTitle @0x4f978 (the VM owns
+/** [p3-G2] GameFrame_Render 0x51e40-54 / EventMgr_Render 0x4c190-1a0:
+ *  banner bit-7 gate then tail-b GameFrame_drawTitle 0x4f978 (the VM owns
  *  the state byte). It is the one layer BOTH owners draw.
  * @param {any} c
- * @param {{ CX: number, CY: number, W: number, H: number, dpy: number }} lcd
+ * @param {any} lcd
  * @param {any} art
  * @param {number} step
  * @returns {void}
@@ -211,12 +212,12 @@ function paintRop3BandBanner(c, lcd, art, step) {
 }
 
 /**
- * drawTimer @0x51e30: live display halves + DPY; clockFrame from tick (S18-13).
- * EventMgr_drawSelect @0x49434 paints drawGameBotUI only — drawTimer @0x5129c
+ * drawTimer 0x51e30: live display halves + DPY; clockFrame from tick (S18-13).
+ * EventMgr_drawSelect 0x49434 paints drawGameBotUI only — drawTimer 0x5129c
  * has no caller outside GameFrame_Render/MiniGame_Render.
  * @param {any} c
  * @param {any} art
- * @param {{ CX: number, CY: number, W: number, H: number, dpy: number }} lcd
+ * @param {any} lcd
  * @param {any} wait
  * @param {boolean} gameFrameOwner
  * @returns {void}
@@ -241,7 +242,7 @@ function paintRop3BandClockStrip(c, art, lcd, wait, gameFrameOwner) {
  * Resolve the two EventMgr suppressions that pre-empt the band: no decoded
  * `td/T_D_IG` touch bank, a dialogue-owned frame, or a close-up-owned frame.
  * A mid-Map_drawMap(1) GameFrame frame (cursor OK/edge event started
- * @0x51e0c) still finishes its own drawGameBotUI pass @0x51e10-@0x51e54.
+ * 0x51e0c) still finishes its own drawGameBotUI pass 0x51e10-0x51e54.
  * @param {any} c
  * @param {any} session
  * @returns {{ decoded: any, midDrawGameFrame: boolean, reason: string|null }}
@@ -265,9 +266,9 @@ function resolveRop3BandSuppression(c, session) {
 }
 
 /**
- * [P3-C52] GameData_getCurUserIsHero @0x4c55c: ldrsb _useData+3 (@0x4c570) == ldrsb _iCurPlayerIdx
- * (@0x4c578, 0xb2d04) -> 1; GameFrame_Render's drawUIBack(0, 7, 3) @0x51e24 then skips the whole
- * name arm (@0x50754 bl, @0x5075c bne 0x507cc): icon child 2 + getCharName + DrawOutlineText.
+ * [P3-C52] GameData_getCurUserIsHero 0x4c55c: ldrsb _useData+3 (0x4c570) == ldrsb _iCurPlayerIdx
+ * (0x4c578, 0xb2d04) -> 1; GameFrame_Render's drawUIBack(0, 7, 3) 0x51e24 then skips the whole
+ * name arm (0x50754 bl, 0x5075c bne 0x507cc): icon child 2 + getCharName + DrawOutlineText.
  * @param {any} d
  * @param {any} g
  * @returns {{ hero: number, curUserIsHero: boolean }}
@@ -293,7 +294,7 @@ function paintRop3BandPlan(c, planCtx) {
   const d = c.canvas.dataset;
   const gui = Array.isArray(planCtx.art?.banks?.['i/MGR_GUI']) ? planCtx.art.banks['i/MGR_GUI'] : null;
   const frame16 = gui ? (gui[0x16] ?? null) : null;
-  const plan = describeHudBandDraw({
+  const plan = describeHudBandDraw(/** @type {any} */ ({
     decodedIG: planCtx.decoded,
     charName: c.rop3ShellCatalog(getCharName, planCtx.hero),
     curUserIsHero: planCtx.curUserIsHero,
@@ -301,7 +302,7 @@ function paintRop3BandPlan(c, planCtx) {
     frameWidth: Number.isInteger(frame16?.width) ? frame16.width : null, // Gbm_getWidth(bank,0x16) @0x50830
     selectPopupOpen: planCtx.wait === 'select', // @0x50cf8/0x50d0c — skips the mode-1 block only
     lcd: planCtx.lcd,
-  });
+  }));
   if (plan.suppressed) {
     d.rop3HudPaint = `band:suppressed:${plan.reason ?? 'select'}`;
     return 'suppressed';
@@ -333,9 +334,9 @@ function paintRop3BandPlan(c, planCtx) {
 //  rop3HudPaint (never remapped, never invented) while the resolvable
 //  ops still paint their real pixels.
 /**
- * Paint one room frame's HUD band (GameFrame_drawGameBotUI @0x50cc8), the
- * situation strip (@0x51e14), the chapter clock (@0x51e30) and the
- * GameFrame_drawTitle banner (@0x4f978) for the frame owner the VM implies.
+ * Paint one room frame's HUD band (GameFrame_drawGameBotUI 0x50cc8), the
+ * situation strip (0x51e14), the chapter clock (0x51e30) and the
+ * GameFrame_drawTitle banner (0x4f978) for the frame owner the VM implies.
  * @param {any} c
  * @returns {Promise<void>}
  */
@@ -387,13 +388,13 @@ async function paintRoP3HudBandFromLoop(c) {
     paintRop3BandClockStrip(c, art, lcd, wait, owner === 'gameFrame');
     paintRop3BandBanner(c, lcd, art, stepNow);
   } catch (error) {
-    d.rop3HudPaint = String(error?.message ?? error).slice(0, 200);
+    d.rop3HudPaint = String(/** @type {any} */ (error)?.message ?? error).slice(0, 200);
   }
 }
 
 /**
  * Resolve one dialogue speaker name: catalog names for `char` sources, the
- * `t/T_GAME` text bank otherwise (the EventMgr_drawNameBox @0x47200 shapes).
+ * `t/T_GAME` text bank otherwise (the EventMgr_drawNameBox 0x47200 shapes).
  * @param {any} c
  * @param {any} src
  * @returns {string|null}
@@ -421,12 +422,12 @@ function publishRop3DialogueAudit(c, view) {
 }
 
 /**
- * [battle staging] EventMgr_battleStart @0x4a0ec creates the i/MGR_BATTLE bank
- * synchronously (Gbm_CreateGbmData @0x4a118), so the guest's first battle
+ * [battle staging] EventMgr_battleStart 0x4a0ec creates the i/MGR_BATTLE bank
+ * synchronously (Gbm_CreateGbmData 0x4a118), so the guest's first battle
  * dialogue frame always has resident art. The browser fetch settles here —
  * before the room commits or the box advances — and a retired owner paints
- * nothing at all (no flag, no writes). MainFrame_HideNotify @0x6e5f4 stops
- * the timer (@0x6e624) and suspends (@0x6e628) with no pending continuation,
+ * nothing at all (no flag, no writes). MainFrame_HideNotify 0x6e5f4 stops
+ * the timer (0x6e624) and suspends (0x6e628) with no pending continuation,
  * so a hide (or a boot/menu owner change) during the fetch retires this frame
  * the same way: the live host owner rides the staging callback and is
  * rechecked before any frame flag or canvas/draw-state change.
@@ -450,7 +451,7 @@ async function stageRop3BattleArt(c) {
  * the native request shape (`closeUp` always on — [P3-C22] EventMgr
  * drawCloseUp, `stepClock` off only for an owner that already stepped).
  * @param {any} c
- * @param {{ animate: any, eventTop: any, stepClock: any, advanceToken: any }} request
+ * @param {{ animate?: any, eventTop?: any, stepClock?: any, advanceToken: any }} request
  * @returns {Promise<any>}
  */
 async function paintRop3RoomFrame(c, { animate, eventTop, stepClock, advanceToken }) {
@@ -463,15 +464,15 @@ async function paintRop3RoomFrame(c, { animate, eventTop, stepClock, advanceToke
  * Paint the parked dialogue page and its EventMgr top layers.
  * [p3-G2] frame painter for the room + dialogue: the typewriter
  * (audit dialogue-typewriter-missing) types the LIVE parked page inside
- * boot.paintDialogue (one glyph per paint = one EventMgr frame, @0x48314),
+ * boot.paintDialogue (one glyph per paint = one EventMgr frame, 0x48314),
  * so the pump's `rop3PaintRoomAndDialogue(text)` call needs no
  * change: when the caller omits the dialogue shape it is resolved from
- * session.dialogue so the @0x48874 per-mode box arms are never bypassed
+ * session.dialogue so the 0x48874 per-mode box arms are never bypassed
  * (audit dialogue-mode-y-arms-unwired). `revealed` stays the explicit
  * pure-parameter override for oracles.
- * `advance:false` / `animate:false` = INPUT-ONLY repaint: EventMgr_KeyPressed @0x4964c and
- * MainFrame_KeyPressed @0x6da88 mutate only (keyPressedInTextBox @0x48c88
- * reveal, @0x48c84 initTextBox close); they never call Render/camera/particle
+ * `advance:false` / `animate:false` = INPUT-ONLY repaint: EventMgr_KeyPressed 0x4964c and
+ * MainFrame_KeyPressed 0x6da88 mutate only (keyPressedInTextBox 0x48c88
+ * reveal, 0x48c84 initTextBox close); they never call Render/camera/particle
  * processing, so this paint replays the last native frame's room state and
  * the next timer frame advances it once.
  * @param {any} c
@@ -571,15 +572,15 @@ async function rop3RenderRoomWithBand(c, opts = {}) {
 }
 
 /**
- * [P3-C20] The terminal free (freeGameOver @0x43548 / freeStaff @0x46120)
+ * [P3-C20] The terminal free (freeGameOver 0x43548 / freeStaff 0x46120)
  * resumes the parked tail IN PLACE. That tail's own waits belong to the
  * player: every shipped op18 tail parks a manual op55 hint (dwell byte 1 ->
- * @0x4a79c/@0x4a7a8 -> [em+0x7c]=1 @0x4a5f4, BUSY @0x49f1c/@0x49ff4).
- * Native frame order (EventMgr_Render @0x4c024): tickEvent executes the
- * tail (@0x4bf6c) BEFORE the draw branches, so a resumed text box
- * paints in THIS same render (drawText @0x4c284) — room, dialogue and
+ * 0x4a79c/0x4a7a8 -> [em+0x7c]=1 0x4a5f4, BUSY 0x49f1c/0x49ff4).
+ * Native frame order (EventMgr_Render 0x4c024): tickEvent executes the
+ * tail (0x4bf6c) BEFORE the draw branches, so a resumed text box
+ * paints in THIS same render (drawText 0x4c284) — room, dialogue and
  * HUD together, never room/HUD alone. While skip holds, Render
- * returns after tickEvent with no draw at all (@0x4c034-@0x4c03c).
+ * returns after tickEvent with no draw at all (0x4c034-0x4c03c).
  * @param {any} c
  * @returns {Promise<void>}
  */
@@ -607,7 +608,7 @@ async function refreshRoP3RoomAfterTerminal(c) {
     }
     publishRoP3VmState(c);
   } catch (error) {
-    c.canvas.dataset.rop3HostError = String(error?.message ?? error);
+    c.canvas.dataset.rop3HostError = String(/** @type {any} */ (error)?.message ?? error);
   }
 }
 

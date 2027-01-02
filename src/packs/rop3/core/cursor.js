@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) WORLD INPUT PIPELINE — the world cursor, hit test, edge
+// @ts-check
+/* GAME-PACK 3 (RoP3) WORLD INPUT PIPELINE — the world cursor, hit test, edge
  *  band and item-use pipeline. Pure functions, no DOM, no VM.
  *
  *  Re-derived from `libroomofprey3.arm32` (RoP) — NOT copied from RoP2's
@@ -30,57 +31,57 @@
 
 /* ------------------------------- constants ------------------------------ */
 
-/** Map_initVar @0x71600: DPX=0 (`strh ip,[r3]` @0x71668), DPW=lcdW=240
+/* Map_initVar @0x71600: DPX=0 (`strh ip,[r3]` @0x71668), DPW=lcdW=240
  *  (`ldrh r4,[r1,#0x4c]; strh r4,[r3,#4]` @0x7166c), DPH=0x118=280
  *  (`mov ip,#0x118; strh ip,[r3,#6]` @0x71638), DPY=(lcdH-310)>>1 = 45 for
  *  the 400px screen (`subgt ip,ip,#0x134; subgt ip,ip,#2; lslgt ip,ip,#0xf;
  *  lsrgt r4,ip,#0x10; strh r4,[r3,#2]` @0x7164c-0x71664). */
 export const ROP3_DP = Object.freeze({ x: 0, y: 45, w: 240, h: 280 });
 
-/** Cursor_getCursorColX @0x35210 (`ldrh [r3,#0xa]; sub #8`), ColY @0x35240
+/* Cursor_getCursorColX @0x35210 (`ldrh [r3,#0xa]; sub #8`), ColY @0x35240
  *  (`ldrh [r3,#0xc]; sub #7`), ColW @0x35270 (`mov r0,#0x12` = 18),
  *  ColH @0x35278 (`mov r0,#0x10` = 16). Overlap is INCLUSIVE on every side
  *  (Cursor_checkCollision @0x3507c), so the footprint spans 19x17 px. */
 export const ROP3_CURSOR_COLLISION = Object.freeze({ dx: -8, dy: -7, w: 18, h: 16 });
 
-/** Cursor_checkMapEdge @0x35c04: 15px inclusive bands (`cmp r2,#0xf` @0x35c30
+/* Cursor_checkMapEdge @0x35c04: 15px inclusive bands (`cmp r2,#0xf` @0x35c30
  *  / `cmp r3,#0xf` @0x35c6c / `sub r3,r3,#0xf` @0x35cbc / @0x35d0c). */
 export const ROP3_EDGE_BAND = 15;
 
-/** Native direction codes (cond 15 @0x4b920 stores the slot DIRECTLY at
+/* Native direction codes (cond 15 @0x4b920 stores the slot DIRECTLY at
  *  _eventManager[0x418+slot]; Cursor_checkMapEdge reads 2,3,0,1). */
 export const ROP3_DIR = Object.freeze({ UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 });
 
-/** Cursor_checkMapEdge @0x35c04 read order: canMoveMap(2) @0x35c08,
+/* Cursor_checkMapEdge @0x35c04 read order: canMoveMap(2) @0x35c08,
  *  canMoveMap(3) @0x35c40, canMoveMap(0) @0x35c50, canMoveMap(1) @0x35c7c. */
 export const ROP3_EDGE_PRIORITY = Object.freeze([2, 3, 0, 1]);
 
-/** Cursor_checkObject miss sentinel: `mvn ip,#0x3e4; sub ip,ip,#2` = -999
+/* Cursor_checkObject miss sentinel: `mvn ip,#0x3e4; sub ip,ip,#2` = -999
  *  (@0x35598/0x359c0). */
 export const ROP3_EVENT_NONE = -999;
 
-/** Cursor_checkMapEdge "no edge held": cursor+0x20 = 0x64 (@0x35c90). */
+/* Cursor_checkMapEdge "no edge held": cursor+0x20 = 0x64 (@0x35c90). */
 export const ROP3_EDGE_NONE = 100;
 
-/** Cursor_checkObject kind-3 "declared non-interactive" sentinel: `mov
+/* Cursor_checkObject kind-3 "declared non-interactive" sentinel: `mov
  *  r3,#0xfc00; add r3,r3,#0x19` = 0xfc19 (@0x3582c). */
 export const ROP3_EVENT_NON_INTERACTIVE = 0xfc19;
 
-/** EventMgr_OnEventMsgOkKey @0x4beb8: `mov r0,#2` — the hotspot trigger. */
+/* EventMgr_OnEventMsgOkKey @0x4beb8: `mov r0,#2` — the hotspot trigger. */
 export const ROP3_TRIGGER_OK = 2;
-/** EventMgr_onMsgMoveEdge @0x4be64: `mvn r0,#0` — the edge dispatch trigger. */
+/* EventMgr_onMsgMoveEdge @0x4be64: `mvn r0,#0` — the edge dispatch trigger. */
 export const ROP3_TRIGGER_ENTRY = 255;
 
-/** Cursor_getCursorType @0x35104 reads a SIGNED byte at (*_iIDCursor)+0x12;
+/* Cursor_getCursorType @0x35104 reads a SIGNED byte at (*_iIDCursor)+0x12;
  *  Cursor_setItemCursor @0x35a68 sets +0x12=1 only when an item is armed.
  *  This is the cursor ENUM and is NEVER the item id (the alias bug). */
 export const ROP3_CURSOR_TYPE = Object.freeze({ NONE: 0, ITEM: 1, OTHER: 2 });
 
-/** Cursor_initValue @0x37200 dead-band limits: minX=0x28 @0x37228,
+/* Cursor_initValue @0x37200 dead-band limits: minX=0x28 @0x37228,
  *  maxX=showW-0x28 @0x37240, minY=0x14 @0x3724c, maxY=showH-0x14 @0x37260. */
 export const ROP3_CURSOR_LIMITS = Object.freeze({ minX: 40, minY: 20 });
 
-/** Cursor_moveX @0x365d4 clamps x to [8, mapW-10] (`cmp r5,#8` / `movlt
+/* Cursor_moveX @0x365d4 clamps x to [8, mapW-10] (`cmp r5,#8` / `movlt
  *  r5,#8` @0x3675c; `sub r3,r3,#0xa0000` @0x366cc); Cursor_moveY @0x36288
  *  clamps y to [7, mapH-9] (`cmp r4,#7` @0x36410; `sub r3,r3,#0x90000`
  *  @0x36380). RoP2 used [9,mapW-8] / [8,mapH-8]. */
@@ -88,7 +89,7 @@ export const ROP3_CURSOR_CLAMP = Object.freeze({ xLo: 8, xHi: -10, yLo: 7, yHi: 
 
 /* -------------------------- view / camera geometry ---------------------- */
 
-/** Map_initVar @0x71600 X/Y derivation (Map_initVar is the camera-struct
+/* Map_initVar @0x71600 X/Y derivation (Map_initVar is the camera-struct
  *  writer; Map_getDPX @0x723e4 / Map_getShowX @0x72354 reach the SAME object
  *  via GOT slot 0xa6ac4, Map_getMapW @0x72504 a different one via 0xa728c):
  *   X: DPW >= mapW -> showX=(DPW-mapW)>>1, showW=mapW, camX=0, scrollX=0;
@@ -96,6 +97,11 @@ export const ROP3_CURSOR_CLAMP = Object.freeze({ xLo: 8, xHi: -10, yLo: 7, yHi: 
  *   Y: mapH > DPH -> showY=DPY, showH=DPH, camY=(mapH>>1)-(DPH>>1), scrollY=1;
  *      else showY=DPY+((DPH-mapH)>>1), showH=mapH, camY=0, scrollY=0.
  *  maxCam = max(0, map-DP) (`rsb`/`bic asr#31` @0x71684/0x71694). */
+/**
+ * @param {any} mapW
+ * @param {any} mapH
+ * @param {any} dp
+ */
 export function rop3MapViewRect(mapW, mapH, dp = ROP3_DP) {
   if (!Number.isInteger(mapW) || !Number.isInteger(mapH) || mapW <= 0 || mapH <= 0) {
     throw new RangeError(`rop3 view rect: bad map size ${mapW}x${mapH}`);
@@ -119,17 +125,23 @@ export function rop3MapViewRect(mapW, mapH, dp = ROP3_DP) {
   });
 }
 
-/** Map_drawMap @0x752e8: r0=showX-camX (`rsb r0,r6,r0`), r1=showY-camY
+/* Map_drawMap @0x752e8: r0=showX-camX (`rsb r0,r6,r0`), r1=showY-camY
  *  (`rsb r1,ip,r1`); the per-walk-site draw origin then adds the s8 map
  *  shake at ms+0x6c/0x6d (`ldrsb r2,[r4,#0x6c]; ldrsb r3,[r4,#0x6d]` at
  *  @0x75394 / @0x75488 / @0x75650). The hit test must use this SAME delta. */
+/**
+ * @param {any} view
+ */
 export function rop3MapCameraDelta(view) {
   return { dx: view.showX - view.camX, dy: view.showY - view.camY };
 }
 
-/** Cursor_moveCenter @0x361ec: x = camX + DPX + (showW>>1) (`add r6,r7,r6;
+/* Cursor_moveCenter @0x361ec: x = camX + DPX + (showW>>1) (`add r6,r7,r6;
  *  add r6,r6,r0,asr#17`), y = camY + DPY + (showH>>1). Uses DPX/DPY, NOT
  *  showX/showY. */
+/**
+ * @param {any} view
+ */
 export function cursorStartPointRoP3(view) {
   return {
     x: view.camX + view.dp.x + (view.showW >> 1),
@@ -139,9 +151,12 @@ export function cursorStartPointRoP3(view) {
 
 /* --------------------------------- cursor -------------------------------- */
 
+/**
+ * @param {any} v
+ */
 const toSigned8 = (v) => (v > 127 ? v - 256 : v);
 
-/** Cursor_initValue @0x37200. RoP3 cursor struct (all proven):
+/* Cursor_initValue @0x37200. RoP3 cursor struct (all proven):
  *    +0x0a x (ldrh), +0x0c y (ldrh),
  *    +0x12 type (ldrsb, Cursor_getCursorType @0x35104),
  *    +0x13 mot (ldrb, Cursor_getCursorMot @0x350e0),
@@ -155,6 +170,10 @@ const toSigned8 = (v) => (v > 127 ? v - 256 : v);
  *    +0x24 step=5 (strb @0x372c8),
  *    +2..+9 limits {minX,maxX,minY,maxY}.
  *  `bannerStep` is `_eventManager+0x41c` (signed). */
+/**
+ * @param {any} view
+ * @param {any} bannerStep
+ */
 export function cursorInitRoP3(view, bannerStep = -1) {
   const start = cursorStartPointRoP3(view);
   return {
@@ -175,7 +194,7 @@ export function cursorInitRoP3(view, bannerStep = -1) {
   };
 }
 
-/** Cursor_getCursorCol* — the world-space collision rect. */
+/** Cursor_getCursorCol* — the world-space collision rect.  @param {any} cursor*/
 export function cursorCollisionRectRoP3(cursor) {
   return {
     x: cursor.x + ROP3_CURSOR_COLLISION.dx,
@@ -185,12 +204,16 @@ export function cursorCollisionRectRoP3(cursor) {
   };
 }
 
-/** Cursor_checkCollision @0x3507c — signed, ALL FOUR bounds INCLUSIVE,
+/* Cursor_checkCollision @0x3507c — signed, ALL FOUR bounds INCLUSIVE,
  *  zero-size rejected:
  *    b.w!==0 && b.h!==0 && b.y+b.h>=a.y && b.y<=a.y+a.h
  *    && b.x+b.w>=a.x && a.x+a.w>=b.x
  *  A declared width W spans W+1 integer columns. This is the boundary rule:
  *  the collision rect's far edge is INCLUSIVE (the test proves it). */
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 export function rectsOverlapInclusiveRoP3(a, b) {
   if (b.w === 0 || b.h === 0) return false;
   if (b.y + b.h < a.y) return false;
@@ -199,9 +222,13 @@ export function rectsOverlapInclusiveRoP3(a, b) {
   return a.x + a.w >= b.x;
 }
 
-/** EventMgr_canMoveMap @0x41bc0: dir<0 -> false; else s8(edgeMap[dir]) > 0
+/* EventMgr_canMoveMap @0x41bc0: dir<0 -> false; else s8(edgeMap[dir]) > 0
  *  (`ldrsb r0,[r0,r2]` with r2=0x418; `movle r0,#0`/`movgt r0,#1`
  *  @0x41be8-0x41bf4). 0 and 128..255 disable. edgeMap is SLOT-DIRECT. */
+/**
+ * @param {any} edgeMap
+ * @param {any} dir
+ */
 export function edgeGateOpenRoP3(edgeMap, dir) {
   if (!Number.isInteger(dir) || dir < 0 || dir > 3) return false;
   const raw = edgeMap?.[dir];
@@ -209,12 +236,18 @@ export function edgeGateOpenRoP3(edgeMap, dir) {
   return toSigned8(raw & 0xff) > 0;
 }
 
-/** Cursor_checkMapEdge @0x35c04 — GATE-FIRST per edge (the gate is tested
+/* Cursor_checkMapEdge @0x35c04 — GATE-FIRST per edge (the gate is tested
  *  BEFORE the band, @0x35c08/0x35c40/0x35c50/0x35c7c), priority
  *  LEFT(2)->RIGHT(3)->UP(0)->DOWN(1), first eligible wins.
  *  `lastDir` is the cursor y field value? No: `ldrsh r2,[r3,#0xa]` is x
  *  (@0x35c2c) and `ldrsh r7,[r3,#0xc]` is y (@0x35cac/0x35cfc).
  *  Returns the direction code 0..3, or 100 (no edge). */
+/**
+ * @param {any} cursor
+ * @param {any} mapW
+ * @param {any} mapH
+ * @param {any} edgeMap
+ */
 export function checkMapEdgeRoP3(cursor, mapW, mapH, edgeMap) {
   for (const dir of ROP3_EDGE_PRIORITY) {
     if (!edgeGateOpenRoP3(edgeMap, dir)) continue;
@@ -228,12 +261,20 @@ export function checkMapEdgeRoP3(cursor, mapW, mapH, edgeMap) {
 
 /* ------------------------------ validation ------------------------------- */
 
+/**
+ * @param {any} value
+ * @param {any} label
+ */
 function requireInt(value, label) {
   if (!Number.isInteger(value)) {
     throw new RangeError(`rop3 world input: ${label} must be an integer, got ${String(value)}`);
   }
 }
 
+/**
+ * @param {any} rec
+ * @param {any} label
+ */
 function validateRect(rec, label) {
   requireInt(rec.x, `${label}.x`);
   requireInt(rec.y, `${label}.y`);
@@ -244,7 +285,9 @@ function validateRect(rec, label) {
 
 /** Fail-closed record validation. A malformed record throws BEFORE the scan
  *  (so a caller can never observe a partial hit); the hit test is pure and
- *  never mutates its inputs. */
+ *  never mutates its inputs. 
+ * @param {any} world
+ */
 export function validateWorldRoP3(world = {}) {
   const doors = world.doors ?? [];
   const objects = world.objects ?? [];
@@ -252,17 +295,17 @@ export function validateWorldRoP3(world = {}) {
   if (!Array.isArray(doors) || !Array.isArray(objects) || !Array.isArray(zones)) {
     throw new TypeError('rop3 world input: doors/objects/zones must be arrays');
   }
-  doors.forEach((d, i) => {
+  doors.forEach(/** @param {any} d @param {any} i */ (d, i) => {
     validateRect(d, `door[${i}]`);
     if (d.eventId !== undefined && d.eventId !== null) requireInt(d.eventId, `door[${i}].eventId`);
   });
-  objects.forEach((o, i) => {
+  objects.forEach(/** @param {any} o @param {any} i */ (o, i) => {
     requireInt(o.x, `object[${i}].x`);
     requireInt(o.y, `object[${i}].y`);
     validateRect(o.rect ?? { x: 0, y: 0, w: 0, h: 0 }, `object[${i}].rect`);
     if (o.eventId !== undefined && o.eventId !== null) requireInt(o.eventId, `object[${i}].eventId`);
   });
-  zones.forEach((z, i) => {
+  zones.forEach(/** @param {any} z @param {any} i */ (z, i) => {
     validateRect(z, `zone[${i}]`);
     if (z.eventId !== undefined && z.eventId !== null) requireInt(z.eventId, `zone[${i}].eventId`);
   });
@@ -271,7 +314,7 @@ export function validateWorldRoP3(world = {}) {
 
 /* --------------------------------- hit test ------------------------------ */
 
-/**
+/*
  * Objects_getEvtObjCol @0x83800 kind 3: the sprite record's collision box for
  * the LIVE action byte `[record+0x17]` (written by Objects_setMotion @0x836ec
  * kind 3, exposed as `session.spriteMotion(index)`). `collision` is the
@@ -280,6 +323,10 @@ export function validateWorldRoP3(world = {}) {
  * a non-positive box returns the ZERO-SIZE rect — the fail-closed value that
  * can never pass `rectsOverlapInclusiveRoP3` (the native reads past the table
  * here; the port must not widen a hotspot to make a tap land). */
+/**
+ * @param {any} collision
+ * @param {any} action
+ */
 export function spriteCollisionRectRoP3(collision, action = 0) {
   const box = Array.isArray(collision) ? collision[action] : null;
   if (!box) return { x: 0, y: 0, w: 0, h: 0 };
@@ -291,7 +338,7 @@ export function spriteCollisionRectRoP3(collision, action = 0) {
   return { x: colX, y: colY, w: colW, h: colH };
 }
 
-/**
+/*
  * Cursor_checkObject @0x354c8 — three-pass hotspot scan.
  *  - EDGE GATE FIRST @0x35528: `cursor[0x20] == 100` (no edge held) or the
  *    scan is skipped and the latch flag cleared (`strb r2,[r3]` @0x35544).
@@ -314,6 +361,10 @@ export function spriteCollisionRectRoP3(collision, action = 0) {
  *  First hit wins; a miss latches -999 and clears the flag (@0x359b8).
  *  `rect` on an object is given in OBJECT-LOCAL coords and translated by
  *  (x, y) here; the host resolves it through src/render/rop3/sprite.js.
+ */
+/**
+ * @param {any} cursor
+ * @param {any} world
  */
 export function hitTestRoP3(cursor, world = {}) {
   validateWorldRoP3(world);
@@ -362,7 +413,7 @@ export function hitTestRoP3(cursor, world = {}) {
 
 /* ------------------------------ screen <-> world ------------------------- */
 
-/**
+/*
  * GameFrame_checkTouchPoint @0x4f808 world stage + Cursor_forTouchMoveY
  * @0x36520 / forTouchMoveX @0x3714c: LOGICAL (240x400) tap -> world point.
  * Y is tested FIRST against [showY, showY+showH] INCLUSIVE and a Y miss
@@ -370,6 +421,11 @@ export function hitTestRoP3(cursor, world = {}) {
  * cmp r4,r3; bgt`), then X against [showX, showX+showW]. Conversion:
  * worldY = ty - showY + camY, worldX = tx - showX + camX. Returns null for
  * an outside-the-map tap (inert consume). */
+/**
+ * @param {any} logicalX
+ * @param {any} logicalY
+ * @param {any} view
+ */
 export function screenToWorldRoP3(logicalX, logicalY, view) {
   if (logicalY < view.showY || logicalY > view.showY + view.showH) return null;
   if (logicalX < view.showX || logicalX > view.showX + view.showW) return null;
@@ -379,8 +435,13 @@ export function screenToWorldRoP3(logicalX, logicalY, view) {
   };
 }
 
-/** The inverse of screenToWorldRoP3 under the same transform (the painter at
+/* The inverse of screenToWorldRoP3 under the same transform (the painter at
  *  Map_drawMap @0x752e8 and the hit test share it): screen = world - cam + show. */
+/**
+ * @param {any} worldX
+ * @param {any} worldY
+ * @param {any} view
+ */
 export function worldToScreenRoP3(worldX, worldY, view) {
   return {
     x: worldX - view.camX + view.showX,
@@ -390,39 +451,82 @@ export function worldToScreenRoP3(worldX, worldY, view) {
 
 /* ------------------------------ cursor move ------------------------------ */
 
-/** Cursor_moveX @0x365d4 / Cursor_moveY @0x36288: camera follow then the
+/* Cursor_moveX @0x365d4 / Cursor_moveY @0x36288: camera follow then the
  *  native clamp. Camera scrolls only when the post-move viewport-relative
  *  coordinate leaves the dead band and there is room; the cursor then clamps
  *  x∈[8,mapW-10] / y∈[7,mapH-9]. ALWAYS finishes checkMapEdge then
  *  checkObject (@0x36618/0x36620). Pure: returns new {cursor, camera}. */
+/**
+ * Camera follow for one axis (native dead-band scroll): scrolls only when
+ * the post-move viewport-relative coordinate leaves the band and there is
+ * room. @param {any} axis
+ */
+function scrollCameraAxisRoP3(axis) {
+  if (!axis.enabled || axis.delta === 0) return axis.cam;
+  const rel = axis.cursorPos + axis.delta - axis.cam;
+  if (axis.delta > 0 && rel > axis.limitMax && axis.cam !== axis.maxCam) {
+    return Math.min(axis.maxCam, axis.cam + axis.delta);
+  }
+  if (axis.delta < 0 && rel < axis.limitMin && axis.cam !== 0) {
+    return Math.max(0, axis.cam + axis.delta);
+  }
+  return axis.cam;
+}
+
+/**
+ * Native clamp for one moved coordinate. @param {any} axis
+ */
+function clampMovedCoordRoP3(axis) {
+  if (axis.delta > 0) {
+    const moved = axis.start + axis.delta;
+    return moved >= axis.hiEdge ? axis.hiValue : moved;
+  }
+  if (axis.delta < 0) {
+    const moved = axis.start + axis.delta;
+    return moved < axis.loValue ? axis.loValue : moved;
+  }
+  return axis.start;
+}
+
+/** @param {any} cursor @param {any} view */
+function cursorLimitsRoP3(cursor, view) {
+  return cursor.limits ?? {
+    minX: 40, maxX: view.showW - 40, minY: 20, maxY: view.showH - 20,
+  };
+}
+
+/**
+ * @param {any} cursor
+ * @param {any} camera
+ * @param {any} view
+ * @param {any} targetX
+ * @param {any} targetY
+ * @param {any} world
+ */
 export function cursorMoveToRoP3(cursor, camera, view, targetX, targetY, world = {}) {
   const dx = targetX - cursor.x;
   const dy = targetY - cursor.y;
-  const lim = cursor.limits ?? {
-    minX: 40, maxX: view.showW - 40, minY: 20, maxY: view.showH - 20,
-  };
-  let camX = camera.x;
-  let camY = camera.y;
-  if (view.scrollX && dx !== 0) {
-    const rel = cursor.x + dx - camX;
-    if (dx > 0 && rel > lim.maxX && camX !== view.maxCamX) camX = Math.min(view.maxCamX, camX + dx);
-    else if (dx < 0 && rel < lim.minX && camX !== 0) camX = Math.max(0, camX + dx);
-  }
-  if (view.scrollY && dy !== 0) {
-    const rel = cursor.y + dy - camY;
-    if (dy > 0 && rel > lim.maxY && camY !== view.maxCamY) camY = Math.min(view.maxCamY, camY + dy);
-    else if (dy < 0 && rel < lim.minY && camY !== 0) camY = Math.max(0, camY + dy);
-  }
-  let nx = cursor.x;
-  if (dx > 0) { nx = cursor.x + dx; if (nx >= view.mapW - 9) nx = view.mapW + ROP3_CURSOR_CLAMP.xHi; }
-  else if (dx < 0) { nx = cursor.x + dx; if (nx < ROP3_CURSOR_CLAMP.xLo) nx = ROP3_CURSOR_CLAMP.xLo; }
-  let ny = cursor.y;
-  if (dy > 0) { ny = cursor.y + dy; if (ny >= view.mapH - 8) ny = view.mapH + ROP3_CURSOR_CLAMP.yHi; }
-  else if (dy < 0) { ny = cursor.y + dy; if (ny < ROP3_CURSOR_CLAMP.yLo) ny = ROP3_CURSOR_CLAMP.yLo; }
+  const lim = cursorLimitsRoP3(cursor, view);
+  const camX = scrollCameraAxisRoP3({
+    enabled: view.scrollX, delta: dx, cursorPos: cursor.x, cam: camera.x,
+    limitMin: lim.minX, limitMax: lim.maxX, maxCam: view.maxCamX,
+  });
+  const camY = scrollCameraAxisRoP3({
+    enabled: view.scrollY, delta: dy, cursorPos: cursor.y, cam: camera.y,
+    limitMin: lim.minY, limitMax: lim.maxY, maxCam: view.maxCamY,
+  });
+  const nx = clampMovedCoordRoP3({
+    start: cursor.x, delta: dx, hiEdge: view.mapW - 9,
+    hiValue: view.mapW + ROP3_CURSOR_CLAMP.xHi, loValue: ROP3_CURSOR_CLAMP.xLo,
+  });
+  const ny = clampMovedCoordRoP3({
+    start: cursor.y, delta: dy, hiEdge: view.mapH - 8,
+    hiValue: view.mapH + ROP3_CURSOR_CLAMP.yHi, loValue: ROP3_CURSOR_CLAMP.yLo,
+  });
   return cursorRefreshRoP3({ ...cursor, x: nx, y: ny }, { ...camera, x: camX, y: camY }, view, world);
 }
 
-/** checkMapEdge -> checkObject, exactly the Cursor_moveX/Y tail order. */
+/** checkMapEdge -> checkObject, exactly the Cursor_moveX/Y tail order.  @param {any} cursor @param {any} camera @param {any} view @param {any} world*/
 export function cursorRefreshRoP3(cursor, camera, view, world = {}) {
   const edgeDir = checkMapEdgeRoP3(cursor, view.mapW, view.mapH, world.edgeMap ?? []);
   const hover = hitTestRoP3(cursor, {
@@ -441,7 +545,7 @@ export function cursorRefreshRoP3(cursor, camera, view, world = {}) {
 
 /* ---------------------------------- gate --------------------------------- */
 
-/**
+/*
  * GameFrame_KeyProc @0x50ed8 acceptance gate, verbatim:
  *   accept  ⇔  key latched (_iKeyCode !== -9999; @0x50ef8 `cmp r2,r3` with
  *          r3 = -9999)
@@ -452,6 +556,9 @@ export function cursorRefreshRoP3(cursor, camera, view, world = {}) {
  *   else   inert consume — NO hotspot, NO edge, NO menu key runs.
  * `bannerStep` is the VM's `game.titleBannerStep` (op62 sets it to 0, the
  * banner animation makes it negative). */
+/**
+ * @param {any} arg1
+ */
 export function worldInputEnabledRoP3({ bannerStep = -1, cameraState = 0, keyLatched = true, cursorMot = 0 } = {}) {
   if (!keyLatched) return false;
   if (cameraState !== 0) return false;
@@ -462,17 +569,26 @@ export function worldInputEnabledRoP3({ bannerStep = -1, cameraState = 0, keyLat
 
 /* --------------------------------- item use ------------------------------ */
 
-/** _useData @0xbcad0: +0 s16 useItemId, +2 s8 mode, +3 s8 useChar
+/* _useData @0xbcad0: +0 s16 useItemId, +2 s8 mode, +3 s8 useChar
  *  (conditions.md step 8). `useData` here is {itemId}; the cursor's own
  *  +0x12 type is the ENUM and must NEVER be aliased to the item id. */
+/**
+ * @param {any} cursor
+ */
 export function cursorUseItemId(cursor) {
   return cursor.itemId ?? -1;
 }
 
-/** Cursor_setItemCursor @0x35a68: writes itemId at +0x16; when the bag is
+/* Cursor_setItemCursor @0x35a68: writes itemId at +0x16; when the bag is
  *  non-empty (`Item_getCountAll` @0x69584 > 0) and itemId != -1, writes the
  *  slot at +0x18 and the type ENUM = 1 at +0x12; otherwise a type of 1 is
  *  downgraded to 0 (@0x35ac0-0x35aec). Returns a NEW cursor (no mutation). */
+/**
+ * @param {any} cursor
+ * @param {any} itemId
+ * @param {any} slot
+ * @param {any} bagCount
+ */
 export function cursorSetItemRoP3(cursor, itemId, slot = -1, bagCount = 0) {
   const next = { ...cursor, itemId };
   if (bagCount > 0 && itemId !== -1) {
@@ -485,10 +601,15 @@ export function cursorSetItemRoP3(cursor, itemId, slot = -1, bagCount = 0) {
   return next;
 }
 
-/** Condition 12 @0x4b5b4 -> 0x4ba3c: TRUE iff Cursor_getCursorType()==1 AND
+/* Condition 12 @0x4b5b4 -> 0x4ba3c: TRUE iff Cursor_getCursorType()==1 AND
  *  the SIGNED halfword _useData+0 equals the operand item id. This is the
  *  native "this specific item is being used here" gate — the arm the
  *  cursorType==itemId alias would silently disable. */
+/**
+ * @param {any} cursor
+ * @param {any} useData
+ * @param {any} itemId
+ */
 export function useItemIdEqRoP3(cursor, useData, itemId) {
   const type = toSigned8((cursor?.type ?? 0) & 0xff);
   if (type !== ROP3_CURSOR_TYPE.ITEM) return false;
@@ -499,7 +620,9 @@ export function useItemIdEqRoP3(cursor, useData, itemId) {
  *  script's cond-12 gate simply fails), so the port surfaces it as a reason
  *  instead of dispatching the wrong-item use. With the cursorType alias bug
  *  the gate can never open (type is the item id, not 1) — this refuses to
- *  reproduce that: the ENUM is checked first and the armed id second. */
+ *  reproduce that: the ENUM is checked first and the armed id second. 
+ * @param {any} arg1
+ */
 export function itemUseRefusalRoP3({ cursor, useData, requiredItemId }) {
   const type = toSigned8((cursor?.type ?? 0) & 0xff);
   if (type !== ROP3_CURSOR_TYPE.ITEM) return { refused: true, reason: 'no-item-cursor' };
@@ -512,7 +635,7 @@ export function itemUseRefusalRoP3({ cursor, useData, requiredItemId }) {
 
 /* ------------------------------- tap verdict ----------------------------- */
 
-/**
+/*
  * The full idle-world tap verdict — the pure decision GameFrame_Process +
  * Cursor_forTouchMoveY/X + Cursor_checkObject + Cursor_doingOkKey @0x35d5c
  * make for one tap. The HOST owns state application and dispatch:
@@ -528,6 +651,9 @@ export function itemUseRefusalRoP3({ cursor, useData, requiredItemId }) {
  * `edge` is the SHARED VM verb argument (`moveEdge=edge` reads edgeMap[edge-1]):
  * the native direction code dir is stored slot-direct, so the host calls
  * `session.moveEdge(dir + 1)`. */
+/**
+ * @param {any} arg1
+ */
 export function resolveWorldTapRoP3({
   g, logicalX, logicalY, cursor, camera, view, world, cameraState = 0,
 }) {
@@ -567,10 +693,16 @@ export function resolveWorldTapRoP3({
 
 /* ----------------------------- session adapter --------------------------- */
 
+/**
+ * @param {any} what
+ */
 const missing = (what) => { throw new Error(`rop3 world input MISSING: ${what}`); };
 
-/** cameraState = Map_getCameraState @0x7254c == 0 counterpart (the scripted
+/* cameraState = Map_getCameraState @0x7254c == 0 counterpart (the scripted
  *  camera owns movement while active). */
+/**
+ * @param {any} session
+ */
 export function rop3CameraState(session) {
   if (!session) return 0;
   return (session.wait === 'camera' || session.cameraEffOn === true || session.cameraPhase !== null) ? 1 : 0;
@@ -590,20 +722,31 @@ export function rop3CameraState(session) {
  * imageDimensions) and `objects` (the kind-3 sprite-object hit list; pass []
  * only when the room is proven to have none). `session.game.doors/zones` and
  * `session.game.edgeMap` are read directly. */
-export function resolveRoP3WorldInput({
-  session, logicalX, logicalY, view, objects, camera, cursor, cameraState,
-} = {}) {
+/**
+ * Validate the session/game pair and the EventMgr busy gate. Returns the
+ * game state, or a consume-gated verdict while any wait owns the frame
+ * (the tap never reaches the world resolver — an inert consume). The busy
+ * gate precedes every view/list check, exactly as the native key path.
+ * @param {any} session
+ * @returns {{ g: any } | { verdict: any }}
+ */
+function requireRoP3WorldSession(session) {
   if (!session || typeof session !== 'object') missing('session (RoP3GameSession)');
   const g = session.game;
   if (!g || typeof g !== 'object') missing('session.game (the VM run state)');
-  // EventMgr busy byte (_eventManager[0x34] in EventMgr_checkEvent @0x4bc80):
-  // while ANY wait owns the frame the native key path never reaches the world
-  // resolver — the tap is an inert consume, never a dispatch or a cursor move.
-  // This is the pack-2 `session.wait !== null` gate in the native shape and
-  // covers the screen-effect / delay parks (tickMovie @0x49d7c BUSY).
   if (session.wait !== null && session.wait !== undefined) {
-    return { type: 'consume-gated', reason: 'busy', verb: null };
+    return { verdict: { type: 'consume-gated', reason: 'busy', verb: null } };
   }
+  return { g };
+}
+
+/**
+ * Validate the view and hit lists, then assemble world/camera/cursor.
+ * @param {any} args the resolveRoP3WorldInput argument bag
+ * @param {any} g the session game state
+ */
+function requireRoP3WorldParts(args, g) {
+  const { session, view, objects, camera, cursor } = args;
   if (!view || !Number.isInteger(view.mapW) || !Number.isInteger(view.mapH)) {
     missing('map view (call rop3MapViewRect(mapW,mapH) from the pack imageDimensions)');
   }
@@ -620,10 +763,14 @@ export function resolveRoP3WorldInput({
   };
   const cam = camera ?? session.cameraRoP3 ?? { x: view.camX, y: view.camY };
   const cur = cursor ?? session.cursorRoP3 ?? cursorInitRoP3(view, g.titleBannerStep ?? -1);
-  const verdict = resolveWorldTapRoP3({
-    g, logicalX, logicalY, cursor: cur, camera: cam, view, world,
-    cameraState: cameraState ?? rop3CameraState(session),
-  });
+  return { world, cam, cur };
+}
+
+/**
+ * Attach the dispatch verb for an edge/hotspot verdict (throwing MISSING
+ * when the VM does not expose the verb). @param {any} session @param {any} verdict
+ */
+function attachRoP3WorldVerb(session, verdict) {
   if (verdict.type === 'edge') {
     if (typeof session.moveEdge !== 'function') {
       missing('session.moveEdge (EventMgr_onMsgMoveEdge @0x4be64 dispatch verb, trigger 255)');
@@ -637,4 +784,23 @@ export function resolveRoP3WorldInput({
     return { ...verdict, verb: { name: 'dispatchEvent', args: [verdict.trigger, verdict.eventId] } };
   }
   return { ...verdict, verb: null };
+}
+
+/** @param {any} args the resolveRoP3WorldInput argument bag */
+export function resolveRoP3WorldInput(args = {}) {
+  const { session, logicalX, logicalY, view, cameraState } = args;
+  const required = requireRoP3WorldSession(session);
+  if ('verdict' in required) return required.verdict;
+  const g = required.g;
+  // EventMgr busy byte (_eventManager[0x34] in EventMgr_checkEvent @0x4bc80):
+  // while ANY wait owns the frame the native key path never reaches the world
+  // resolver — the tap is an inert consume, never a dispatch or a cursor move.
+  // This is the pack-2 `session.wait !== null` gate in the native shape and
+  // covers the screen-effect / delay parks (tickMovie @0x49d7c BUSY).
+  const parts = requireRoP3WorldParts(args, g);
+  const verdict = resolveWorldTapRoP3({
+    g, logicalX, logicalY, cursor: parts.cur, camera: parts.cam, view, world: parts.world,
+    cameraState: cameraState ?? rop3CameraState(session),
+  });
+  return attachRoP3WorldVerb(session, verdict);
 }

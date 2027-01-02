@@ -713,6 +713,33 @@ function convertRgb565NoAlphaU16(lut, src16, out32, pixelCount) {
   for (let p = limit; p < pixelCount; p += 1) out32[p] = lut[src16[p]];
 }
 
+/** @param {Uint32Array} lut @param {Uint8Array} slice @param {number} alphaBase @param {Uint32Array} out32 @param {number} pixelCount @returns {void} */
+function convertRgb565AlphaBytes(lut, slice, alphaBase, out32, pixelCount) {
+  for (let p = 0; p < pixelCount; p += 1) {
+    const v = slice[p * 2] | (slice[p * 2 + 1] << 8);
+    out32[p] = (lut[v] & 0x00ffffff) | (slice[alphaBase + p] << 24);
+  }
+}
+
+/** @param {Uint32Array} lut @param {Uint8Array} slice @param {Uint32Array} out32 @param {number} pixelCount @returns {void} */
+function convertRgb565NoAlphaBytes(lut, slice, out32, pixelCount) {
+  for (let p = 0; p < pixelCount; p += 1) {
+    out32[p] = lut[slice[p * 2] | (slice[p * 2 + 1] << 8)];
+  }
+}
+
+/** @param {Uint8Array} rgba @param {Uint8Array} slice @param {number} alphaBase @param {number} pixelCount @param {boolean} hasAlpha @param {boolean} keyApplies @returns {void} */
+function convertRgb565ToRgbaBytes(rgba, slice, alphaBase, pixelCount, hasAlpha, keyApplies) {
+  for (let p = 0; p < pixelCount; p += 1) {
+    const v = slice[p * 2] | (slice[p * 2 + 1] << 8);
+    const o = p * 4;
+    rgba[o] = LUT5[(v >> 11) & 0x1f];
+    rgba[o + 1] = LUT6[(v >> 5) & 0x3f];
+    rgba[o + 2] = LUT5[v & 0x1f];
+    rgba[o + 3] = hasAlpha ? slice[alphaBase + p] : (keyApplies && v === FTT_MAGENTA_565 ? 0 : 255);
+  }
+}
+
 /**
  * Decode one image's pixel slice to straight (non-premultiplied) RGBA.
  * @param {FttImageInfo} img
@@ -752,24 +779,12 @@ export function decodeImageRgba(img, slice, opts) {
         convertRgb565NoAlphaU16(lut, src16, out32, pixelCount);
       }
     } else if (hasAlpha) {
-      for (let p = 0; p < pixelCount; p += 1) {
-        const v = slice[p * 2] | (slice[p * 2 + 1] << 8);
-        out32[p] = (lut[v] & 0x00ffffff) | (slice[alphaBase + p] << 24);
-      }
+      convertRgb565AlphaBytes(lut, slice, alphaBase, out32, pixelCount);
     } else {
-      for (let p = 0; p < pixelCount; p += 1) {
-        out32[p] = lut[slice[p * 2] | (slice[p * 2 + 1] << 8)];
-      }
+      convertRgb565NoAlphaBytes(lut, slice, out32, pixelCount);
     }
     return { width: img.w, height: img.h, rgba };
   }
-  for (let p = 0; p < pixelCount; p += 1) {
-    const v = slice[p * 2] | (slice[p * 2 + 1] << 8);
-    const o = p * 4;
-    rgba[o] = LUT5[(v >> 11) & 0x1f];
-    rgba[o + 1] = LUT6[(v >> 5) & 0x3f];
-    rgba[o + 2] = LUT5[v & 0x1f];
-    rgba[o + 3] = hasAlpha ? slice[alphaBase + p] : (keyApplies && v === FTT_MAGENTA_565 ? 0 : 255);
-  }
+  convertRgb565ToRgbaBytes(rgba, slice, alphaBase, pixelCount, hasAlpha, keyApplies);
   return { width: img.w, height: img.h, rgba };
 }

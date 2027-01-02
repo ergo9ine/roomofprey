@@ -71,10 +71,10 @@ export class ClassicFb565 extends Fb565 {
   /**
    * @param {number} [width]
    * @param {number} [height]
-   * @param {{ kind?: string, workingExpansion?: string }} [options]
+   * @param {{ kind?: string, workingExpansion?: string, onMutate?: (() => void) | null }} [options]
    */
-  constructor(width = FB565_WIDTH, height = FB565_HEIGHT, { kind = 'rop1-fb565', workingExpansion = 'truncate' } = {}) {
-    super(width, height, { kind, workingExpansion });
+  constructor(width = FB565_WIDTH, height = FB565_HEIGHT, { kind = 'rop1-fb565', workingExpansion = 'truncate', onMutate = null } = {}) {
+    super(width, height, { kind, workingExpansion, onMutate });
   }
 
   /**
@@ -161,16 +161,18 @@ export function createClassicFbPresenter(
  * remembering the last framebuffer successfully presented through
  * `presentFb(fb)`, so `present()` with no argument re-presents it.
  * Returns `null` when the base presenter cannot be created.
+ * `useWorkingRgba` uploads the bit-replicated working RGBA expansion
+ * instead of the display-truncated one (Pack 3/4 raster parity).
  *
  * @param {any} canvas
- * @param {{ layout?: any, createNearest?: Function, policy?: any, doc?: any, attachDisplay?: Function, ownsNearest?: boolean }} [options]
+ * @param {{ layout?: any, createNearest?: Function, policy?: any, doc?: any, attachDisplay?: Function, ownsNearest?: boolean, useWorkingRgba?: boolean }} [options]
  * @returns {any}
  */
 export function createClassicLatchedFbPresenter(
   canvas,
-  { layout = null, createNearest = undefined, policy = null, doc = null, attachDisplay = undefined, ownsNearest = false } = {},
+  { layout = null, createNearest = undefined, policy = null, doc = null, attachDisplay = undefined, ownsNearest = false, useWorkingRgba = false } = {},
 ) {
-  const base = createFb565Presenter(canvas, { layout, createNearest, policy, doc, attachDisplay, ownsNearest });
+  const base = createFb565Presenter(canvas, { layout, createNearest, policy, doc, attachDisplay, ownsNearest, useWorkingRgba });
   if (!base) return null;
   /** @type {any} */ let lastFb = null;
   /**
@@ -202,6 +204,28 @@ export function createClassicLatchedFbPresenter(
       lastFb = null;
     },
   };
+}
+
+/**
+ * Nearest-presenter factory generalised from the Pack 3/4 inline
+ * presenters: builds a nearest presenter for a display layout whose
+ * `present(src)` delegates to `lay.present()` unless the source
+ * canvas context is already flagged with `hookProp` (the pack's
+ * present-hooked marker, e.g. `__rop3PresentHooked`). Layouts without
+ * a `present` function yield `null`.
+ *
+ * @param {string} hookProp
+ * @returns {(lay: any) => any}
+ */
+export function createClassicPresentHookedNearest(hookProp) {
+  return (/** @type {any} */ lay) => (typeof lay?.present === 'function'
+    ? {
+      present: (/** @type {any} */ src) => {
+        if (!src?.getContext?.('2d')?.[hookProp]) lay.present();
+      },
+      dispose: () => lay?.presenter?.dispose?.(),
+    }
+    : null);
 }
 
 /**

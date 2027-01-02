@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) in-game menu LEAVES + the two HUD-softkey leaves —
+// @ts-check
+/* GAME-PACK 3 (RoP3) in-game menu LEAVES + the two HUD-softkey leaves —
  *  Char / Keyword / KeywordDsc / **TimeLine (NEW)** / **Mission (NEW)** /
  *  **MiniMap-Goal (NEW)** / Sys / Opt / OptSnd / Help.
  *
@@ -39,7 +40,7 @@ import {
 } from '../resources/catalogs.js';
 import { isRoP3PatchEnabled, fireRoP3Patch } from '../core/patches/policy.js';
 
-export const ROP3_LCD = Object.freeze({ W: 240, H: 400, CX: 120, CY: 200 });
+export const /** @type {any} */ ROP3_LCD = Object.freeze({ W: 240, H: 400, CX: 120, CY: 200 });
 
 /* ============================ page decision table ========================== */
 
@@ -52,12 +53,12 @@ export const ROP3_LCD = Object.freeze({ W: 240, H: 400, CX: 120, CY: 200 });
  * detach+attach (so the tab strip survives), out-of-game uses setPage.
  * ctx: { inGame, charCur, isKeyImgShow, sndVolOnOffMode, isTimeQuick }.
  */
-export const ROP3_LEAF_PAGE_TABLE = Object.freeze({
+export const /** @type {any} */ ROP3_LEAF_PAGE_TABLE = Object.freeze({
   CharMenu: Object.freeze({
     inGame: Object.freeze({ bank: 'td/T_D_GM', actBase: ACT_BASE + 4, runtimePaging: 'detach+attach',
-      pages: (ctx) => [3, ctx.charCur >= 7 ? 5 : 4] }),
+      pages: (/** @type {any} */ ctx) => [3, ctx.charCur >= 7 ? 5 : 4] }),
     outGame: Object.freeze({ bank: 'td/T_D_MM', actBase: ACT_BASE, runtimePaging: 'setPage',
-      pages: (ctx) => [ctx.charCur >= 7 ? 0x11 : 0x10] }),
+      pages: (/** @type {any} */ ctx) => [ctx.charCur >= 7 ? 0x11 : 0x10] }),
   }),
   CharInfoMenu: Object.freeze({
     inGame: Object.freeze({ bank: 'td/T_D_GM', actBase: ACT_BASE + 4, pages: () => [6] }),
@@ -73,9 +74,9 @@ export const ROP3_LEAF_PAGE_TABLE = Object.freeze({
   }),
   KeywordDscMenu: Object.freeze({
     inGame: Object.freeze({ bank: 'td/T_D_GM', actBase: ACT_BASE + 4,
-      pages: (ctx) => [ctx.isKeyImgShow ? 0xb : 0xa] }),
+      pages: (/** @type {any} */ ctx) => [ctx.isKeyImgShow ? 0xb : 0xa] }),
     outGame: Object.freeze({ bank: 'td/T_D_MM', actBase: ACT_BASE,
-      pages: (ctx) => [ctx.isKeyImgShow ? 0xc : 0xb] }),
+      pages: (/** @type {any} */ ctx) => [ctx.isKeyImgShow ? 0xc : 0xb] }),
   }),
   // THE THREE CORRECTED ROWS (errata §8) — the spec census put these on
   // T_D_GM; they are not:
@@ -107,9 +108,9 @@ export const ROP3_LEAF_PAGE_TABLE = Object.freeze({
   }),
   OptSndMenu: Object.freeze({
     inGame: Object.freeze({ bank: 'td/T_D_GM', actBase: ACT_BASE + 4,
-      pages: (ctx) => [ctx.sndVolOnOffMode ? 0x11 : 0x10] }),
+      pages: (/** @type {any} */ ctx) => [ctx.sndVolOnOffMode ? 0x11 : 0x10] }),
     outGame: Object.freeze({ bank: 'td/T_D_MM', actBase: ACT_BASE,
-      pages: (ctx) => [ctx.sndVolOnOffMode ? 0x17 : 0x16] }),
+      pages: (/** @type {any} */ ctx) => [ctx.sndVolOnOffMode ? 0x17 : 0x16] }),
   }),
   HelpMenu: Object.freeze({
     inGame: Object.freeze({ bank: 'td/T_D_GM', actBase: ACT_BASE + 4, pages: () => [0x17] }),
@@ -125,15 +126,15 @@ export const ROP3_LEAF_PAGE_TABLE = Object.freeze({
   }),
 });
 
-/** [P3-C50] QuitGame_checkTouchPoint @0x52388 act map: 15004 -> MainFrame_KeyPressed(-16) @0x523fc;
+/* [P3-C50] QuitGame_checkTouchPoint @0x52388 act map: 15004 -> MainFrame_KeyPressed(-16) @0x523fc;
  *  15005 = the LEFT 예 button (side 0), 15006 = the RIGHT 아니오 button (side 1) — each resolves when its
  *  side is selected (MainFrame_KeyPressed(-5) @0x523f0) and otherwise moves _isQuitGame +
  *  changeCMCursorEff(0, 2) (@0x5241c-@0x52434). Anything else only resets the touch point. */
-export const ROP3_QUITGAME_TAP = Object.freeze({ 15004: 'cancel', 15005: 0, 15006: 1 });
+export const /** @type {any} */ ROP3_QUITGAME_TAP = Object.freeze({ 15004: 'cancel', 15005: 0, 15006: 1 });
 
 /** Resolve one leaf's {bank, pages, actBase} for a context. The page ids are
  *  meaningless without the bank — every call carries both (touch-pages §0). */
-export function leafPagePlan(leaf, ctx = {}) {
+export function leafPagePlan(/** @type {any} */ leaf, /** @type {any} */ ctx = {}) {
   const entry = ROP3_LEAF_PAGE_TABLE[leaf];
   if (!entry) throw new RangeError(`rop3 leaf: unknown leaf ${String(leaf)}`);
   if (leaf === 'TimeLine' && ctx.isTimeQuick) return { leaf, ...entry.quick, pages: entry.quick.pages(ctx) };
@@ -143,17 +144,17 @@ export function leafPagePlan(leaf, ctx = {}) {
 
 /** The CharMenu act-constant PAIRS (errata §3: every leaf carries both sets,
  *  offset by exactly 4): {cancel, row0, next, prev}. */
-export const ROP3_CHAR_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_CHAR_ACTS = Object.freeze({
   inGame: Object.freeze({ cancel: 15004, row0: 15005, rows: 7, next: 15012, prev: 15013 }),
   outGame: Object.freeze({ cancel: 15000, row0: 15001, rows: 7, next: 15008, prev: 15009 }),
 });
 
-/** CharMenu geometry and chrome constants (CharMenu_init @0x34004 + Render @0x33f34).
+/* CharMenu geometry and chrome constants (CharMenu_init @0x34004 + Render @0x33f34).
  *  Reader bounds ids at 10 (cmp #0xa000000 @0x4ca14), table _enAbledCharIdx @0xb2d14.
  *  setMenu(count, 1, count) @0x34040, setPage(7) @0x34050 -> 7-row-per-page list.
  *  Percent: (CX-0x6b, CY-0x33)/100 @0x33f94..0x33fb8.
  */
-export const ROP3_CHAR_MENU = Object.freeze({
+export const /** @type {any} */ ROP3_CHAR_MENU = Object.freeze({
   total: 10, // reader stops at 10 ids cmp #0xa000000 @0x4ca14, table _enAbledCharIdx @0xb2d14
   rows: 7, // setPage(7) @0x34050
   cols: 1, // mov r2,#1 @0x34040
@@ -188,7 +189,7 @@ export const ROP3_CHAR_MENU = Object.freeze({
 });
 
 /** Char percent origin: (CX-0x6b, CY-0x33) / 100 DEVICE-DERIVED — never baked. */
-export function charPercentXY(CX = ROP3_LCD.CX, CY = ROP3_LCD.CY) {
+export function charPercentXY(/** @type {any} */ CX = ROP3_LCD.CX, /** @type {any} */ CY = ROP3_LCD.CY) {
   if (!Number.isInteger(CX) || !Number.isInteger(CY)) {
     throw new RangeError(`rop3 char percent: live CX/CY required, got ${String(CX)}/${String(CY)}`);
   }
@@ -198,7 +199,7 @@ export function charPercentXY(CX = ROP3_LCD.CX, CY = ROP3_LCD.CY) {
   });
 }
 
-/** CharMenu tap resolution per @0x33c0c:
+/* CharMenu tap resolution per @0x33c0c:
  *  - cancel -> -16
  *  - rows 0..6 (15001..15007 / 15005..15011): idx = (cur<7?0:7) + act-row0
  *    idx >= total: ignore
@@ -207,7 +208,7 @@ export function charPercentXY(CX = ROP3_LCD.CX, CY = ROP3_LCD.CY) {
  *  - next (15008 / 15012) -> absolute selChar(7) @0x33db0
  *  - prev (15009 / 15013) -> absolute selChar(6) @0x33d10
  */
-export function charTapOutcome(act, { cursor = 0, total = 10, inGame = false } = {}) {
+export function charTapOutcome(/** @type {any} */ act, /** @type {any} */ { cursor = 0, total = 10, inGame = false } = {}) {
   const acts = inGame ? ROP3_CHAR_ACTS.inGame : ROP3_CHAR_ACTS.outGame;
   if (act === acts.cancel) {
     return Object.freeze({
@@ -240,7 +241,26 @@ export function charTapOutcome(act, { cursor = 0, total = 10, inGame = false } =
   return Object.freeze({ kind: 'none' });
 }
 
-/** CharMenu draw plan. Modeled from native words @0x334ac..0x33fb8. */
+/**
+ * @param {any} arg
+ * @returns {any}
+ */
+function charFaceAction(arg) {
+  const { curCharId, notShow, getSwitchChar, inGame } = arg;
+  if (typeof notShow === 'function' && notShow(curCharId)) {
+    return curCharId === 4 ? 1 : 0;
+  }
+  if (typeof getSwitchChar === 'function') {
+    const sw = inGame ? ((getSwitchChar(curCharId) << 24) >> 24) : 1;
+    return sw === 1 ? ROP3_CHAR_MENU.face.actionNorm : ROP3_CHAR_MENU.face.actionSel;
+  }
+  return ROP3_CHAR_MENU.face.actionSel;
+}
+
+/* CharMenu draw plan. Modeled from native words @0x334ac..0x33fb8. */
+/**
+ * @param {any} opts
+ */
 export function describeCharDraw({
   CX = ROP3_LCD.CX, CY = ROP3_LCD.CY, inGame = false, cursor = 0,
   charIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], getCharName = null, getCharJob = null,
@@ -253,7 +273,7 @@ export function describeCharDraw({
   const cur = Math.max(0, Math.min(count - 1, cursor | 0));
   const page = cur >= 7 ? 2 : 1;
   const start = (page - 1) * 7;
-  const ops = [];
+  const /** @type {any} */ ops = [];
 
   if (!inGame) {
     ops.push(Object.freeze({
@@ -295,13 +315,7 @@ export function describeCharDraw({
   }
 
   const curCharId = charIds[cur];
-  let faceAction = ROP3_CHAR_MENU.face.actionSel;
-  if (typeof notShow === 'function' && notShow(curCharId)) {
-    faceAction = curCharId === 4 ? 1 : 0;
-  } else if (typeof getSwitchChar === 'function') {
-    const sw = inGame ? ((getSwitchChar(curCharId) << 24) >> 24) : 1;
-    faceAction = sw === 1 ? ROP3_CHAR_MENU.face.actionNorm : ROP3_CHAR_MENU.face.actionSel;
-  }
+  const faceAction = charFaceAction({ curCharId, notShow, getSwitchChar, inGame });
   const faceY = CY + ROP3_CHAR_MENU.face.yAdd + (inGame ? 0 : ROP3_CHAR_MENU.face.oogYAdd);
   ops.push(Object.freeze({
     kind: 'face',
@@ -317,11 +331,11 @@ export function describeCharDraw({
 }
 
 /** Origin-marker execution over a char plan: counts rows + face painted. */
-export function paintCharPlan(sink, plan) {
+export function paintCharPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 char paint: fillRect-shaped sink required');
   }
-  const audit = { rows: 0, face: 0 };
+  const /** @type {any} */ audit = { rows: 0, face: 0 };
   if (!plan || !Array.isArray(plan.ops)) return Object.freeze(audit);
   for (const d of plan.ops) {
     if (d.kind === 'row') {
@@ -337,25 +351,25 @@ export function paintCharPlan(sink, plan) {
 
 /* ============================== CharInfoMenu =============================== */
 
-/** CharInfoMenu acts — the decode that REFUTES "any touch closes"
+/* CharInfoMenu acts — the decode that REFUTES "any touch closes"
  *  (CharInfoMenu_checkTouchPoint @0x323ec, base 0x3a80 = 14976): ONLY the
  *  cancel act and the ten profile-slot acts answer; every other act falls
  *  through to MainFrame_initTouchPoint @0x324d0 and does nothing.
  *  OOG: cancel 15000 (@0x3242c add #0x18), buttons 15001..15010
  *  (@0x3243c +0x19 .. @0x32444 +0x22). IG: cancel 15004 (@0x32428 +0x1c),
  *  buttons 15005..15014 (@0x32438 +0x1d .. @0x32440 +0x26). */
-export const ROP3_CHARINFO_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_CHARINFO_ACTS = Object.freeze({
   inGame: Object.freeze({ cancel: 15004, button0: 15005, buttons: 10 }),
   outGame: Object.freeze({ cancel: 15000, button0: 15001, buttons: 10 }),
 });
 
-/** act -> outcome (CharInfoMenu_checkTouchPoint @0x323ec + the key outputs
+/* act -> outcome (CharInfoMenu_checkTouchPoint @0x323ec + the key outputs
  *  mvn r0,#0xf @0x324d4 (-16) / mvn r0,#4 @0x324e0 (-5)):
  *  cancel -> -16 -> CharMenu_OnMsgOpen @0x34064; the profile act on the
  *  SELECTED slot -> -5 -> CharDscMenu_OnMsgOpen @0x320e4; off-selection ->
  *  select `_charInfoMenu[0] = idx` + MenuFrame_changeCMCursorEff(0,6) @0x324c8;
  *  anything else -> 'none' (initTouchPoint tail — NOT a close). */
-export function charInfoTapOutcome(act, { inGame = false, selected = 0 } = {}) {
+export function charInfoTapOutcome(/** @type {any} */ act, /** @type {any} */ { inGame = false, selected = 0 } = {}) {
   const A = inGame ? ROP3_CHARINFO_ACTS.inGame : ROP3_CHARINFO_ACTS.outGame;
   if (act === A.cancel) {
     return Object.freeze({ kind: 'key', key: -16, to: 'CharMenu_OnMsgOpen @0x34064', cite: 'mvn r0,#0xf @0x324d4' });
@@ -370,15 +384,15 @@ export function charInfoTapOutcome(act, { inGame = false, selected = 0 } = {}) {
   return Object.freeze({ kind: 'none', cite: 'initTouchPoint tail @0x324d0 — no act, no close (any-touch-close refuted)' });
 }
 
-/** CharDscMenu acts (CharDscMenu_checkTouchPoint @0x31ebc, base 0x3a80 = 14976):
+/* CharDscMenu acts (CharDscMenu_checkTouchPoint @0x31ebc, base 0x3a80 = 14976):
  *  inGame T_D_GM page 7: 15004 -> -16, 15005 -> -3, 15006 -> -4, 15007 -> -2, 15008 -> -1;
  *  outGame T_D_MM page 0x13: 15000 -> -16, 15001 -> -3, 15002 -> -4, 15003 -> -1, 15004 -> -2. */
-export const ROP3_CHARDSC_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_CHARDSC_ACTS = Object.freeze({
   inGame: Object.freeze({ 15004: -16, 15005: -3, 15006: -4, 15007: -2, 15008: -1 }),
   outGame: Object.freeze({ 15000: -16, 15001: -3, 15002: -4, 15003: -1, 15004: -2 }),
 });
 
-export function charDscTapOutcome(act, { inGame = false } = {}) {
+export function charDscTapOutcome(/** @type {any} */ act, /** @type {any} */ { inGame = false } = {}) {
   const table = inGame ? ROP3_CHARDSC_ACTS.inGame : ROP3_CHARDSC_ACTS.outGame;
   const key = table[act];
   if (key === undefined) return Object.freeze({ kind: 'none', cite: 'initTouchPoint tail @0x31f6c' });
@@ -391,7 +405,7 @@ export { paintCharInfoPlan as paintCharInfoDetailPlan } from './details.js';
 export { describeCharDscDraw, paintCharDscPlan, ROP3_CHAR_DSC_DETAIL } from './details.js';
 
 /** KeywordMenu acts: {cancel, header0(3 icons), arrowUp, arrowDown, cell0..(7x3=21)}. */
-export const ROP3_KEYWORD_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_KEYWORD_ACTS = Object.freeze({
   inGame: Object.freeze({ cancel: 15004, header0: 15005, arrows: [15008, 15009], cell0: 15010, cellCount: 21 }),
   outGame: Object.freeze({ cancel: 15000, header0: 15001, arrows: [15004, 15005], cell0: 15006, cellCount: 21 }),
 });
@@ -399,7 +413,7 @@ export const ROP3_KEYWORD_ACTS = Object.freeze({
 /** KeywordDscMenu act -> {key, pageEffect} (touch-pages §1.3; the flag is read
  *  AFTER the key is dispatched — the key handler toggles _isKeyImgShow and the
  *  page swap merely follows it). */
-export const ROP3_KEYWORD_DSC_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_KEYWORD_DSC_ACTS = Object.freeze({
   inGame: Object.freeze({
     15000: Object.freeze({ key: -16, pageEffect: 'if !isKeyImgShow -> setPage(0xa)' }),
     15001: Object.freeze({ ignored: true }),
@@ -425,21 +439,21 @@ export const ROP3_KEYWORD_DSC_ACTS = Object.freeze({
 
 /** OptMainMenu rows: in-game 4 (T_D_GM page 0xf act 15009 has NO handler —
  *  dead for this leaf), out-of-game 5 (T_D_MM page 0x15). */
-export const ROP3_OPT_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_OPT_ACTS = Object.freeze({
   inGame: Object.freeze({ cancel: 15004, row0: 15005, rows: 4, deadAct: 15009 }),
   outGame: Object.freeze({ cancel: 15000, row0: 15001, rows: 5 }),
 });
 
 /** HelpMenu 8 chapter cells + pane arrows (touch-pages §2.3 zone cross-check). */
-export const ROP3_HELP_ACTS = Object.freeze({
+export const /** @type {any} */ ROP3_HELP_ACTS = Object.freeze({
   inGame: Object.freeze({ cancel: 15004, up: 15006, down: 15005, cell0: 15007, cells: 8 }),
   outGame: Object.freeze({ cancel: 15000, up: 15001, down: 15002, cell0: 15003, cells: 8 }),
 });
 
-/** SysMenu — the four rows of t/T_GM 0..3 on T_D_GM page 0x15 (act base
+/* SysMenu — the four rows of t/T_GM 0..3 on T_D_GM page 0x15 (act base
  *  15004). Rows 2/3 descend into a SUB-LEAF -> tab-strip state 7
  *  (`OptMainMenu_select @0x55738` / `SysMenu_select @0x567b4/@0x567c8`). */
-export const ROP3_SYS_ROWS = Object.freeze([
+export const /** @type {any} */ ROP3_SYS_ROWS = Object.freeze([
   Object.freeze({ id: 0, label: { bank: 1, id: 0 }, action: 'resume' }),   // 게임복귀
   Object.freeze({ id: 1, label: { bank: 1, id: 1 }, action: 'save' }),     // 저장하기 -> SysMenu_select row 1 @0x56774 (_isNoSave gate @0x5677c)
   Object.freeze({ id: 2, label: { bank: 1, id: 2 }, action: 'help', subLeaf: true }),   // 도움말 @0x567c8
@@ -449,19 +463,19 @@ export const ROP3_SYS_ROWS = Object.freeze([
 /** Generic cursor model shared by the tab strip / mission grid / keyword grid
  *  (RoP3 keeps RoP2's): tap on a NON-cursor cell moves the cursor and STOPS;
  *  only a tap on the CURRENT cell emits key -5. */
-export function cursorTapOutcome(cellIdx, cursorIdx) {
+export function cursorTapOutcome(/** @type {any} */ cellIdx, /** @type {any} */ cursorIdx) {
   if (cellIdx !== cursorIdx) return Object.freeze({ kind: 'move-cursor', to: cellIdx });
   return Object.freeze({ kind: 'key', key: -5 });
 }
 
 /* ================================= Mission ================================= */
 
-/** `MissionMenu_Init @0x87958`: setMenu(_missionMenu, 3 rows, 5 cols, 20
+/* `MissionMenu_Init @0x87958`: setMenu(_missionMenu, 3 rows, 5 cols, 20
  *  total) + setPage(15) -> 2 pages of 15 (page 2 holds 5). `MenuFrame_
  *  getCurPage @0x77614` is cur/15+1, `getStartIdxPage @0x779fc` (page-1)*15.
  *  Grid origin (18,182), stride (40,27), cell 34x23 — the DRAW rects; the
  *  TOUCH rects are the bank zones (they differ by ~2px and that is native). */
-export const ROP3_MISSION = Object.freeze({
+export const /** @type {any} */ ROP3_MISSION = Object.freeze({
   cols: 5, rows: 3, perPage: 15, total: 20, pages: 2,
   origin: Object.freeze({ x: 18, y: 182 }),   // CX-0x66 / CY-0x12
   stride: Object.freeze({ x: 40, y: 27 }),    // +0x28 / +0x1b
@@ -483,7 +497,7 @@ export const ROP3_MISSION = Object.freeze({
     dsc: Object.freeze({ x: 23, y: 296, w: 194, fill: '#32302d' }),
     redacted: Object.freeze({ x: 23, y: 296, w: 194, fill: '#32302d', text: { bank: 0, id: 0x18 } }), // t/T_SYS 0x18 — NOT t/T_GAME 0
   }),
-  /** ERRATA §10: TWO states, not three. 0 = locked, 1 = cleared; the
+  /* ERRATA §10: TWO states, not three. 0 = locked, 1 = cleared; the
    *  `state >= 2` 12x2-dash branch @0x87198 is DEAD over the 1-bit bank and
    *  is deliberately absent. Cursor border is independent of state. */
   iconStates: Object.freeze([
@@ -498,7 +512,7 @@ export const ROP3_MISSION = Object.freeze({
 
 /** Mission percent origin: (CX-0x6b, CY-0x32) DEVICE-DERIVED — never (13,150).
  *  Defaults are the ROP3_LCD halves (120/200 -> 13/150); pass live halves. */
-export function missionPercentXY(CX = ROP3_LCD.CX, CY = ROP3_LCD.CY) {
+export function missionPercentXY(/** @type {any} */ CX = ROP3_LCD.CX, /** @type {any} */ CY = ROP3_LCD.CY) {
   if (!Number.isInteger(CX) || !Number.isInteger(CY)) {
     throw new RangeError(`rop3 mission percent: live CX/CY required, got ${String(CX)}/${String(CY)}`);
   }
@@ -509,7 +523,7 @@ export function missionPercentXY(CX = ROP3_LCD.CX, CY = ROP3_LCD.CY) {
  *  act numbering — one handler covers in-game and collection):
  *  cellIdx = act - 15003; newIdx = cellIdx + pageStart (pageStart = cur<15?0:15);
  *  >=20 ignored; !=cur moves the cursor only; ==cur emits -5. */
-export function missionTapOutcome(act, { cursor } = {}) {
+export function missionTapOutcome(/** @type {any} */ act, /** @type {any} */ { cursor } = {}) {
   if (act === 15000) return Object.freeze({ kind: 'key', key: -16 });
   if (act === 15001) return Object.freeze({ kind: 'key', key: -1 });
   if (act === 15002) return Object.freeze({ kind: 'key', key: -2 });
@@ -524,10 +538,10 @@ export function missionTapOutcome(act, { cursor } = {}) {
   return Object.freeze({ kind: 'none' });
 }
 
-/** Mission key table (`MissionMenu_KeyPressed @0x86fac`, index = key+0x10,
+/* Mission key table (`MissionMenu_KeyPressed @0x86fac`, index = key+0x10,
  *  table base 0x86fd8 = key -16). While the paper moves EVERYTHING is
  *  swallowed; key 0x37 out-of-game is ignored (@0x87120). */
-export function missionKeyOutcome(key, { inGame, paperMoving } = {}) {
+export function missionKeyOutcome(/** @type {any} */ key, /** @type {any} */ { inGame, paperMoving } = {}) {
   if (paperMoving) return Object.freeze({ kind: 'swallow' });
   if (key === -16 || key === 0x37) {
     if (key === 0x37 && !inGame) return Object.freeze({ kind: 'ignore' });
@@ -539,14 +553,14 @@ export function missionKeyOutcome(key, { inGame, paperMoving } = {}) {
   return Object.freeze({ kind: 'none' });
 }
 
-/** Mission window: page = floor(cursor/15)+1 (1-based), start = (page-1)*15,
+/* Mission window: page = floor(cursor/15)+1 (1-based), start = (page-1)*15,
  *  walk 5x3 and BREAK THE ROW as soon as idx >= 20 (so page 2 draws 5 in
  *  row 0 and nothing else). `getLinePerPage @0x77644` is called at @0x874f8
  *  but its result is DISCARDED — dead, not ported. */
-export function missionWindow(cursor) {
+export function missionWindow(/** @type {any} */ cursor) {
   const page = Math.floor(cursor / ROP3_MISSION.perPage) + 1;
   const start = (page - 1) * ROP3_MISSION.perPage;
-  const cells = [];
+  const /** @type {any} */ cells = [];
   for (let j = 0; j < ROP3_MISSION.rows; j += 1) {
     for (let i = 0; i < ROP3_MISSION.cols; i += 1) {
       const idx = start + j * ROP3_MISSION.cols + i;
@@ -564,11 +578,11 @@ export function missionWindow(cursor) {
 /** Mission draw plan. `getSwitch(id)` -> 0|1 (1-bit bank; values >1 are a bug
  *  and throw so no tri-state can creep in), `getMissionTitle/getMissionDsc`
  *  from catalogs3, `texts(bank,id)` from the staged banks. */
-export function describeMissionDraw({ inGame, cursor = 0, getSwitch, texts, titleOf = null, dscOf = null, CX = ROP3_LCD.CX, CY = ROP3_LCD.CY } = {}) {
+export function describeMissionDraw(/** @type {any} */ { inGame, cursor = 0, getSwitch, texts, titleOf = null, dscOf = null, CX = ROP3_LCD.CX, CY = ROP3_LCD.CY } = {}) {
   if (!Number.isInteger(CX) || !Number.isInteger(CY)) {
     throw new RangeError(`rop3 mission draw: live CX/CY required, got ${String(CX)}/${String(CY)}`);
   }
-  const ops = [];
+  const /** @type {any} */ ops = [];
   ops.push(Object.freeze({
     kind: 'gbm', record: 'i/MGR_GUI', child: ROP3_MISSION.titlePlate.child,
     x: CX - ROP3_MISSION.titlePlate.xSub, y: CY - ROP3_MISSION.titlePlate.ySub, anchor: 9,
@@ -616,9 +630,9 @@ export function describeMissionDraw({ inGame, cursor = 0, getSwitch, texts, titl
 
 /* ================================= TimeLine ================================= */
 
-/** `TimeLine_Init @0x54e00` constants for the two independent axes:
+/* `TimeLine_Init @0x54e00` constants for the two independent axes:
  *  (visible, total, maxStart, context) = (3,4,1,2) chars and (6,33,27,5) time. */
-export const ROP3_TIMELINE = Object.freeze({
+export const /** @type {any} */ ROP3_TIMELINE = Object.freeze({
   char: Object.freeze({ visible: 3, total: 4, maxStart: 1, ctx: 2, effSlot: 0, idleMotion: 3, moveMotion: 2 }),
   time: Object.freeze({ visible: 6, total: 33, maxStart: 27, ctx: 5, effSlot: 1, idleMotion: 0x0d, moveMotion: 0x0c }),
   bankBytes: 132, // _iTimeLData @0xbccc8 = 4*33
@@ -639,7 +653,7 @@ export const ROP3_TIMELINE = Object.freeze({
 /** The shared `setCurPage(init, pageOnly, key)` shape for BOTH axes (the two
  *  native functions are the same shape with different constants).
  *  axis: 'char' | 'time'. Returns {start, sel, latch} updates. */
-function timelineWindowForSel(sel, start, A) {
+function timelineWindowForSel(/** @type {any} */ sel, /** @type {any} */ start, /** @type {any} */ A) {
   if (sel === 0) return 0;
   if (sel === A.total - 1) return A.maxStart;
   if (start + A.visible - 1 < sel) return sel - (A.visible - 1);
@@ -647,7 +661,7 @@ function timelineWindowForSel(sel, start, A) {
   return start;
 }
 
-function timelineInitStart(axis, sel, A, charCurIdx, policy) {
+function timelineInitStart(/** @type {any} */ axis, /** @type {any} */ sel, /** @type {any} */ A, /** @type {any} */ charCurIdx, /** @type {any} */ policy) {
   if (axis === 'char') return sel <= 1 ? 0 : 1;
   if (sel <= 2) return 0;
   if (isRoP3PatchEnabled('ROP3-B10', policy)) {
@@ -660,7 +674,7 @@ function timelineInitStart(axis, sel, A, charCurIdx, policy) {
   return charCurIdx <= A.maxStart ? sel - 2 : A.maxStart;
 }
 
-function timelinePageScroll(axis, start, key, A) {
+function timelinePageScroll(/** @type {any} */ axis, /** @type {any} */ start, /** @type {any} */ key, /** @type {any} */ A) {
   const isDown = axis === 'time' ? (key === -2 || key === 0x38) : (key === -4 || key === 0x36);
   const isUp = axis === 'time' ? (key === -1 || key === 0x32) : (key === -3 || key === 0x34);
   if (isDown && start < A.maxStart) return start + 1;
@@ -668,7 +682,7 @@ function timelinePageScroll(axis, start, key, A) {
   return start;
 }
 
-function timelineCharStep(st, key, A) {
+function timelineCharStep(/** @type {any} */ st, /** @type {any} */ key, /** @type {any} */ A) {
   const left = key === -3 || key === 0x34;
   const right = key === -4 || key === 0x36;
   if (left && st.sel > 0) st.sel -= 1; // guard at ends, NO wrap (@0x52aec)
@@ -678,9 +692,9 @@ function timelineCharStep(st, key, A) {
   return st;
 }
 
-export function timelineSetCurPage(axis, state, { init = false, pageOnly = false, key = -9999, charCurIdx = 0, policy = null } = {}) {
+export function timelineSetCurPage(/** @type {any} */ axis, /** @type {any} */ state, /** @type {any} */ { init = false, pageOnly = false, key = -9999, charCurIdx = 0, policy = null } = {}) {
   const A = axis === 'char' ? ROP3_TIMELINE.char : ROP3_TIMELINE.time;
-  const st = { ...state };
+  const /** @type {any} */ st = { ...state };
   if (init) { st.start = timelineInitStart(axis, st.sel, A, charCurIdx, policy); return st; }
   if (pageOnly) { st.start = timelinePageScroll(axis, st.start, key, A); return st; }
   if (axis === 'char') return timelineCharStep(st, key, A);
@@ -699,7 +713,7 @@ export function timelineSetCurPage(axis, state, { init = false, pageOnly = false
 
 /** The guarded bank read (grid reads the WINDOW, panel reads the CURSOR):
  *  bankIdx = (charStart+i)*33 + (timeStart+j), skip when > 0x83. */
-export function timelineBankIdx(bank, charStart, timeStart, i, j) {
+export function timelineBankIdx(/** @type {any} */ bank, /** @type {any} */ charStart, /** @type {any} */ timeStart, /** @type {any} */ i, /** @type {any} */ j) {
   const idx = (charStart + i) * ROP3_TIMELINE.time.total + (timeStart + j);
   if (idx > ROP3_TIMELINE.bankGuard) return null; // skipped, exactly like @0x54b04
   return bank[idx];
@@ -707,10 +721,10 @@ export function timelineBankIdx(bank, charStart, timeStart, i, j) {
 
 /** TimeLine act -> outcome. Menu variant (T_D_GM page 0xd, base 15004) and
  *  quick variant (T_D_IG page 0xb, base 15000, UP/DOWN numbering SWAPPED). */
-export function timelineTapOutcome({ quick, act, charStart, timeStart }) {
+export function timelineTapOutcome(/** @type {any} */ { quick, act, charStart, timeStart }) {
   const tabs = !quick && act >= 15000 && act <= 15003;
   if (tabs) {
-    const map = { 15000: 0, 15001: 1, 15002: 3, 15003: 4 }; // page 0xc drops the TimeLine tab
+    const /** @type {any} */ map = { 15000: 0, 15001: 1, 15002: 3, 15003: 4 }; // page 0xc drops the TimeLine tab
     return Object.freeze({ kind: 'tab', tab: map[act], via: 'GameMenu_select + TimeLine_ReleaseRes @0x56200/@0x56210' });
   }
   const A = quick
@@ -738,13 +752,13 @@ export function timelineTapOutcome({ quick, act, charStart, timeStart }) {
   return Object.freeze({ kind: 'none' });
 }
 
-/** TimeLine key table (_unk-leaves §3). KeyPressed only latches UP/DOWN while
+/* TimeLine key table (_unk-leaves §3). KeyPressed only latches UP/DOWN while
  *  `_iKeyCode == -9999` and the paper is settled; KeyProc runs per frame:
  *  -16 close; L/R -> charSetCurPage(0,0,key) ONCE (fires once per press, the
  *  latch is cleared); UP/DOWN -> AUTO-REPEAT when held > 500 ms
  *  (`cmp r2,#0x1f4` @0x5a198), time axis only; 0x31/0x33 -> tab jump (menu);
  *  0x39 -> quick close; anything else clears the latch. */
-export function timelineKeyProcOutcome(key, { quick, heldMs, latched } = {}) {
+export function timelineKeyProcOutcome(/** @type {any} */ key, /** @type {any} */ { quick, heldMs, latched } = {}) {
   if (key === -16) return Object.freeze({ kind: 'close', to: quick ? 'GameFrame_SetElementFunc' : 'DetailMenu_Close' });
   if (key === -4 || key === -3 || key === 0x34 || key === 0x36) return Object.freeze({ kind: 'charMove', repeat: false });
   if (key === -1 || key === -2 || key === 0x32 || key === 0x38) {
@@ -759,9 +773,9 @@ export function timelineKeyProcOutcome(key, { quick, heldMs, latched } = {}) {
   return Object.freeze({ kind: 'clear-latch' });
 }
 
-const tlTimeLabel = (rowIdx) => `${(Math.floor(rowIdx / 2) + 8) % 24}h`; // even rows only (@0x54894..@0x548c0)
+const tlTimeLabel = (/** @type {any} */ rowIdx) => `${(Math.floor(rowIdx / 2) + 8) % 24}h`; // even rows only (@0x54894..@0x548c0)
 
-function resolveTimeLineDescIdx(bank, idx, paperMot, policy) {
+function resolveTimeLineDescIdx(/** @type {any} */ bank, /** @type {any} */ idx, /** @type {any} */ paperMot, /** @type {any} */ policy) {
   // ORIGINAL-BUG P3-S12-R2-02: TimeLine_drawTimeLine @0x54cbc reads _iTimeLData[char*33+time]
   // without bounds; index 133 aliases _iGmPaperSprMot (13 / 0xd settled menu).
   if ((idx < 0 || idx > ROP3_TIMELINE.bankGuard) && isRoP3PatchEnabled('ROP3-B10', policy)) {
@@ -774,7 +788,7 @@ function resolveTimeLineDescIdx(bank, idx, paperMot, policy) {
   return raw !== undefined ? (raw & 0xff) : 0xff;
 }
 
-function pushTimeLineChrome(ops, T, charStart, timeStart, at) {
+function pushTimeLineChrome(/** @type {any} */ ops, /** @type {any} */ T, /** @type {any} */ charStart, /** @type {any} */ timeStart, /** @type {any} */ at) {
   for (let i = 0; i < 4; i += 1) {
     ops.push(Object.freeze({ kind: 'fill', x: 33 + 58 * i, y: at(167), w: 1, h: 12, rgb: T.ruleColor }));
     ops.push(Object.freeze({ kind: 'fill', x: 33 + 58 * i, y: at(194), w: 1, h: 97, rgb: T.ruleColor }));
@@ -789,7 +803,7 @@ function pushTimeLineChrome(ops, T, charStart, timeStart, at) {
   ops.push(Object.freeze({ kind: 'fillBlend', ...T.descPanel, level: T.descPanel.blend, y: at(T.descPanel.y) }));
 }
 
-function pushTimeLineHeaders(ops, T, ctx, at) {
+function pushTimeLineHeaders(/** @type {any} */ ops, /** @type {any} */ T, /** @type {any} */ ctx, /** @type {any} */ at) {
   const { charStart, charSel, isTabUnlocked, getCharName, texts } = ctx;
   for (let i = 0; i < 3; i += 1) {
     const col = charStart + i;
@@ -801,7 +815,7 @@ function pushTimeLineHeaders(ops, T, ctx, at) {
   }
 }
 
-function pushTimeLineCell(ops, T, ctx, cell) {
+function pushTimeLineCell(/** @type {any} */ ops, /** @type {any} */ T, /** @type {any} */ ctx, /** @type {any} */ cell) {
   const { bank, charStart, timeStart, charSel, timeSel, at } = ctx;
   const { i, j } = cell;
   const v = timelineBankIdx(bank, charStart, timeStart, i, j);
@@ -818,15 +832,15 @@ function pushTimeLineCell(ops, T, ctx, cell) {
   }
 }
 
-/** TimeLine draw plan (`TimeLine_drawTimeLine @0x54214`, 19-element table).
+/* TimeLine draw plan (`TimeLine_drawTimeLine @0x54214`, 19-element table).
  *  dy = 0 menu / -12 quick. `bank` is the 132-byte array, `getCharName`,
  *  `isTabUnlocked(tab)`, `getDsc(rowId)`, `texts(bank,id)` injected. */
-export function describeTimeLineDraw({ quick = false, charStart = 0, timeStart = 0, charSel = 0, timeSel = 0, bank, getCharName, isTabUnlocked, getDsc, texts, paperMot = 0, policy = null }) {
+export function describeTimeLineDraw(/** @type {any} */ { quick = false, charStart = 0, timeStart = 0, charSel = 0, timeSel = 0, bank, getCharName, isTabUnlocked, getDsc, texts, paperMot = 0, policy = null }) {
   const dy = quick ? -12 : 0;
   const T = ROP3_TIMELINE;
-  const ops = [];
-  const at = (y) => y + dy;
-  const ctx = { bank, charStart, timeStart, charSel, timeSel, isTabUnlocked, getCharName, texts, at };
+  const /** @type {any} */ ops = [];
+  const at = (/** @type {any} */ y) => y + dy;
+  const /** @type {any} */ ctx = { bank, charStart, timeStart, charSel, timeSel, isTabUnlocked, getCharName, texts, at };
   pushTimeLineChrome(ops, T, charStart, timeStart, at);
   pushTimeLineHeaders(ops, T, ctx, at);
   for (let j = 0; j < T.time.visible; j += 1) {
@@ -849,11 +863,11 @@ export function describeTimeLineDraw({ quick = false, charStart = 0, timeStart =
   return Object.freeze({ ops: Object.freeze(ops) });
 }
 
-/** TimeLine surface render gate: menu variant draws once the paper settled at
+/* TimeLine surface render gate: menu variant draws once the paper settled at
  *  _iGmPaperSprMot == 0xd; quick variant at 0x11 (@0x58fd4/@0x58fe4). Backdrops:
  *  menu -> GameMenu_drawDefaultBg, quick -> Map_drawMap(0) + GameMenu_drawPaper(0)
  *  + title plate i/MGR_GM child 0xd at (54,149). */
-export const ROP3_TIMELINE_RENDER_GATES = Object.freeze({
+export const /** @type {any} */ ROP3_TIMELINE_RENDER_GATES = Object.freeze({
   menu: Object.freeze({ paperSettle: 0x0d, backdrop: 'GameMenu_drawDefaultBg @0x58fc4' }),
   quick: Object.freeze({ paperSettle: 0x11, backdrop: 'Map_drawMap(0) + GameMenu_drawPaper(0) + gbm child 0xd @0x58fe8..@0x59034', dyShift: -12 }),
 });
@@ -864,7 +878,7 @@ export const ROP3_TIMELINE_RENDER_GATES = Object.freeze({
  * d/DI_08 45-row room-title space. Re-exported for the leaf API. */
 export { ROP3_FLOOR_MAP_CNT, miniMapFloor, miniMapMot };
 
-export const ROP3_MINIMAP = Object.freeze({
+export const /** @type {any} */ ROP3_MINIMAP = Object.freeze({
   floors: 8, // i/MGR_MAP_F images 0..7, s/SPR_MAP_%02d = 949+floor
   mapFloor: Object.freeze({ x: 10, y: 122 }),   // (CX-0x6e, CY-0x4e) i/MGR_MAP_F (rec 92) image=_iMnMapFloor anchor 9
   roomTitle: Object.freeze({ x: 36, y: 130, fill: '#3b352c', height: 11, width: 1000 }), // d/DI_08 row _iMiniMapIdx
@@ -888,7 +902,7 @@ export { getGoalPanel, ROP3_GOAL_PLACEHOLDER_DASHES, setGoalIdx } from '../resou
  *  zone closes via -16; anything else only runs MainFrame_initTouchPoint;
  *  while the popup is up (_isMipimapOn==0 || idx==-1) the WHOLE screen is a
  *  dismiss (-5). No cursor model at all. */
-export function miniMapTapOutcome(hitAct, { popup } = {}) {
+export function miniMapTapOutcome(/** @type {any} */ hitAct, /** @type {any} */ { popup } = {}) {
   if (popup) return Object.freeze({ kind: 'key', key: -5, cite: 'isPointInZone(0,0,240,400) -> -16->-5 dismiss @0x86698' });
   if (hitAct === 15000) return Object.freeze({ kind: 'key', key: -16, to: 'Minimap_freeRes + GameFrame_SetElementFunc' });
   return Object.freeze({ kind: 'touchpoint-init-only' });
@@ -896,7 +910,7 @@ export function miniMapTapOutcome(hitAct, { popup } = {}) {
 
 /** MiniMap draw plan. `miniMapOn` = _isMipimapOn && _iMiniMapIdx != -1;
  *  `goalPanel` is the getGoalPanel(cat, _iGoalIdx) result — chrome-always. */
-export function describeMiniMapDraw({ miniMapOn, floor, mot, roomTitle, goalPanel }) {
+export function describeMiniMapDraw(/** @type {any} */ { miniMapOn, floor, mot, roomTitle, goalPanel }) {
   const M = ROP3_MINIMAP;
   if (!miniMapOn) {
     return Object.freeze({ popup: true, ops: Object.freeze([
@@ -904,7 +918,7 @@ export function describeMiniMapDraw({ miniMapOn, floor, mot, roomTitle, goalPane
       Object.freeze({ kind: 'popupMsg', x: M.offMsg.x, y: M.offMsg.y, width: M.offMsg.width, fill: M.offMsg.fill, outline: M.offMsg.outline, mode: M.offMsg.mode, text: M.offMsg.text, cite: 'MenuFrame_drawPopupOnlyMsgY @0x868d4 — t/T_GAME(3) id 2' }),
     ]) });
   }
-  const ops = [];
+  const /** @type {any} */ ops = [];
   ops.push(Object.freeze({ kind: 'gbm', record: 'i/MGR_MAP_F', child: floor, ...M.mapFloor, anchor: 9 }));
   if (roomTitle) ops.push(Object.freeze({ kind: 'text', x: M.roomTitle.x, y: M.roomTitle.y, width: M.roomTitle.width, fill: M.roomTitle.fill, text: roomTitle, cite: 'ItemData_getRoomTitle(d/DI_08 row _iMiniMapIdx) @0x869cc' }));
   ops.push(Object.freeze({ kind: 'sprite', sprite: `s/SPR_MAP_${String(floor).padStart(2, '0')}`, action: mot, dir: 0, cell: 0, ...M.hereSprite, flags: 0x12 }));
@@ -928,8 +942,8 @@ export function describeMiniMapDraw({ miniMapOn, floor, mot, roomTitle, goalPane
  *  CommMenu/SurveyMain/SurveyQ/InqueryMenu (./frontmenu.js), so only NetMenu
  *  (C29/PB-N2) still refuses here. */
 // SB-19: the NetMenu is wired (createRoP3FrontAdapter); nothing refuses by policy
-export const ROP3_EXCLUDED_SURFACES = Object.freeze([]);
-export function refuseActivation(surface) {
-  const hit = ROP3_EXCLUDED_SURFACES.find((e) => e.surface === surface);
+export const /** @type {any} */ ROP3_EXCLUDED_SURFACES = Object.freeze([]);
+export function refuseActivation(/** @type {any} */ surface) {
+  const hit = ROP3_EXCLUDED_SURFACES.find((/** @type {any} */ e) => e.surface === surface);
   return Object.freeze({ activated: false, surface, reason: hit ? hit.reason : 'not an excluded surface (route unknown)' });
 }

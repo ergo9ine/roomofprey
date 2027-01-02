@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) MenuFrame row/page/shift arithmetic — the shared list
+// @ts-check
+/* GAME-PACK 3 (RoP3) MenuFrame row/page/shift arithmetic — the shared list
  *  cursor math every paged shell surface runs through (main menu, start menu,
  *  every in-game leaf list). ~85% reusable from the RoP2 MenuFrame half
  *  (src/render/rop2/menu.js menuMaxLine/menuShiftRow), re-proven against RoP3's
@@ -18,10 +19,19 @@
  *  collection job; the math below supports it too).
  */
 
+/**
+ * @param {any} cond
+ * @param {any} msg
+ * @returns {any}
+ */
 function require(cond, msg) { if (!cond) throw new Error(`rop3 menu: ${msg}`); }
 
-/** MenuFrame_setMenu @0x7745c (r1=count, r2=cols, r3=perPage). Returns a fresh
+/* MenuFrame_setMenu @0x7745c (r1=count, r2=cols, r3=perPage). Returns a fresh
  *  22-byte-record-shaped menu object with curSel@0, count@2, cols@3, stride@5. */
+/**
+ * @param {any} _
+ * @returns {any}
+ */
 export function setMenu({ count = 0, cols = 1, perPage = 0 } = {}) {
   require(Number.isInteger(count) && count >= 0, `bad count ${count}`);
   require(Number.isInteger(cols) && cols >= 1, `bad cols ${cols}`);
@@ -37,26 +47,48 @@ export function setMenu({ count = 0, cols = 1, perPage = 0 } = {}) {
 }
 
 /** MenuFrame_getMaxLine: ceil(count / cols). A list with 1 line never moves. */
+/**
+ * @param {any} menu
+ * @returns {any}
+ */
 export function getMaxLine(menu) {
   return Math.floor((menu.count + menu.cols - 1) / menu.cols);
 }
 
-/** MenuFrame_setPage / getCurPage @0x6152c-family: page is 1-based and clamped
+/* MenuFrame_setPage / getCurPage @0x6152c-family: page is 1-based and clamped
  *  into [1, pageCount]. */
+/**
+ * @param {any} menu
+ * @returns {any}
+ */
 export function pageCount(menu) {
   if (menu.perPage <= 0 || menu.count <= 0) return 1;
   return Math.floor((menu.count - 1) / menu.perPage) + 1;
 }
+/**
+ * @param {any} menu
+ * @param {any} page
+ * @returns {any}
+ */
 export function setPage(menu, page) {
   menu.page = Math.max(1, Math.min(pageCount(menu), page | 0));
   return menu.page;
 }
+/**
+ * @param {any} menu
+ * @returns {any}
+ */
 export function getCurPage(menu) { return menu.page; }
 
-/** MenuFrame_shiftRow @0x7784c. `code` is the SHIFT CODE (ROP3_SHIFT_CODE),
+/* MenuFrame_shiftRow @0x7784c. `code` is the SHIFT CODE (ROP3_SHIFT_CODE),
  *  not the raw key: UP=-3 subtracts the stride, DOWN=-4 adds it, each wrapping
  *  by ROW (not by entry): UP off the first row -> last full row, DOWN off the
  *  last row -> first row. A menu with getMaxLine()<=1 never moves. */
+/**
+ * @param {any} menu
+ * @param {any} code
+ * @returns {any}
+ */
 export function shiftRow(menu, code) {
   const cols = menu.cols;
   if (getMaxLine(menu) <= 1) return menu.curSel;
@@ -80,15 +112,25 @@ export function shiftRow(menu, code) {
   return menu.curSel;
 }
 
-/** MenuFrame_keyUpDownRow @0x77920: raw UP/DOWN key -> shift code -> shiftRow. */
+/* MenuFrame_keyUpDownRow @0x77920: raw UP/DOWN key -> shift code -> shiftRow. */
+/**
+ * @param {any} menu
+ * @param {any} key
+ * @returns {any}
+ */
 export function keyUpDownRow(menu, key) {
   if (key === -1 || key === 0x32) return shiftRow(menu, -3); // UP
   if (key === -2 || key === 0x38) return shiftRow(menu, -4); // DOWN
   return menu.curSel;
 }
 
-/** MenuFrame_shiftCurSel3 @0x6126c (keyLeftRight): flat ±1 with modulo wrap
+/* MenuFrame_shiftCurSel3 @0x6126c (keyLeftRight): flat ±1 with modulo wrap
  *  across the whole list. Used by grid leaves for left/right. */
+/**
+ * @param {any} menu
+ * @param {any} dir
+ * @returns {any}
+ */
 export function shiftCurSel(menu, dir) {
   if (menu.count <= 0) return menu.curSel;
   menu.curSel = dir === 'left'
@@ -100,6 +142,11 @@ export function shiftCurSel(menu, dir) {
 
 /** Set the cursor to a global index (clamped). MainMenu_checkTouchPoint's
  *  "set curSel=rowIdx" arm funnels through here. */
+/**
+ * @param {any} menu
+ * @param {any} idx
+ * @returns {any}
+ */
 export function setSel(menu, idx) {
   if (menu.count <= 0) { menu.curSel = 0; return 0; }
   menu.curSel = Math.max(0, Math.min(menu.count - 1, idx | 0));
@@ -107,7 +154,7 @@ export function setSel(menu, idx) {
   return menu.curSel;
 }
 
-/**
+/*
  * Item-leaf (QuickMenu '3' @0x510f4-adjacent; keypad dispatch region
  * `addls @0x893dc`) key intent table — SHELL CONVENIENCE, not a native
  * decode: the item-leaf confirm ENTRY dispatch past the 8-state machine
@@ -124,6 +171,11 @@ export function setSel(menu, idx) {
  * { intent: 'use'|'merge'|'disasm'|'transfer'|'move'|'close'|'none', slot,
  *   nextCursor } — `slot` is the cursor the intent acts on; `merge` carries
  * the held (armed) slot in `held` and the partner in `slot`.
+ */
+/**
+ * @param {any} key
+ * @param {any} state
+ * @returns {any}
  */
 export function rop3ItemLeafKey(key, state = {}) {
   const bagLength = Number.isInteger(state.bagLength) ? Math.max(0, state.bagLength) : 0;
@@ -148,7 +200,7 @@ export function rop3ItemLeafKey(key, state = {}) {
   return { intent: 'none', slot: cursor, nextCursor: cursor };
 }
 
-/**
+/*
  * RoP3 GameMenu open gate (GameFrame_KeyProc @0x50ed8 entry gates @0x50ef0-0x50f2c
  * + EventMgr_KeyPressed -16 @0x496a8 event-owner path): the notebook opens from
  * room-idle ONLY. Native refuses unless the camera is idle, the banner bit is
@@ -169,6 +221,11 @@ export function rop3ItemLeafKey(key, state = {}) {
  *  (CollMain_select @0x8cc68 row1 arm @0x8cca8), so the gate knows that row:
  *  opts.keywordRow === true skips ONLY the collectionOpen refusal (every
  *  other refusal is unchanged). All other rows stay row-blind fail-closed.
+ */
+/**
+ * @param {any} snap
+ * @param {any} opts
+ * @returns {any}
  */
 export function rop3MenuEntryAllows(snap, opts = {}) {
   if (!snap || snap.error) return false;

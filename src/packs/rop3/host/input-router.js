@@ -1,4 +1,5 @@
-/**
+// @ts-check
+/*
  * Pack-3 (`검은방 3` / Room of Prey 3) host input router.
  *
  * Owns the dialogue page walk, the logical tap router (pre-game surfaces,
@@ -75,8 +76,8 @@ function rop3Vm(c) {
 }
 
 /**
- * LoadFrame's main-menu handoff window (LoadFrame_setLoadWhat @0x6d750 ->
- * LoadFrame_SetElementFunc @0x6d6f4 installs MainFrame_NullKey/NullPoint).
+ * LoadFrame's main-menu handoff window (LoadFrame_setLoadWhat 0x6d750 ->
+ * LoadFrame_SetElementFunc 0x6d6f4 installs MainFrame_NullKey/NullPoint).
  * A non-empty handoff string means the loader still owns every input.
  * @param {any} c
  * @returns {boolean}
@@ -118,10 +119,11 @@ function rop3ItemQmOpen(shell) {
  * The QuickSave tap verdict shared by the tap legs. `defer` selects the
  * deferred-notice spelling the in-game branch used.
  * @param {any} r
- * @param {{ defer?: boolean }} [opts]
+ * @param {any} __opts
  * @returns {string}
  */
-function rop3QuickSaveVerdict(r, { defer = false } = {}) {
+function rop3QuickSaveVerdict(r, __opts = {}) {
+  const { defer = false } = __opts ?? {};
   if (r?.closed === true) return 'ok-close';
   if (defer && r?.deferred === true) return 'ok-defer';
   if (r?.consumed === true) return `ok-hold:${r.step}`;
@@ -203,10 +205,11 @@ function beginRoP3DialoguePaging(c, key) {
  * so the boot controller's three-call composition is resolved here directly.
  * @param {string} rawText
  * @param {number} pageIndex
- * @param {{ mode?: number, opcode?: number | null }} opts
+ * @param {any} __opts
  * @returns {any} the page view, or null when the text is not pageable
  */
-function resolveRop3DialoguePageView(rawText, pageIndex, { mode = 0, opcode = null } = {}) {
+function resolveRop3DialoguePageView(rawText, pageIndex, __opts) {
+  const { mode = 0, opcode = null } = __opts ?? {};
   if (typeof rawText !== 'string' || rawText.length === 0) return null;
   const width = rop3WrapWidthForDialogue({ mode, opcode, textAuto: false, battleFace: false });
   const layout = layoutRoP3Text(rawText, { width, maxLines: rop3DialogueLinesPerPage(opcode) });
@@ -280,7 +283,7 @@ function rop3AdvanceDialogueTap(c) {
 /* ----------------------------- tap routing ------------------------------ */
 
 /**
- * The pre-game QuickSave notice owner (SysMenu_checkTouchPoint @0x55cf8).
+ * The pre-game QuickSave notice owner (SysMenu_checkTouchPoint 0x55cf8).
  * @param {any} c
  * @param {number} lx
  * @param {number} ly
@@ -362,8 +365,8 @@ function rop3InGameSaveOwnsTap(host, shell) {
 }
 
 /**
- * The in-game QuickSave notice tap leg (QuickSave_checkTouchPoint @0x52444 /
- * SysMenu_checkTouchPoint @0x55cf8 ownership split).
+ * The in-game QuickSave notice tap leg (QuickSave_checkTouchPoint 0x52444 /
+ * SysMenu_checkTouchPoint 0x55cf8 ownership split).
  * @param {any} c
  * @param {number} lx
  * @param {number} ly
@@ -415,10 +418,10 @@ function routeRop3InGameSaveTap(c, lx, ly) {
 }
 
 /**
- * [S15-07 / S08-V01] Manual save: SysMenu_checkTouchPoint @0x55cf8 runs AFTER
- * SysMenu_ProcessSave @0x5703c, so a tap during steps 3/2 or step 1 is retained
- * (MainFrame_setTouchPoint @0x6e0f4) and the render tail consumes it.
- * Scripted QuickSave keeps the immediate QuickSave_checkTouchPoint @0x52444 / -5 swallow.
+ * [S15-07 / S08-V01] Manual save: SysMenu_checkTouchPoint 0x55cf8 runs AFTER
+ * SysMenu_ProcessSave 0x5703c, so a tap during steps 3/2 or step 1 is retained
+ * (MainFrame_setTouchPoint 0x6e0f4) and the render tail consumes it.
+ * Scripted QuickSave keeps the immediate QuickSave_checkTouchPoint 0x52444 / -5 swallow.
  * @param {any} c
  * @param {number} lx
  * @param {number} ly
@@ -466,8 +469,8 @@ function routeRop3TerminalTap(c, snap, lx, ly) {
 }
 
 /**
- * EventMgr_checkTouchPoint @0x49878 zone test FIRST: the left softkey is
- * 0x23, but EventMgr_Proc @0x49948 applies it once. Two DOWNs before that
+ * EventMgr_checkTouchPoint 0x49878 zone test FIRST: the left softkey is
+ * 0x23, but EventMgr_Proc 0x49948 applies it once. Two DOWNs before that
  * Proc keep the first positive X.
  * @param {any} c
  * @param {number} lx
@@ -479,7 +482,7 @@ function routeRop3SkipTap(c, lx, ly) {
 }
 
 /**
- * A dialogue DOWN: every key is ignored while _bSkipEvent holds (@0x37914),
+ * A dialogue DOWN: every key is ignored while _bSkipEvent holds (0x37914),
  * otherwise the point is latched for the next EventMgr_Proc.
  * @param {any} c
  * @param {any} snap
@@ -512,14 +515,14 @@ function routeRop3DialogueTap(c, snap, lx, ly) {
 /**
  * [p3-G3] select-tap-commits-row-zero + select-right-softkey-opens-menu
  * + select-surface-never-mounted: the tap answers through the MOUNTED
- * select surface. EventMgr_checkTouchPoint @0x49878 (select-live):
- * answered guard (@0x4989c), RIGHT softkey zone FIRST (@0x498ac
- * bl MainFrame_checkPointSoftKey2 @0x6dde8 -> @0x498d0 `mvn r0,#0xf`
- * injects -16 -> the EventMgr_KeyPressed @0x49804 arm pauses the
- * clocks and opens GameMenu_OnMsgOpen(0,1) @0x59108 with the SELECT
- * LEFT PARKED), then EventMgr_checkTouchSelect @0x41dc4 walks the row
- * rects: a NON-cursor row MOVES the cursor (@0x41f10 strhne), the
- * CURSOR row injects -5 (confirm @0x41f20), a row miss is an inert
+ * select surface. EventMgr_checkTouchPoint 0x49878 (select-live):
+ * answered guard (0x4989c), RIGHT softkey zone FIRST (0x498ac
+ * bl MainFrame_checkPointSoftKey2 0x6dde8 -> 0x498d0 `mvn r0,#0xf`
+ * injects -16 -> the EventMgr_KeyPressed 0x49804 arm pauses the
+ * clocks and opens GameMenu_OnMsgOpen(0,1) 0x59108 with the SELECT
+ * LEFT PARKED), then EventMgr_checkTouchSelect 0x41dc4 walks the row
+ * rects: a NON-cursor row MOVES the cursor (0x41f10 strhne), the
+ * CURSOR row injects -5 (confirm 0x41f20), a row miss is an inert
  * consume. respondSelect(0) from any point is gone.
  * @param {any} c
  * @param {any} snap
@@ -552,7 +555,7 @@ function routeRop3SelectTap(c, snap, lx, ly) {
 
 /**
  * Over the QuickMenu the notice is EventMgr_isNtPopup: the bag's own
- * checkTouchPoint answers it (-5 -> Item_checkGetItemList, @0x87ba0).
+ * checkTouchPoint answers it (-5 -> Item_checkGetItemList, 0x87ba0).
  * @param {any} c
  * @param {any} snap
  * @param {number} lx
@@ -585,7 +588,7 @@ function routeRop3EventWaitTap(c, snap, lx, ly) {
 }
 
 /**
- * MiniGame_checkTouchPoint @0x7d0f0: the popup gate or the slot's
+ * MiniGame_checkTouchPoint 0x7d0f0: the popup gate or the slot's
  * stu walk; at most ONE injected key per touch.
  * @param {any} c
  * @param {number} lx
@@ -619,7 +622,7 @@ function routeRop3MinigameTap(c, lx, ly) {
 }
 
 /**
- * _eventManager+0x370 (op62/op48 GameFrame_loadTitleImg @0x3ec18) is the
+ * _eventManager+0x370 (op62/op48 GameFrame_loadTitleImg 0x3ec18) is the
  * SIGNED map-title banner counter: while the title wait owns the frame
  * EVERY tap is swallowed by the GameFrame_KeyProc 0x44d58 acceptance
  * gate ABOVE the key jump table — an inert consume, never a world
@@ -640,13 +643,13 @@ function routeRop3BannerTap(c, lx, ly) {
 
 /**
  * [P3-C42] The HUD band (T_D_IG page 0) exists only on the GameFrame element:
- * QuickMenu_setState @0x87ef0 stuSetPage()s it away (stuSetPage @0x90154 =
+ * QuickMenu_setState 0x87ef0 stuSetPage()s it away (stuSetPage 0x90154 =
  * stuClear + attach), MissionMenu/MiniMap set 0xa/0xc, and the GameMenu
- * rebinds the stu bank to td/T_D_GM (GameMenu_LoadRes @0x590dc, back only at
- * GameFrame_loadFromGameMenu @0x4f92c). While any shell surface is up its own
+ * rebinds the stu bank to td/T_D_GM (GameMenu_LoadRes 0x590dc, back only at
+ * GameFrame_loadFromGameMenu 0x4f92c). While any shell surface is up its own
  * pages answer EVERY tap — the band is never asked, not even as a miss fallback.
- * GameFrame_PointPress @0x6e464 hands every tap (HUD hit, miss or inert) to the
- * press seam (stuOnEvent @0x6e498 + MainFrame_setTouchPoint @0x6e0f4).
+ * GameFrame_PointPress 0x6e464 hands every tap (HUD hit, miss or inert) to the
+ * press seam (stuOnEvent 0x6e498 + MainFrame_setTouchPoint 0x6e0f4).
  * @param {any} c
  * @param {number} lx
  * @param {number} ly
@@ -716,7 +719,7 @@ async function routeRoP3LogicalTap(c, lx, ly) {
   const res = c.state.session.gameStarted
     ? routeRoP3InGameTap(c, snap, lx, ly)
     : routeRoP3PreGameTap(c, lx, ly);
-  const verdict = typeof res?.then === 'function' ? await res : res;
+  const verdict = typeof (/** @type {any} */ (res))?.then === 'function' ? await res : res;
   c.canvas.dataset.rop3SoftkeyTap = `${lx},${ly}:${verdict}`;
 }
 
@@ -767,9 +770,9 @@ function runRoP3SoftkeyTap(c, event) {
   if (c.state.input.softkeyTapBusy) return;
   c.state.input.softkeyTapBusy = true;
   handleRoP3SoftkeyTap(c, event)
-    .catch((error) => {
-      c.canvas.dataset.rop3SoftkeyError = String(error?.message ?? error);
-      c.canvas.dataset.rop3WorldInput = String(error?.message ?? error);
+    .catch(/** @param {any} error @returns {any} */ (error) => {
+      c.canvas.dataset.rop3SoftkeyError = String((/** @type {any} */ (error))?.message ?? error);
+      c.canvas.dataset.rop3WorldInput = String((/** @type {any} */ (error))?.message ?? error);
     })
     .finally(() => { c.state.input.softkeyTapBusy = false; });
 }
@@ -792,7 +795,7 @@ function handleRoP3RawPreGameKeydown(c, event, key) {
 }
 
 /**
- * SysMenu_KeyPressed @0x59754 tails to GameMenu_LeftRight @0x56318 with no
+ * SysMenu_KeyPressed 0x59754 tails to GameMenu_LeftRight 0x56318 with no
  * _iSaveStep test. Digits belong to the open SysMenu, and rop3PreGameSysKey
  * parks the manual notice on the way out.
  * @param {any} c
@@ -841,7 +844,7 @@ function routeRop3RawPreGameLeafDigit(c, leaf, key) {
 }
 
 /**
- * S12-06: TimeLine_KeyPressed @0x541c8 stores EVERY phone keypad code,
+ * S12-06: TimeLine_KeyPressed 0x541c8 stores EVERY phone keypad code,
  * including the digits/hash the browser does not map to a menu action.
  * @param {any} c
  * @param {any} leaf
@@ -850,7 +853,7 @@ function routeRop3RawPreGameLeafDigit(c, leaf, key) {
  */
 function routeRop3TimeLineRawDigit(c, leaf, key) {
   if (isMovingPaperMot(leaf.paper?.paperMot)) return 'paper-moving';
-  const code = key === '*' ? 0x2a : key === '#' ? 0x23 : ROP3_NB_NATIVE_KEY[key];
+  const code = key === '*' ? 0x2a : key === '#' ? 0x23 : (/** @type {any} */ (ROP3_NB_NATIVE_KEY))[key];
   return `leaf:${c.rop3NbKey(code, `key:${key}`)}`;
 }
 
@@ -862,7 +865,7 @@ function routeRop3TimeLineRawDigit(c, leaf, key) {
  * @returns {string | null}
  */
 function routeRop3TitleNativeDigit(host, key) {
-  const code = ROP3_NATIVE_PHONE_KEYS[key];
+  const code = (/** @type {any} */ (ROP3_NATIVE_PHONE_KEYS))[key];
   if (code === undefined) return null;
   const res = host.title.nativeKey(code);
   if (res !== 'none' && res !== null && res !== undefined) return `title:${res}`;
@@ -911,7 +914,7 @@ function routeRop3RawPreGameCollectionOwner(c, shell, key, digit13, phoneDigit) 
   // clear): no tab switch. So 1/3 reach the open KeywordMenu before
   // the parent strip's digit-drop arm below.
   if (shell.collection && shell.collection.view === 'KeywordMenu' && digit13) {
-    return `collection:${c.rop3CollKey(ROP3_NB_NATIVE_KEY[key], `key:${key}`)}`;
+    return `collection:${c.rop3CollKey((/** @type {any} */ (ROP3_NB_NATIVE_KEY))[key], `key:${key}`)}`;
   }
   // GameMenu_KeyPressed @0x563a8: the digit aliases are dead on this
   // touch build (0x563c0 `bne` over the remap; table @0x564f0/@0x564f8
@@ -919,7 +922,7 @@ function routeRop3RawPreGameCollectionOwner(c, shell, key, digit13, phoneDigit) 
   // strip. LEFT/RIGHT and the keypad 4/6 keep the tab arm @0x56548.
   if (shell.menu && digit13) return 'menu:digit-dropped';
   if (shell.collection && phoneDigit) {
-    const code = key === '*' ? 0x2a : key === '#' ? 0x23 : ROP3_NB_NATIVE_KEY[key];
+    const code = key === '*' ? 0x2a : key === '#' ? 0x23 : (/** @type {any} */ (ROP3_NB_NATIVE_KEY))[key];
     return `collection:${c.rop3CollKey(code, `key:${key}`)}`;
   }
   return null;
@@ -965,7 +968,7 @@ function consumeRop3MinigameRawKey(c, event) {
 
 /**
  * [UD-1] while a SCRIPTED save notice stands the QuickSave element owns
- * EVERY key (QuickSave_KeyPressed @0x53020 ignores the code): digits/'*'/'#'
+ * EVERY key (QuickSave_KeyPressed 0x53020 ignores the code): digits/'*'/'#'
  * never fall through to the skip or hudKey legs under it.
  * @param {any} c
  * @param {any} event
@@ -996,7 +999,7 @@ function consumeRop3SavedRawKey(c, event, key) {
 }
 
 /**
- * QuickMenu_KeyPressed @0x89a4c state switch @0x89a74: notice states 4..7
+ * QuickMenu_KeyPressed 0x89a4c state switch 0x89a74: notice states 4..7
  * ignore the key value (4 -> setState(2), 5..7 -> setState(0)). Phone key 0
  * (0x30) has no GameFrame arm but must still reach the active bag, where it
  * dismisses a failure page.
@@ -1013,8 +1016,8 @@ function consumeRop3ItemZeroKey(c, event, key) {
 }
 
 /**
- * EventMgr_KeyPressed @0x49740-@0x49750: '#' over a notice popup
- * acknowledges it through EventMgr_closeEvtPopup @0x419d8, the same
+ * EventMgr_KeyPressed 0x49740-0x49750: '#' over a notice popup
+ * acknowledges it through EventMgr_closeEvtPopup 0x419d8, the same
  * result as OK. An item QuickMenu owns its own notice keys.
  * @param {any} c
  * @param {any} snap
@@ -1164,11 +1167,11 @@ function rop3WorldRawKeyApplies(c, snap, key) {
 }
 
 /**
- * QuickMenu_KeyPressed @0x89a4c: while the bag owns the frame every raw
+ * QuickMenu_KeyPressed 0x89a4c: while the bag owns the frame every raw
  * keypad key goes to QuickMenu_InvenKey, never to a world shortcut
- * ('7' @0x89934 and '9' return without opening anything). '3' is
- * GameFrame's own QuickMenu toggle arm (0x33 @0x51104), so it rides the
- * hudKey latch below and closes the bag via QuickMenu_InvenKey @0x89924.
+ * ('7' 0x89934 and '9' return without opening anything). '3' is
+ * GameFrame's own QuickMenu toggle arm (0x33 0x51104), so it rides the
+ * hudKey latch below and closes the bag via QuickMenu_InvenKey 0x89924.
  * QuickMenu failure notices (states 4..7) dismiss on any keypad key,
  * including 0, 7, 9, *, and #.
  * @param {any} c
@@ -1185,7 +1188,7 @@ function routeRop3RawGameOwner(c, snap, key) {
     // Every room shortcut (including '1') goes through the ONE
     // GameFrame_KeyPressed latch: hudKey queues it while the KeyProc
     // gate is closed and the room tick dispatches it later.
-    const k = ROP3_ROOM_SHORTCUT_KEY[key]; // [P3-C23] keypad '*' = 0x2a (KeyProc table slot @0x5102c)
+    const k = (/** @type {any} */ (ROP3_ROOM_SHORTCUT_KEY))[key]; // [P3-C23] keypad '*' = 0x2a (KeyProc table slot @0x5102c)
     const out = c.state.session.sessionObj.hudKey(k);
     if (k === 0x31 && typeof out === 'string' && out.startsWith('world:')) return out;
     return `hud:0x${k.toString(16)}`;
@@ -1200,7 +1203,7 @@ function routeRop3RawGameOwner(c, snap, key) {
 }
 
 /**
- * Latches a raw world key through World3 (GameFrame_KeyProc @0x50ed8).
+ * Latches a raw world key through World3 (GameFrame_KeyProc 0x50ed8).
  * @param {any} c
  * @param {string} key
  * @returns {void}
@@ -1249,11 +1252,11 @@ function handleRoP3RawKeydown(c, event, key) {
 /**
  * NetMenu state 30 accepts OK (-5) or '1' (0x31) but not numeric '5' (0x35)
  * unless ROP3-B18 is on. ORIGINAL-BUG P3-S08-R2-V02: NetMenu_KeyPressed
- * state 30 @0x83234 accepts -5 or 0x31 only; 0x35 falls through to the
- * return @0x82f04. CashMain_KeyPressed @0x70260 and RankMain_KeyPressed
- * @0x70328 accept both -5 and 0x35. GameFrame_KeyProc sends both -5
- * (@0x50f70) and 0x35 (@0x51058) to @0x511a8, so the in-room alias stays.
- * OptMainMenu_KeyPressed @0x59da0 is a separate jump table and is not this arm.
+ * state 30 0x83234 accepts -5 or 0x31 only; 0x35 falls through to the
+ * return 0x82f04. CashMain_KeyPressed 0x70260 and RankMain_KeyPressed
+ * 0x70328 accept both -5 and 0x35. GameFrame_KeyProc sends both -5
+ * (0x50f70) and 0x35 (0x51058) to 0x511a8, so the in-room alias stays.
+ * OptMainMenu_KeyPressed 0x59da0 is a separate jump table and is not this arm.
  * @param {any} c
  * @param {string} key
  * @param {string} mapped
@@ -1261,15 +1264,15 @@ function handleRoP3RawKeydown(c, event, key) {
  */
 function routeRop3FrontNativeKey(c, key, mapped) {
   if (key === '5') return rop3AdapterHost(c)?.patchOn?.('ROP3-B18', 'rop3OnKey:netMenuDigit5') ? -5 : 0x35;
-  return ROP3_OPT_NATIVE_KEY[mapped];
+  return (/** @type {any} */ (ROP3_OPT_NATIVE_KEY))[mapped];
 }
 
 /**
  * The mapped-alias pre-game save notice owner.
  * ORIGINAL-BUG P3-S15-R2-01: a manual System save notice leaves
- * SysMenu_KeyPressed @0x59600 live (no _iSaveStep guard in its key table),
+ * SysMenu_KeyPressed 0x59600 live (no _iSaveStep guard in its key table),
  * so arrows/OK/digits still reach the hidden System menu. Only the scripted
- * QuickSave_KeyPressed @0x53020 owns every key.
+ * QuickSave_KeyPressed 0x53020 owns every key.
  * @param {any} c
  * @param {string} mapped
  * @returns {string}
@@ -1302,7 +1305,7 @@ function routeRop3MappedPreGameSurfaceKey(c, key, mapped) {
   // @0x511a8, so the in-room alias stays. OptMainMenu_KeyPressed
   // @0x59da0 is a separate jump table and is not this arm.
   if (shell.front) return `front:${host.front.handleKey(routeRop3FrontNativeKey(c, key, mapped)) ?? 'none'}`;
-  if (shell.collection) return `collection:${c.rop3CollKey(ROP3_NB_NATIVE_KEY[mapped], `key:${mapped}`)}`; // the element's KeyPressed
+  if (shell.collection) return `collection:${c.rop3CollKey((/** @type {any} */ (ROP3_NB_NATIVE_KEY))[mapped], `key:${mapped}`)}`; // the element's KeyPressed
   if (shell.titleLeaf) return c.rop3TitleLeafKey(mapped);
   if (shell.leaf?.kind === 'timeline') return c.rop3PreGameTimeLineKey(mapped);
   if (shell.leaf?.kind === 'sys') return `leaf:${c.rop3PreGameSysKey(mapped)}`;
@@ -1393,7 +1396,7 @@ function routeRop3MappedInGameSaveKey(c, mapped) {
 
 /**
  * The mounted minigame owns the native key path (MiniGame_KeyPressed
- * @0x7d720): raw keypad codes — the INTRO / RESULT popup gate (OK/CLR) and
+ * 0x7d720): raw keypad codes — the INTRO / RESULT popup gate (OK/CLR) and
  * each family's own CLR arm ride on these. Native has no quit button; none
  * is wired here.
  * @param {any} c
@@ -1412,14 +1415,14 @@ function routeRop3MappedMinigameKey(c, event) {
 
 /**
  * [p3-G3] keyboard-dead-in-dialogue-waits: the EventMgr_KeyPressed
- * @0x4964c legs the port never wired — dialogue OK pages/closes, the
+ * 0x4964c legs the port never wired — dialogue OK pages/closes, the
  * select up/down pair moves the cursor, select OK commits the CURSOR
  * row, select CANCEL(-16) opens the GameMenu over the parked select
- * (@0x49804), popup OK releases. The pump no longer eats the wait
+ * (0x49804), popup OK releases. The pump no longer eats the wait
  * first, so these keys are the live path. The VM mutation is
  * synchronous; the repaint rides a `void` continuation (a keydown
  * handler must never await before preventDefault — RoP2 mount
- * parity: its idle-OK leg @16218 dispatches `void rop2IdlePressOk()`).
+ * parity: its idle-OK leg 16218 dispatches `void rop2IdlePressOk()`).
  * @param {any} c
  * @param {any} snap
  * @returns {boolean}
@@ -1482,7 +1485,7 @@ function handleRoP3AliasKeydown(c, event, mapped, key) {
       ? routeRop3MappedInGameKey(c, snap, key, mapped, event)
       : routeRop3MappedPreGameKey(c, key, mapped);
   } catch (error) {
-    c.canvas.dataset.rop3HostError = String(error?.message ?? error);
+    c.canvas.dataset.rop3HostError = String((/** @type {any} */ (error))?.message ?? error);
     return;
   }
   if (verdict === null || verdict === undefined) return;
@@ -1526,7 +1529,7 @@ function handleRoP3Keydown(c, event) {
   // The former in-room F5 browser shortcut bypassed the GameFrame latch and
   // the pending confirm; it is not a web-platform adaptation, so it is gone.
   // host convention: PC numpad 789/456/123 (user 2026-09-20); native phone keypad had 2 = up
-  const mapped = ROP3_BROWSER_KEY_TO_NATIVE[event.key] ?? null;
+  const mapped = (/** @type {any} */ (ROP3_BROWSER_KEY_TO_NATIVE))[event.key] ?? null;
   if (!mapped) { handleRoP3RawKeydown(c, event, event.key); return; }
   handleRoP3AliasKeydown(c, event, mapped, event.key);
 }
@@ -1546,9 +1549,9 @@ function isRop3MappedKeyup(key) {
 
 /**
  * Release-family hold (slots 8/9): the gauge gains while OK is HELD
- * (MiniGame_KeyReleased @0x78ce8 clears the stamp; the press half is
- * MainFrame_setTouchPointTime @0x6e3b8 in the tap leg; the release half here
- * and in rop3DeliverTouchUp is setTouchReleaseTime @0x6e32c). Key-up and
+ * (MiniGame_KeyReleased 0x78ce8 clears the stamp; the press half is
+ * MainFrame_setTouchPointTime 0x6e3b8 in the tap leg; the release half here
+ * and in rop3DeliverTouchUp is setTouchReleaseTime 0x6e32c). Key-up and
  * pointer-up both release the hold; other families ignore keyup edges entirely.
  * @param {any} c
  * @param {KeyboardEvent} event
@@ -1562,9 +1565,9 @@ function releaseRop3MinigameKey(c, event) {
 }
 
 /**
- * ORIGINAL-BUG P3-S12-R2-09: CharMenu_OnMsgOpen @0x34064, CharInfoMenu @0x32a58,
- * CharDscMenu @0x3214c and GameMenu_OnMsgOpen @0x591d8 install MainFrame_NullKey
- * as the key-release callback, while KeywordMenu @0x6ca10 and TimeLine @0x54f54
+ * ORIGINAL-BUG P3-S12-R2-09: CharMenu_OnMsgOpen 0x34064, CharInfoMenu 0x32a58,
+ * CharDscMenu 0x3214c and GameMenu_OnMsgOpen 0x591d8 install MainFrame_NullKey
+ * as the key-release callback, while KeywordMenu 0x6ca10 and TimeLine 0x54f54
  * install active KeyReleased callbacks. Releasing a key under char/sys owners leaves
  * the shared native _iKeyCode latch intact.
  * @param {any} c
@@ -1581,7 +1584,7 @@ function releaseRop3NotebookKey(c, nb) {
 
 /**
  * The idle-room keyup tail: clear the hold and release the World3 latch
- * (GameFrame_KeyReleased @0x511fc clears the one latch).
+ * (GameFrame_KeyReleased 0x511fc clears the one latch).
  * @param {any} c
  * @returns {void}
  */
@@ -1630,7 +1633,7 @@ function handleRoP3PointerUp(c, event) {
 }
 
 /**
- * v6 ACTION_CANCEL (mid 181 @0x3cad0): a tracked touch answers with a
+ * v6 ACTION_CANCEL (mid 181 0x3cad0): a tracked touch answers with a
  * release exactly like a lift; an untracked cancel is silent.
  * @param {any} c
  * @returns {void}
@@ -1691,7 +1694,7 @@ function attachRop3InputListeners(c) {
   // folds it onto the native frame edge).
   if (typeof c.setMarginTapHandler === 'function') {
     try {
-      c.setMarginTapHandler((clamped, event) => {
+      c.setMarginTapHandler(/** @param {any} clamped @param {any} event @returns {any} */ (clamped, event) => {
         if (!clamped) return;
         runRoP3SoftkeyTap(c, event);
       });
@@ -1718,23 +1721,23 @@ export function createRop3InputRouterHost(c) {
   if (!c?.state) throw new Error('createRop3InputRouterHost: host context state is required');
   const api = {
     /** @param {any} snap @returns {string | null} */
-    rop3DialogueKey: (snap) => rop3DialogueKey(snap),
+    rop3DialogueKey: /** @param {any} snap @returns {any} */ (snap) => rop3DialogueKey(snap),
     /** @param {any} snap @returns {any} */
-    syncRoP3DialoguePaging: (snap) => syncRoP3DialoguePaging(c, snap),
+    syncRoP3DialoguePaging: /** @param {any} snap @returns {any} */ (snap) => syncRoP3DialoguePaging(c, snap),
     /** @returns {'none'|'skipping'|'dwell'|'reveal'|'page'|'close'} */
     rop3AdvanceDialogueTap: () => rop3AdvanceDialogueTap(c),
     /** @param {number} lx @param {number} ly @returns {Promise<void>} */
-    routeRoP3LogicalTap: (lx, ly) => routeRoP3LogicalTap(c, lx, ly),
+    routeRoP3LogicalTap: /** @param {any} lx @param {any} ly @returns {any} */ (lx, ly) => routeRoP3LogicalTap(c, lx, ly),
     /** @param {PointerEvent} event @returns {Promise<void>} */
-    handleRoP3SoftkeyTap: (event) => handleRoP3SoftkeyTap(c, event),
+    handleRoP3SoftkeyTap: /** @param {any} event @returns {any} */ (event) => handleRoP3SoftkeyTap(c, event),
     /** @param {PointerEvent} event @returns {void} */
-    runRoP3SoftkeyTap: (event) => runRoP3SoftkeyTap(c, event),
+    runRoP3SoftkeyTap: /** @param {any} event @returns {any} */ (event) => runRoP3SoftkeyTap(c, event),
     /** @param {KeyboardEvent} event @returns {void} */
-    handleRoP3Keydown: (event) => handleRoP3Keydown(c, event),
+    handleRoP3Keydown: /** @param {any} event @returns {any} */ (event) => handleRoP3Keydown(c, event),
     /** @param {KeyboardEvent} event @returns {void} */
-    handleRoP3Keyup: (event) => handleRoP3Keyup(c, event),
+    handleRoP3Keyup: /** @param {any} event @returns {any} */ (event) => handleRoP3Keyup(c, event),
     /** @param {PointerEvent} event @returns {void} */
-    handleRoP3PointerUp: (event) => handleRoP3PointerUp(c, event),
+    handleRoP3PointerUp: /** @param {any} event @returns {any} */ (event) => handleRoP3PointerUp(c, event),
     /** @returns {void} */
     handleRoP3PointerCancel: () => handleRoP3PointerCancel(c),
     /** @returns {void} */

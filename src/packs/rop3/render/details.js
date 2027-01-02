@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) detail paints — CharInfoMenu, EndDscMenu, KeywordDscMenu.
+// @ts-check
+/* GAME-PACK 3 (RoP3) detail paints — CharInfoMenu, EndDscMenu, KeywordDscMenu.
  *
  *  Built from the word-level decode in tests/fixtures/rop3-detail-paints-words/
  *  words.json (106 words, 60 branches, 12 GOT slots; guest3.arm32, VA == file
@@ -32,12 +33,12 @@
 
 import { layoutRoP3Text, rope3LineCount, LINE_HEIGHT } from './text.js';
 
-function requireInt(v, what, min = -Infinity, max = Infinity) {
+function requireInt(/** @type {any} */ v, /** @type {any} */ what, /** @type {any} */ min = -Infinity, /** @type {any} */ max = Infinity) {
   if (!Number.isInteger(v) || v < min || v > max) throw new RangeError(`rop3 details: ${what} = ${v}`);
   return v;
 }
 
-function requireFn(fn, name, what) {
+function requireFn(/** @type {any} */ fn, /** @type {any} */ name, /** @type {any} */ what) {
   if (typeof fn !== 'function') {
     throw new RangeError(`rop3 details: ${name} required (${what}) — missing text tables FAIL CLOSED by name, never invented`);
   }
@@ -45,7 +46,7 @@ function requireFn(fn, name, what) {
 }
 
 /* ====================== MenuFrame_drawPageText (@0x78400) ================== */
-/** ONE page-text helper for both detail bodies (MenuFrame_initPageText
+/* ONE page-text helper for both detail bodies (MenuFrame_initPageText
  *  @0x781ac + MenuFrame_drawPageText @0x78400 + keyPageText @0x77fec paging):
  *  linesPerPage / lineSpacing / rect / scrollbar geometry + len are PARAMETERS
  *  — EndDsc 4/2/(195,94)/len 47 @0x8bcb4/0x8bcd0/0x8bce0-4/0x8bcbc,
@@ -59,7 +60,7 @@ function requireFn(fn, name, what) {
  *  MenuFrame_drawScrollBar (pack-2 @0x3aab8: 3×len at (x+1,y+7)); drawn only
  *  when pages > 1, the menu[7]>1 gate the keyword LIST proves for this engine
  *  (@0x6c10c). */
-export function createPageText({
+export function createPageText(/** @type {any} */ {
   x, y, w, h, linesPerPage, lineSpacing, text, color,
   scrollbar = null, lineStep = LINE_HEIGHT, page = 0, cite = '',
 } = {}) {
@@ -72,7 +73,7 @@ export function createPageText({
   const pageCount = lineCount < 1 ? 1 : Math.floor((lineCount - 1) / linesPerPage) + 1;
   const layout = layoutRoP3Text(text, { width: w, maxLines: linesPerPage, lineHeight: lineStep });
   const pageIndex = Math.max(0, Math.min(pageCount - 1, page | 0));
-  const ops = [Object.freeze({
+  /** @type {any[]} */ const ops = [Object.freeze({
     kind: 'pageText', x, y, w, h, linesPerPage, lineSpacing, lineStep, color,
     pages: pageCount, cite: `MenuFrame_initPageText @0x781ac / drawPageText @0x78400 ${cite}`.trim(),
   })];
@@ -80,10 +81,10 @@ export function createPageText({
   for (const line of lines) {
     ops.push(Object.freeze({
       kind: 'pageLine', x, y: y + (line.lineIndex ?? 0) * lineStep, color,
-      text: line.items.map((it) => it.char).join(''), pageIndex,
+      text: line.items.map((/** @type {any} */ it) => it.char).join(''), pageIndex,
     }));
   }
-  let bar = null;
+  /** @type {any} */ let bar = null;
   if (scrollbar && pageCount > 1) {
     bar = Object.freeze({
       kind: 'scrollbar', x: scrollbar.x, y: scrollbar.y, len: scrollbar.len,
@@ -100,7 +101,7 @@ export function createPageText({
 }
 
 /* ============================== CharInfoMenu =============================== */
-/** CharInfoMenu_drawBg @0x32bd0 (called by CharInfoMenu_Render @0x332ac).
+/* CharInfoMenu_drawBg @0x32bd0 (called by CharInfoMenu_Render @0x332ac).
  *  Every rect below is a fixture word: panel1 (CX-0x70 @0x32c18, CY-0x26
  *  @0x32c1c, 153 @0x32c5c, 39 @0x32c10, 0xdfdfdf @0x3327c, blend 3 @0x32c34);
  *  rows at panel y0+7 / y0+23 (`add r6,r1,#0x17 @0x32e0c`); dividers 1x11
@@ -131,14 +132,43 @@ export const ROP3_CHARINFO_DETAIL = Object.freeze({
 });
 
 /** MC_knlSprintk parity: one numeric substitution into the decoded format. */
-export function formatOne(template, value) {
+export function formatOne(/** @type {any} */ template, /** @type {any} */ value) {
   if (typeof template !== 'string') throw new RangeError(`rop3 details: format template must be a decoded string, got ${String(template)}`);
   return template.replace(/%[ds]/, String(value));
 }
 
+/* The profile grid loop of describeCharInfoDraw (drawIcon states). */
+function charInfoGridOps(/** @type {any} */ { ops, D, CX, CY, oog, jx, jy, charId, selected, getSwitchProfile }) {
+  const g = D.grid;
+  const sentinel = CX + g.breakAdd; // add sb,r7,#7 @0x33028 — the loop breaks past it
+  for (let r = 0; r < g.rows; r += 1) {
+    for (let c = 0; c < g.cols; c += 1) {
+      const cell = r * g.cols + c;
+      const x = CX - g.xSub + c * g.xPitch + (Array.isArray(jx) ? (jx[cell] ?? 0) : 0);
+      if (x > sentinel) break;
+      const y = CY + g.yAdd + oog + r * g.yPitch + (Array.isArray(jy) ? (jy[cell] ?? 0) : 0);
+      const pid = charId * 10 + cell; // catalogs3 g1: pid = char*10 + trait
+      const state = getSwitchProfile(pid);
+      if (!Number.isInteger(state) || state < 0 || state > 3) {
+        throw new RangeError(`rop3 details: CharInfoMenu switchProfile ${pid} = ${state} is not 0..3`);
+      }
+      if (state === 0) continue; // empty/locked draws nothing
+      if (state === 2) {
+        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.childSel, x, y, anchor: 9, cell, state, cite: 'drawIcon @0x330b0 state-2 child 0xd' }));
+        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.overlayChild, x: x + D.icon.overlayDx, y: y + D.icon.overlayDy, anchor: 9, cell, overlay: true, cite: 'state-2 overlay child 0x10 at (x-3,y+9)' }));
+      } else if (cell === selected) {
+        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.childSel, x, y, anchor: 9, cell, state, cite: 'drawIcon state 1/3 selected child 0xd' }));
+        ops.push(Object.freeze({ kind: 'cmEff', x, y, cell, cite: 'MenuFrame_drawCMEff @0x78a98 (via drawIcon @0x3277c)' }));
+      } else {
+        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.childNorm, x, y, anchor: 9, cell, state, cite: 'drawIcon state 1/3 unselected child 0xb' }));
+      }
+    }
+  }
+}
+
 /** Ordered CharInfoMenu_drawBg plan over LIVE CX/CY + the `inGame` flag the
  *  caller passes. Every text getter is REQUIRED (fail closed by name). */
-export function describeCharInfoDraw({
+export function describeCharInfoDraw(/** @type {any} */ {
   CX, CY, inGame = false, charId = 0, selected = 0,
   getCharName, getCharSex, getCharAge, getCharJob, getCharHeight,
   getProfileSubect, getSwitchProfile, texts,
@@ -160,7 +190,7 @@ export function describeCharInfoDraw({
   const bottom = { x: CX - D.bottomPanel.xSub, y: CY + D.bottomPanel.yAdd + oog, w: D.bottomPanel.w, h: D.bottomPanel.h };
   const row0 = top.y + D.rows[0];
   const row1 = top.y + D.rows[1];
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   if (!inGame) {
     ops.push(Object.freeze({
       kind: 'text', x: CX + D.subtitle.xAdd, text: texts(D.subtitle.bank, D.subtitle.id),
@@ -210,31 +240,7 @@ export function describeCharInfoDraw({
     fg: D.nameFg, outline: D.titleOutlineRgb, textOutline: D.titleTextOutlineRgb,
     cite: 'ItemData_getProfileSubect @0x32f38 via CharInfoMenu_drawTitle @0x32f64 ("%02d." lit @0x9fb58, add #1 @0x32500)',
   }));
-  const g = D.grid;
-  const sentinel = CX + g.breakAdd; // add sb,r7,#7 @0x33028 — the loop breaks past it
-  for (let r = 0; r < g.rows; r += 1) {
-    for (let c = 0; c < g.cols; c += 1) {
-      const cell = r * g.cols + c;
-      const x = CX - g.xSub + c * g.xPitch + (Array.isArray(jx) ? (jx[cell] ?? 0) : 0);
-      if (x > sentinel) break;
-      const y = CY + g.yAdd + oog + r * g.yPitch + (Array.isArray(jy) ? (jy[cell] ?? 0) : 0);
-      const pid = charId * 10 + cell; // catalogs3 g1: pid = char*10 + trait
-      const state = getSwitchProfile(pid);
-      if (!Number.isInteger(state) || state < 0 || state > 3) {
-        throw new RangeError(`rop3 details: CharInfoMenu switchProfile ${pid} = ${state} is not 0..3`);
-      }
-      if (state === 0) continue; // empty/locked draws nothing
-      if (state === 2) {
-        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.childSel, x, y, anchor: 9, cell, state, cite: 'drawIcon @0x330b0 state-2 child 0xd' }));
-        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.overlayChild, x: x + D.icon.overlayDx, y: y + D.icon.overlayDy, anchor: 9, cell, overlay: true, cite: 'state-2 overlay child 0x10 at (x-3,y+9)' }));
-      } else if (cell === selected) {
-        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.childSel, x, y, anchor: 9, cell, state, cite: 'drawIcon state 1/3 selected child 0xd' }));
-        ops.push(Object.freeze({ kind: 'cmEff', x, y, cell, cite: 'MenuFrame_drawCMEff @0x78a98 (via drawIcon @0x3277c)' }));
-      } else {
-        ops.push(Object.freeze({ kind: 'gbm', record: D.icon.record, child: D.icon.childNorm, x, y, anchor: 9, cell, state, cite: 'drawIcon state 1/3 unselected child 0xb' }));
-      }
-    }
-  }
+  charInfoGridOps({ ops, D, CX, CY, oog, jx, jy, charId, selected, getSwitchProfile });
   ops.push(Object.freeze({
     kind: 'sprite', record: D.portrait.record, x: CX + D.portrait.xAdd,
     y: CY + D.portrait.yAdd + (inGame ? 0 : D.portrait.oogYAdd), // CY+0x28 IG / CY+0x33 OOG
@@ -246,27 +252,33 @@ export function describeCharInfoDraw({
 
 /** Exec a CharInfo plan: panels/dividers paint their colour, gbm/sprite/text
  *  ops are origin markers. A missing sink throws — the paint never silences. */
-export function paintCharInfoPlan(sink, plan) {
+function paintCharInfoOp(/** @type {any} */ sink, /** @type {any} */ op, /** @type {any} */ audit) {
+  if (op.kind === 'fillBlend') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.panels += 1; return; }
+  if (op.kind === 'fill') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.dividers += 1; return; }
+  if (op.kind === 'gbm') {
+    sink.fillRect(op.x, op.y, 1, 1);
+    if (op.overlay) audit.overlays += 1; else audit.icons += 1;
+    return;
+  }
+  if (op.kind === 'cmEff') { sink.fillRect(op.x, op.y, 1, 1); audit.cursorEff += 1; return; }
+  if (op.kind === 'sprite') { sink.fillRect(op.x, op.y, 1, 1); audit.portrait += 1; return; }
+  if (op.kind === 'outlineText' || op.kind === 'text' || op.kind === 'textAnchor') {
+    if (Number.isInteger(op.y)) { sink.fillRect(op.x, op.y, 1, 1); audit.text += 1; }
+  }
+}
+
+export function paintCharInfoPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 CharInfoMenu detail paint: fillRect-shaped sink required');
   }
   if (!plan || !Array.isArray(plan.ops)) throw new RangeError('rop3 CharInfoMenu detail paint: describeCharInfoDraw plan required');
   const audit = { panels: 0, dividers: 0, icons: 0, overlays: 0, cursorEff: 0, portrait: 0, text: 0 };
-  for (const op of plan.ops) {
-    if (op.kind === 'fillBlend') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.panels += 1; }
-    else if (op.kind === 'fill') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.dividers += 1; }
-    else if (op.kind === 'gbm') { sink.fillRect(op.x, op.y, 1, 1); if (op.overlay) audit.overlays += 1; else audit.icons += 1; }
-    else if (op.kind === 'cmEff') { sink.fillRect(op.x, op.y, 1, 1); audit.cursorEff += 1; }
-    else if (op.kind === 'sprite') { sink.fillRect(op.x, op.y, 1, 1); audit.portrait += 1; }
-    else if (op.kind === 'outlineText' || op.kind === 'text' || op.kind === 'textAnchor') {
-      if (Number.isInteger(op.y)) { sink.fillRect(op.x, op.y, 1, 1); audit.text += 1; }
-    }
-  }
+  for (const op of plan.ops) paintCharInfoOp(sink, op, audit);
   return Object.freeze(audit);
 }
 
 /* =============================== CharDscMenu =============================== */
-/** CharDscMenu_Render @0x326e0 (+ drawBg @0x321e0 / drawText @0x32634 /
+/* CharDscMenu_Render @0x326e0 (+ drawBg @0x321e0 / drawText @0x32634 /
  *  selectInfo @0x31fb4 / checkTouchPoint @0x31ebc). In-game uses _bInGame != 0
  *  with paper gate 8; out-of-game adds MainMenu_drawCollTitle(0xb) +
  *  MainMenu_drawSubTitle(Text(5,0xa), CX+0x1c) @0x32704..0x32730 and shifts
@@ -291,7 +303,7 @@ export const ROP3_CHAR_DSC_DETAIL = Object.freeze({
   }),
 });
 
-export function describeCharDscDraw({
+export function describeCharDscDraw(/** @type {any} */ {
   CX, CY, inGame = false, profileId = 0, selected = 0, profileCount = 2, page = 0,
   getProfileSubect, getProfileDsc, texts = null,
 } = {}) {
@@ -303,7 +315,7 @@ export function describeCharDscDraw({
   if (!inGame) requireFn(texts, 'texts', 'Text(bank,id) reader (t/T_MAINM subtitle)');
   const D = ROP3_CHAR_DSC_DETAIL;
   const oog = inGame ? 0 : D.oogShift;
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   if (!inGame) {
     ops.push(Object.freeze({
       kind: 'text', x: CX + D.subtitle.xAdd, y: CY - D.subtitle.ySub, text: texts(D.subtitle.bank, D.subtitle.id),
@@ -341,7 +353,7 @@ export function describeCharDscDraw({
   return Object.freeze({ body, ops: Object.freeze(ops) });
 }
 
-export function paintCharDscPlan(sink, plan) {
+export function paintCharDscPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 CharDscMenu detail paint: fillRect-shaped sink required');
   }
@@ -360,7 +372,7 @@ export function paintCharDscPlan(sink, plan) {
 }
 
 /* ================================ EndDscMenu =============================== */
-/** EndDscMenu_drawText @0x8bd08 (called by EndDscMenu_Render @0x8c110). No
+/* EndDscMenu_drawText @0x8bd08 (called by EndDscMenu_Render @0x8c110). No
  *  OOG shift (collection-only). Words: title panel (CX-0x70 @0x8bf38,
  *  CY-0xe @0x8bf3c, 225 @0x8bf40, 20 @0x8bf18, 0xdfdfdf @0x8c104, blend 3);
  *  arrows _cCMImage (0xbe3e4) 0xb/0xc at (CX-0x2a, CY-0x27) / (CX+0x21,
@@ -390,7 +402,7 @@ export const ROP3_ENDDSC_DETAIL = Object.freeze({
   hintText: Object.freeze({ xSub: 0x69, yAdd: 0x62, w: 210, fg: '#ffffff' }),
 });
 
-export function describeEndDscDraw({
+export function describeEndDscDraw(/** @type {any} */ {
   CX, CY, endingId = 0, page = 0,
   getEndSwitch, getEndTitle, getEndDsc, getEndHint, texts,
 } = {}) {
@@ -404,7 +416,7 @@ export function describeEndDscDraw({
     requireFn(getEndTitle, 'getEndTitle', 'ItemData_getEndTitle @0x6a618 (unlocked title)');
     requireFn(getEndDsc, 'getEndDsc', 'ItemData_getEndDsc @0x6a5f0 (unlocked body text)');
   }
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   ops.push(Object.freeze({ kind: 'gbm', record: D.art.arrowRecord, child: D.art.childBlendNorm, x: CX - D.art.xSub, y: CY - D.art.ySub, alpha: true, cite: 'Gbm_getGbm(_cCMImage,0xb) @0x8bd6c blended at (CX-0x2a @0x8bd54, CY-0x27 @0x8bd40)' }));
   ops.push(Object.freeze({ kind: 'gbm', record: D.art.arrowRecord, child: D.art.childBlendSel, x: CX + D.art.rightXAdd, y: CY - D.art.ySub, alpha: true, cite: 'Gbm_getGbm(_cCMImage,0xc) @0x8bdfc blended at (CX+0x21 @0x8bdf0, CY-0x27)' }));
   ops.push(Object.freeze({ kind: 'gbm', record: D.art.record, child: D.art.childMain, x: CX + D.art.mainXAdd, y: CY - D.art.mainYSub, anchor: D.art.anchor, cite: 'Gbm_DrawGbmImg(_cGMImage,0xd) @0x8bea4 (x @0x8be88, y @0x8be78)' }));
@@ -414,7 +426,7 @@ export function describeEndDscDraw({
     rgb: D.titlePanel.rgb, level: D.titlePanel.level,
     cite: 'DM_FillRectBlendingRGB @0x8bf48 (x @0x8bf38, y @0x8bf3c, w @0x8bf40, h @0x8bf18, lit @0x8c104)',
   }));
-  let body = null;
+  /** @type {any} */ let body = null;
   if (unlocked) {
     ops.push(Object.freeze({
       kind: 'outlineText', x: CX - D.title.xSub, y: CY - D.title.ySub, text: String(getEndTitle(endingId)),
@@ -456,25 +468,27 @@ export function describeEndDscDraw({
 
 /** Exec an EndDsc plan: panels paint colour, the scrollbar track paints its
  *  3xlen span, art/text ops are origin markers. */
-export function paintEndDscPlan(sink, plan) {
+function paintEndDscOp(/** @type {any} */ sink, /** @type {any} */ op, /** @type {any} */ audit) {
+  if (op.kind === 'fillBlend') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.panels += 1; return; }
+  if (op.kind === 'gbm') { sink.fillRect(op.x, op.y, 1, 1); audit.art += 1; return; }
+  if (op.kind === 'cmEff') { sink.fillRect(op.x, op.y, 1, 1); audit.cursor += 1; return; }
+  if (op.kind === 'pageLine') { sink.fillRect(op.x, op.y, 1, 1); audit.lines += 1; return; }
+  if (op.kind === 'scrollbar') { sink.fillRect(op.x + 1, op.y + 7, 3, op.len, '#ffffff'); audit.scrollbar += 1; return; }
+  if (op.kind === 'outlineText' || op.kind === 'textAnchor') { sink.fillRect(op.x, op.y, 1, 1); audit.text += 1; }
+}
+
+export function paintEndDscPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 EndDscMenu detail paint: fillRect-shaped sink required');
   }
   if (!plan || !Array.isArray(plan.ops)) throw new RangeError('rop3 EndDscMenu detail paint: describeEndDscDraw plan required');
   const audit = { panels: 0, art: 0, cursor: 0, lines: 0, scrollbar: 0, text: 0 };
-  for (const op of plan.ops) {
-    if (op.kind === 'fillBlend') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.panels += 1; }
-    else if (op.kind === 'gbm') { sink.fillRect(op.x, op.y, 1, 1); audit.art += 1; }
-    else if (op.kind === 'cmEff') { sink.fillRect(op.x, op.y, 1, 1); audit.cursor += 1; }
-    else if (op.kind === 'pageLine') { sink.fillRect(op.x, op.y, 1, 1); audit.lines += 1; }
-    else if (op.kind === 'scrollbar') { sink.fillRect(op.x + 1, op.y + 7, 3, op.len, '#ffffff'); audit.scrollbar += 1; }
-    else if (op.kind === 'outlineText' || op.kind === 'textAnchor') { sink.fillRect(op.x, op.y, 1, 1); audit.text += 1; }
-  }
+  for (const op of plan.ops) paintEndDscOp(sink, op, audit);
   return Object.freeze(audit);
 }
 
 /* ============================== KeywordDscMenu ============================= */
-/** KeywordDscMenu_drawBg @0x6b128 + drawText @0x6aec0 (Render @0x6b514).
+/* KeywordDscMenu_drawBg @0x6b128 + drawText @0x6aec0 (Render @0x6b514).
  *  OOG shift -12 (0xfff4 @0x6b160) on arrows/icon/cursor/title/body/scrollbar
  *  and the close-up panel. Words: arrows (CX-0x2a @0x6b19c / CX+0x21 @0x6b234,
  *  CY-0x1b @0x6b178) _cGMImage child 0xb; icon (CX @0x6b2c0, CY-0x1d @0x6b2b8)
@@ -501,7 +515,7 @@ export const ROP3_KEYWORD_DSC_DETAIL = Object.freeze({
   closeUp: Object.freeze({ xSub: 0x70, ySub: 0x26, w: 225, h: 186, rgb: '#dfdfdf', level: 3, imgXSub: 0x3b, imgYSub: 0x3b }),
 });
 
-export function describeKeywordDscDraw({
+export function describeKeywordDscDraw(/** @type {any} */ {
   CX, CY, inGame = false, keywordId = 0, page = 0,
   getSwitchKeyword, getKeywordSubject, getKeywordDsc, texts, isKeyImgShow = false,
 } = {}) {
@@ -520,7 +534,7 @@ export function describeKeywordDscDraw({
     requireFn(getKeywordDsc, 'getKeywordDsc', 'ItemData_getKeywordDsc @0x6a5b4 (d/DI_06 col6 skip1)');
   }
   const ay = CY - D.arrows.ySub + oog;
-  const ops = [];
+  /** @type {any[]} */ const ops = [];
   ops.push(Object.freeze({ kind: 'gbm', record: D.arrows.record, child: D.arrows.leftChild, x: CX - D.arrows.leftXSub, y: ay, anchor: 9, arrow: 'left', cite: 'Gbm_getGbm(_cCMImage,0xb) @0x6b1b0 at (CX-0x2a @0x6b19c, CY-0x1b @0x6b178)' }));
   ops.push(Object.freeze({ kind: 'gbm', record: D.arrows.record, child: D.arrows.rightChild, x: CX + D.arrows.rightXAdd, y: ay, anchor: 9, arrow: 'right', cite: 'Gbm_getGbm(_cCMImage,0xc) @0x6b240 at (CX+0x21 @0x6b234, CY-0x1b)' }));
   const iconY = CY - D.icon.ySub + oog;
@@ -561,7 +575,7 @@ export function describeKeywordDscDraw({
       cite: 'Text(1,0x16) @0x6b0f4 via HF_DrawTextAnchorH @0x6b014 (x @0x6afec, y @0x6b0ec, lit @0x6b120)',
     }));
   }
-  let body = null;
+  /** @type {any} */ let body = null;
   if (unlocked) {
     body = createPageText({
       x: CX - D.body.xSub, y: CY + D.body.yAdd + oog, w: D.body.w, h: D.body.h,
@@ -584,22 +598,26 @@ export function describeKeywordDscDraw({
 }
 
 /** Exec a KeywordDsc plan — same marker/fill discipline as the siblings. */
-export function paintKeywordDscPlan(sink, plan) {
+function paintKeywordDscOp(/** @type {any} */ sink, /** @type {any} */ op, /** @type {any} */ audit) {
+  if (op.kind === 'fillBlend') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.panels += 1; return; }
+  if (op.kind === 'gbm') {
+    sink.fillRect(op.x, op.y, 1, 1);
+    if (op.arrow) audit.arrows += 1; else audit.icon += 1;
+    return;
+  }
+  if (op.kind === 'cmEff') { sink.fillRect(op.x, op.y, 1, 1); audit.cursor += 1; return; }
+  if (op.kind === 'pageLine') { sink.fillRect(op.x, op.y, 1, 1); audit.lines += 1; return; }
+  if (op.kind === 'scrollbar') { sink.fillRect(op.x + 1, op.y + 7, 3, op.len, '#ffffff'); audit.scrollbar += 1; return; }
+  if (op.kind === 'outlineText' || op.kind === 'textAnchor') { sink.fillRect(op.x, op.y, 1, 1); audit.text += 1; return; }
+  if (op.kind === 'image') { sink.fillRect(op.x, op.y, 1, 1); audit.closeUpImage += 1; }
+}
+
+export function paintKeywordDscPlan(/** @type {any} */ sink, /** @type {any} */ plan) {
   if (!sink || typeof sink.fillRect !== 'function') {
     throw new RangeError('rop3 KeywordDscMenu detail paint: fillRect-shaped sink required');
   }
   if (!plan || !Array.isArray(plan.ops)) throw new RangeError('rop3 KeywordDscMenu detail paint: describeKeywordDscDraw plan required');
   const audit = { panels: 0, arrows: 0, icon: 0, cursor: 0, lines: 0, scrollbar: 0, text: 0, closeUpImage: 0 };
-  for (const op of plan.ops) {
-    if (op.kind === 'fillBlend') { sink.fillRect(op.x, op.y, op.w, op.h, op.rgb); audit.panels += 1; }
-    else if (op.kind === 'gbm') {
-      sink.fillRect(op.x, op.y, 1, 1);
-      if (op.arrow) audit.arrows += 1; else audit.icon += 1;
-    } else if (op.kind === 'cmEff') { sink.fillRect(op.x, op.y, 1, 1); audit.cursor += 1; }
-    else if (op.kind === 'pageLine') { sink.fillRect(op.x, op.y, 1, 1); audit.lines += 1; }
-    else if (op.kind === 'scrollbar') { sink.fillRect(op.x + 1, op.y + 7, 3, op.len, '#ffffff'); audit.scrollbar += 1; }
-    else if (op.kind === 'outlineText' || op.kind === 'textAnchor') { sink.fillRect(op.x, op.y, 1, 1); audit.text += 1; }
-    else if (op.kind === 'image') { sink.fillRect(op.x, op.y, 1, 1); audit.closeUpImage += 1; }
-  }
+  for (const op of plan.ops) paintKeywordDscOp(sink, op, audit);
   return Object.freeze(audit);
 }

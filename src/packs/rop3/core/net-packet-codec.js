@@ -1,4 +1,5 @@
-/** GAME-PACK 3 (RoP3) server-packet layer — Network_netLibCB dispatch, the
+// @ts-check
+/* GAME-PACK 3 (RoP3) server-packet layer — Network_netLibCB dispatch, the
  *  sendRank / sendCommonServer frame builders, the Rank / Common receive
  *  parsers (incl. Network_decoding), Network_setMyData, the survey opener,
  *  the MTX purchase-completion chain and the DSP result mapping.
@@ -107,27 +108,41 @@ export const ROP3_NETPACKET_NATIVE = Object.freeze({
 /** Both frame buffers are written in full, zero-padded (probe). */
 export const ROP3_RANK_FRAME_BYTES = 0x200;
 export const ROP3_COMMON_FRAME_BYTES = 0x40;
-/** allocPacket @0x7f6bc size; netLibCB memsets only the first 0x100. */
+/* allocPacket @0x7f6bc size; netLibCB memsets only the first 0x100. */
 export const ROP3_PACKET_ALLOC_BYTES = 0x404;
 export const ROP3_RECV_SCAN_BYTES = 0x100;
-/** CASH_PRICE @0xa8020, five u16 LE prices by selIdx 0..4. */
+/* CASH_PRICE @0xa8020, five u16 LE prices by selIdx 0..4. */
 export const ROP3_CASH_PRICE = Object.freeze([500, 500, 500, 700, 1200]);
 /** Rank record stride 0x14; the port keeps this many list slots. */
 export const ROP3_RANK_RECORD_COUNT = 20;
 
-/** Dsp_result @0x37888 state targets by result word (null = no state). */
+/* Dsp_result @0x37888 state targets by result word (null = no state). */
+/** @type {any} */
 export const ROP3_DSP_RESULT_STATE = Object.freeze({
   0: 35, 1: 40, 2: 41, 3: null, 4: 42, 5: null, 6: 38, 7: 43,
 });
 
 /* ============================ byte helpers ============================== */
 
+/**
+ * @param {any} v
+ */
 const s8 = (v) => ((v << 24) >> 24);
+/**
+ * @param {any} v
+ */
 const s16 = (v) => ((v << 16) >> 16);
+/**
+ * @param {any} v
+ */
 const u8 = (v) => (v & 0xff);
 
+/**
+ * @param {any} kind
+ * @param {any} extra
+ */
 function outcome(kind, extra = {}) {
-  const calls = Object.freeze((extra.calls || []).map((c) => Object.freeze(c)));
+  const calls = Object.freeze((extra.calls || []).map(/** @param {any} c */ (c) => Object.freeze(c)));
   return Object.freeze({ kind, ...extra, calls });
 }
 
@@ -137,11 +152,14 @@ function zeroRecord() {
 
 /* ============================== globals ================================= */
 
-/** The Network_* guest globals (Network_initGlobal @0x7f280 zero state).
+/* The Network_* guest globals (Network_initGlobal @0x7f280 zero state).
  *  serverType/rankType are s8 bytes (setters truncate like the guest:
  *  setServerType stores u8, getServerType sign-extends); smsAccept is u8.
  *  `cash`/`collItem` mirror the GameData switch banks setCashSwitch writes;
  *  `rankCount` is decoding's list-count byte. */
+/**
+ * @param {any} init
+ */
 export function createRoP3NetGlobals(init = {}) {
   const g = {
     serverType: 0,
@@ -168,9 +186,12 @@ export function createRoP3NetGlobals(init = {}) {
   return Object.assign(g, init);
 }
 
-/** Network_initGlobal @0x7f280: net bytes to zero, rankType to -1, list
+/* Network_initGlobal @0x7f280: net bytes to zero, rankType to -1, list
  *  records zeroed (the guest's zero loop); GameData-side fields survive
  *  on the port exactly as the guest's GameData does. */
+/**
+ * @param {any} g
+ */
 export function rop3NetInitGlobal(g) {
   g.serverType = 0;
   g.rankType = -1;
@@ -183,20 +204,46 @@ export function rop3NetInitGlobal(g) {
   return g;
 }
 
+/**
+ * @param {any} g
+ */
 export const rop3GetServerType = (g) => s8(g.serverType);
+/**
+ * @param {any} g
+ */
 export const rop3GetRankType = (g) => s8(g.rankType);
+/**
+ * @param {any} g
+ * @param {any} v
+ */
 export function rop3SetServerType(g, v) { g.serverType = u8(v); }
+/**
+ * @param {any} g
+ * @param {any} v
+ */
 export function rop3SetRankType(g, v) { g.rankType = s8(v); }
+/**
+ * @param {any} g
+ * @param {any} v
+ */
 export function rop3SetSmsAccept(g, v) { g.smsAccept = u8(v); }
-/** Network_setCashValue @0x7ebdc: flag==0 stores v, else stores -1. */
+/* Network_setCashValue @0x7ebdc: flag==0 stores v, else stores -1. */
+/**
+ * @param {any} g
+ * @param {any} v
+ * @param {any} flag
+ */
 export function rop3SetCashValue(g, v, flag) { g.cashValue = (flag | 0) === 0 ? (v | 0) : -1; }
 
 /* ============================ leaf parsers ============================== */
 
-/** ATOI @0x7ed28 (guest-executed): no sign handling — a first byte that
+/* ATOI @0x7ed28 (guest-executed): no sign handling — a first byte that
  *  is 0 or whose (byte-0x30) unsigned exceeds 9 returns 0 ('-5' -> 0);
  *  digits accumulate in 32 bits and wrap ('4294967296' -> 0,
  *  '2147483648' -> -2147483648, '9999999999' -> 1410065407). */
+/**
+ * @param {any} text
+ */
 export function rop3Atoi(text) {
   let n = 0;
   for (let i = 0; i < text.length; i += 1) {
@@ -209,7 +256,7 @@ export function rop3Atoi(text) {
   return n >= 0x80000000 ? n - 0x100000000 : n;
 }
 
-/** nENCRYPTER_Encrypt2 @0x40b8c with the sendRank key (nENCRYPTER_Init
+/* nENCRYPTER_Encrypt2 @0x40b8c with the sendRank key (nENCRYPTER_Init
  *  @0x40db0 = SetKeyStr @0x40d88; sendRank's key string is '1234',
  *  probe-logged). Per byte: the key index pre-increments (the first
  *  byte uses key[1]) and wraps at the key length; out is the XOR byte
@@ -217,6 +264,9 @@ export function rop3Atoi(text) {
  *  last byte, (sum of the key bytes used) & 0xff is appended the same
  *  way. Guest-executed: '' -> '00', 'A' -> '7332'. */
 export const ROP3_RANK_ENCRYPT_KEY = '1234';
+/**
+ * @param {any} plain
+ */
 export function rop3EncryptRankParam(plain) {
   const key = ROP3_RANK_ENCRYPT_KEY;
   let ki = 0;
@@ -233,24 +283,36 @@ export function rop3EncryptRankParam(plain) {
   return out;
 }
 
-/** Item_insertItem @0x69510: insert at the first empty slot of the
+/* Item_insertItem @0x69510: insert at the first empty slot of the
  *  16-slot bag; a full bag keeps nothing (returns false — the native
  *  grant is lost while the collection bit still sets). The port's live
  *  inventory is a dense s8 list, so the first empty slot is the end;
  *  ids ride in s8 form (166 -> -90, 167 -> -89). */
+/**
+ * @param {any} itemSlots
+ * @param {any} itemId
+ */
 export function rop3InsertItem(itemSlots, itemId) {
   if (!Array.isArray(itemSlots) || itemSlots.length >= 16) return false;
   itemSlots.push(itemId >= 128 ? itemId - 256 : itemId);
   return true;
 }
 
-/** UM_JavaByteToInt32 @0x8f598: big-endian s32 (first byte signed). */
+/* UM_JavaByteToInt32 @0x8f598: big-endian s32 (first byte signed). */
+/**
+ * @param {any} bytes
+ * @param {any} off
+ */
 export function rop3JavaByteToInt32(bytes, off) {
   const b0 = bytes[off] | 0;
   const hi = b0 >= 0x80 ? b0 - 0x100 : b0;
   return (hi << 24) | ((bytes[off + 1] | 0) << 16) | ((bytes[off + 2] | 0) << 8) | (bytes[off + 3] | 0);
 }
 
+/**
+ * @param {any} bytes
+ * @param {any} start
+ */
 function tokenAt(bytes, start) {
   let end = start;
   while (end < bytes.length && bytes[end] !== 0x0a && bytes[end] !== 0) end += 1;
@@ -261,19 +323,28 @@ function tokenAt(bytes, start) {
 
 /* ============================== setMyData =============================== */
 
-/** SurveyQ_getSurveyQIdx @0x80104: sel*3 natively, sel*2 patched. */
+/* SurveyQ_getSurveyQIdx @0x80104: sel*3 natively, sel*2 patched. */
+/**
+ * @param {any} surveySel
+ * @param {any} policy
+ */
 export function rop3SurveyQIdx(surveySel, policy = null) {
   const sel = s8(surveySel);
   if (applyRoP3Patch(policy, 'ROP3-B29', 'netCodec:surveyQIdxStride2', { surveySel: sel })) return sel * 2;
   return sel * 3;
 }
 
-/** Network_setMyData @0x7fb98 writes _cRankData[0] (GOT 0x5ac -> 0xbe574) in place:
+/* Network_setMyData @0x7fb98 writes _cRankData[0] (GOT 0x5ac -> 0xbe574) in place:
  *  +4 = s8(_iClearCnt)==1 ? trunc(_lPlayTime/1000) : 359999 (ldrsb GOT 0x354 = _iClearCnt @0x7fbac,
  *  literal 0x57e3f @0x7fc8c); +0x10 = GameFrame_getRankTimerLimit() @0x7fbc8 (seconds: 600 or
  *  (600000 - GameFrame+0x50)/1000, @0x4ffec); CollMain_checkCompPercent(0) @0x7fbd4; +9 = _iClearCnt,
  *  +8 = _iCompPercent @0x7fbfc/@0x7fc00; s8(_iConnType)==8 (GOT 0xb08 @0x7fbd8) -> the two
  *  setSvAnswerSwitch writes + saveCashData @0x7fc28-@0x7fc80. rankNum (+0) and phone (+0xa) are NOT written. */
+/**
+ * @param {any} g
+ * @param {any} live
+ * @param {any} policy
+ */
 export function rop3SetMyData(g, live = {}, policy = null) {
   const clear = s8(live.clearCnt || 0);
   const r0 = g.records[0];
@@ -294,11 +365,15 @@ export function rop3SetMyData(g, live = {}, policy = null) {
     if (q >= 0 && q < g.svAnswers.length) { g.svAnswers[q] = a0; svWrites.push([q, a0]); }
     if (q + 1 >= 0 && q + 1 < g.svAnswers.length) { g.svAnswers[q + 1] = a1; svWrites.push([q + 1, a1]); }
   }
-  return Object.freeze({ svWrites: Object.freeze(svWrites.map((w) => Object.freeze(w))), saveCash: s8(live.connType ?? 0) === 8 });
+  return Object.freeze({ svWrites: Object.freeze(svWrites.map(/** @param {any} w */ (w) => Object.freeze(w))), saveCash: s8(live.connType ?? 0) === 8 });
 }
 
 /* ============================ frame builders ============================ */
 
+/**
+ * @param {any} text
+ * @param {any} size
+ */
 function frameFromText(text, size) {
   const frame = new Uint8Array(size);
   const bytes = new TextEncoder().encode(text);
@@ -306,19 +381,22 @@ function frameFromText(text, size) {
   return frame;
 }
 
-/** Network_sendRank @0x7f358: builds the RANKING line for rankTypes
+/* Network_sendRank @0x7f358: builds the RANKING line for rankTypes
  *  0/1/2 and writes the whole 0x200-byte frame with flag 1 (probe).
  *  The param is NOT plaintext: the guest formats
  *  '/skt/wipi/<playTime>|<percent>|<clearCnt>|<rankTimer>|<sv0..9>'
  *  ('/skt/wipi/' @0xa05d8 is the %s literal) and runs it through
  *  nENCRYPTER_Encrypt; min= is the handset phone (_chPhoneNum). */
 export const ROP3_RANK_PARAM_PREFIX = '/skt/wipi/';
+/**
+ * @param {any} g
+ */
 export function rop3SendRank(g) {
   const rankType = rop3GetRankType(g);
   if (rankType !== 0 && rankType !== 1 && rankType !== 2) {
     throw new RangeError(`rop3SendRank: unsupported rankType ${rankType} (guest arms cover 0/1/2)`);
   }
-  const sv = g.svAnswers.map((v) => s8(v));
+  const sv = g.svAnswers.map(/** @param {any} v */ (v) => s8(v));
   const plain = `${ROP3_RANK_PARAM_PREFIX}${g.myData.playTime | 0}|${g.percent | 0}|${g.clearCnt | 0}|${g.myData.rankTimer | 0}|${sv.join('|')}`;
   const param = rop3EncryptRankParam(plain);
   const line = rankType === 2
@@ -332,9 +410,13 @@ export function rop3SendRank(g) {
   });
 }
 
-/** Network_sendCommonServer @0x7f868: type 5 asks for the server date,
+/* Network_sendCommonServer @0x7f868: type 5 asks for the server date,
  *  type 4 reports the SMS agreement; every other type still writes an
  *  all-zero 0x40 frame. `env` = { phone, model } (handset strings). */
+/**
+ * @param {any} g
+ * @param {any} env
+ */
 export function rop3SendCommon(g, env = {}) {
   const serverType = rop3GetServerType(g);
   let text = '';
@@ -347,8 +429,12 @@ export function rop3SendCommon(g, env = {}) {
   });
 }
 
-/** sendCommonServer's write-result gate @0x7f8d0: -0x13 (-19) or any
+/* sendCommonServer's write-result gate @0x7f8d0: -0x13 (-19) or any
  *  positive return is success; anything else runs Network_Error. */
+/**
+ * @param {any} g
+ * @param {any} mxRet
+ */
 export function rop3CommonWriteOutcome(g, mxRet) {
   if (mxRet === -0x13 || mxRet > 0) return outcome('sent');
   return rop3NetErrorOutcome(g.serverType);
@@ -356,7 +442,7 @@ export function rop3CommonWriteOutcome(g, mxRet) {
 
 /* =============================== decoding =============================== */
 
-/** Network_decoding @0x7ed70 over the receive buffer (the guest reads
+/* Network_decoding @0x7ed70 over the receive buffer (the guest reads
  *  its global buffer from offset 0; Rank has already checked 'S').
  *  Guest-executed grammar: an s8 ':' counter over the first 0x100
  *  bytes. Counter 5: the token after the colon (to '\n') is ATOI'd
@@ -369,7 +455,14 @@ export function rop3CommonWriteOutcome(g, mxRet) {
  *  rankCount <= 0 parses no rows. Native reads past a missing '\n'
  *  into adjacent memory; the port ends tokens at '\n', NUL, or the
  *  buffer end instead (fail-safe, noted in the batch report). */
+/**
+ * @param {any} g
+ * @param {any} buf
+ */
 export function rop3DecodeRank(g, buf) {
+  /**
+   * @param {any} i
+   */
   const byteAt = (i) => (i < buf.length ? buf[i] : 0);
   const rankType = rop3GetRankType(g);
   let field = 0;
@@ -420,7 +513,11 @@ export function rop3DecodeRank(g, buf) {
 
 /* ============================ receive paths ============================= */
 
-/** Network_Rank_onReceiveData @0x7fa1c (packet read from the buffer). */
+/* Network_Rank_onReceiveData @0x7fa1c (packet read from the buffer). */
+/**
+ * @param {any} g
+ * @param {any} buf
+ */
 export function rop3RankOnReceive(g, buf) {
   const rankType = rop3GetRankType(g);
   if ((buf[0] | 0) !== 0x53) {
@@ -440,9 +537,13 @@ export function rop3RankOnReceive(g, buf) {
   });
 }
 
-/** NetMenu_setOpenSurvey @0x82308 answer mapping (probe-verified):
+/* NetMenu_setOpenSurvey @0x82308 answer mapping (probe-verified):
  *  a==2010: b 6..9->0, 10..12->1, else 5; a==2011: b 1..3->2, 4..6->3,
  *  7..9->4, else 5; any other a -> 5. Then setSurveyMenu(1). */
+/**
+ * @param {any} a
+ * @param {any} b
+ */
 export function rop3SurveyAnswerFor(a, b) {
   const x = s16(a);
   const y = s16(b);
@@ -460,6 +561,11 @@ export function rop3SurveyAnswerFor(a, b) {
   return 5;
 }
 
+/**
+ * @param {any} g
+ * @param {any} a
+ * @param {any} b
+ */
 export function rop3SetOpenSurvey(g, a, b) {
   g.surveyA = s16(a);
   g.surveyB = s16(b);
@@ -470,7 +576,7 @@ export function rop3SetOpenSurvey(g, a, b) {
   });
 }
 
-/** Cash-tail grant: 0xa6 from cash slot 1 / coll 0, 0xa7 from slot 2 / coll 1. */
+/** Cash-tail grant: 0xa6 from cash slot 1 / coll 0, 0xa7 from slot 2 / coll 1.  @param {any} g @param {any} options @param {any} sel*/
 function grantCashKeys(g, options, sel) {
   const want = [];
   if (g.cash[1] !== 0 && g.collItem[0] === 0) want.push([0, 0xa6]);
@@ -481,23 +587,33 @@ function grantCashKeys(g, options, sel) {
       want.length = free;
     }
   }
-  const popups = [];
+  /** @type {any[]} */ const popups = [];
   for (const [idx, key] of want) { g.collItem[idx] = 1; popups.push(key); }
   return popups;
 }
 
-/** GameData_setCashSwitch @0x4f1a4 (probe-verified grant math).
+/* GameData_setCashSwitch @0x4f1a4 (probe-verified grant math).
  *  Mutates g.cash / g.collItem; returns the collection items the tail
  *  grants (Item_insertItem @0x69510 of 0xa6 for cash slot 1, 0xa7 for
  *  slot 2, each only once — the host inserts them into the live bag
  *  via rop3InsertItem before saveType(1) persists it). A selIdx
  *  outside 0..4 is a no-op (the guest's signed >4 return; negative
  *  indices would write out of bounds in the guest and fail closed here). */
+/**
+ * @param {any} g
+ * @param {any} selIdx
+ * @param {any} value
+ * @param {any} options
+ */
 export function rop3ApplyCashSwitch(g, selIdx, value, options = {}) {
   const sel = s8(selIdx);
-  const popups = [];
+  /** @type {any[]} */ const popups = [];
   if (sel < 0 || sel > 4) return Object.freeze({ popups: Object.freeze(popups) });
   const v = u8(value);
+  /**
+   * @param {any} idx
+   * @param {any} val
+   */
   const set = (idx, val) => { g.cash[idx] = u8(val); };
   set(sel, v);
   if (v === 1) {
@@ -512,8 +628,13 @@ export function rop3ApplyCashSwitch(g, selIdx, value, options = {}) {
   return Object.freeze({ popups: Object.freeze(popups) });
 }
 
-/** Network_buyComp @0x7f70c: grant the selected item, persist with
+/* Network_buyComp @0x7f70c: grant the selected item, persist with
  *  saveType(1) (cash+item records), land on NetMenu state 12, close. */
+/**
+ * @param {any} g
+ * @param {any} selIdx
+ * @param {any} options
+ */
 export function rop3BuyComp(g, selIdx, options = {}) {
   const sel = s8(selIdx);
   const { popups } = rop3ApplyCashSwitch(g, sel, 1, options);
@@ -530,14 +651,25 @@ export function rop3BuyComp(g, selIdx, options = {}) {
   });
 }
 
-/** MTX_Result_CB @0x7f9d4: only results -9 and 0 complete the purchase;
+/* MTX_Result_CB @0x7f9d4: only results -9 and 0 complete the purchase;
  *  every other result runs Network_Error with no grant and no save. */
+/**
+ * @param {any} g
+ * @param {any} result
+ * @param {any} selIdx
+ * @param {any} options
+ */
 export function rop3MtxResult(g, result, selIdx, options = {}) {
   if (result === -9 || result === 0) return rop3BuyComp(g, selIdx, options);
   return rop3NetErrorOutcome(g.serverType);
 }
 
-/** Network_Common_onReceiveData @0x7f77c (dispatch on live serverType). */
+/* Network_Common_onReceiveData @0x7f77c (dispatch on live serverType). */
+/**
+ * @param {any} g
+ * @param {any} buf
+ * @param {any} options
+ */
 export function rop3CommonOnReceive(g, buf, options = {}) {
   if ((buf[0] | 0) & 0x80) return rop3NetErrorOutcome(g.serverType);
   const serverType = rop3GetServerType(g);
@@ -569,10 +701,17 @@ export function rop3CommonOnReceive(g, buf, options = {}) {
 
 /* ============================== netLibCB ================================ */
 
-/** Network_netLibCB @0x7fa98: (event, len, data). Receive copies land in
+/* Network_netLibCB @0x7fa98: (event, len, data). Receive copies land in
  *  a 0x404-byte packet buffer (guest memsets 0x100 then memcpy(len);
  *  the port caps the copy at the allocation). serverType 1 receives
  *  stay persistent (no tail Close); all other receives close. */
+/**
+ * @param {any} g
+ * @param {any} event
+ * @param {any} len
+ * @param {any} data
+ * @param {any} options
+ */
 export function rop3NetLibCB(g, event, len, data, options = {}) {
   if (event === 1) {
     if ((len | 0) !== 0) return rop3NetErrorOutcome(g.serverType);
@@ -595,7 +734,7 @@ export function rop3NetLibCB(g, event, len, data, options = {}) {
       return outcome(res.kind, { ...res, tailClose: true, calls: [...res.calls] });
     }
     const res = rop3CommonOnReceive(g, buf, options);
-    if (res.calls.some((c) => c[0] === 'Network_Close')) g.connFlag = 0;
+    if (res.calls.some(/** @param {any} c */ (c) => c[0] === 'Network_Close')) g.connFlag = 0;
     if (serverType === 1) return outcome(res.kind, { ...res, tailClose: false });
     g.connFlag = 0;
     return outcome(res.kind, {
@@ -609,8 +748,11 @@ export function rop3NetLibCB(g, event, len, data, options = {}) {
 
 /* ================================= DSP ================================== */
 
-/** Dsp_result @0x37888: DSP_Close first (except out-of-map results,
+/* Dsp_result @0x37888: DSP_Close first (except out-of-map results,
  *  which do nothing at all), then the mapped NetMenu state if any. */
+/**
+ * @param {any} g
+ */
 export function rop3DspResult(g) {
   const word = g.dspResultWord | 0;
   if (!(word in ROP3_DSP_RESULT_STATE)) return outcome('ignored');
@@ -620,9 +762,14 @@ export function rop3DspResult(g) {
   return outcome(to === null ? 'dsp-close' : 'state', { to, calls });
 }
 
-/** DSPLibCB @0x3796c: (event, result). See the header table; the
+/* DSPLibCB @0x3796c: (event, result). See the header table; the
  *  finished byte and result==-110 gate everything, negative results run
  *  Dsp_Error(event). Event 7 marks finished then runs Dsp_result. */
+/**
+ * @param {any} g
+ * @param {any} event
+ * @param {any} result
+ */
 export function rop3DspLibCB(g, event, result) {
   const ev = event | 0;
   const res = result | 0;

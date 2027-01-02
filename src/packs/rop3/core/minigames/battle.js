@@ -1,4 +1,5 @@
-/** RoP3 BATTLE OVERLAY — the op46/op47 pair (NEW family, no RoP2 equivalent).
+// @ts-check
+/* RoP3 BATTLE OVERLAY — the op46/op47 pair (NEW family, no RoP2 equivalent).
  *
  *  WHAT IT IS (established from EventMgr_battleStart @0x4a0ec /
  *  EventMgr_battleEnd @0x48a78 and the sites in
@@ -45,8 +46,11 @@ export function createBattleOverlay() {
   };
 }
 
-/** EventMgr_battleStart @0x4a0ec. Idempotent-create: the gbm is only made
+/* EventMgr_battleStart @0x4a0ec. Idempotent-create: the gbm is only made
  *  when absent (0x4a108 `cmp r3,#0 / bne`), matching the native guard. */
+/**
+ * @param {any} ov
+ */
 export function applyBattleStart(ov) {
   ov.facesReleased += 1;                          // 0x4a0f4
   if (ov.gbm === null) ov.gbm = BATTLE_RECORD;    // 0x4a10c..0x4a118
@@ -57,7 +61,10 @@ export function applyBattleStart(ov) {
   return ov;
 }
 
-/** EventMgr_battleEnd @0x48a78. */
+/* EventMgr_battleEnd @0x48a78. */
+/**
+ * @param {any} ov
+ */
 export function applyBattleEnd(ov) {
   ov.facesReleased += 1;                          // 0x4a080
   ov.gbm = null;                                  // Gbm_ReleaseGbmData @0x4a890
@@ -68,7 +75,10 @@ export function applyBattleEnd(ov) {
 }
 
 /** op44/op45 (setTextBox_BattleTwo/Solo) RESTART the overlay: end-then-start
- *  (0x4a198+0x4a19c / 0x4a308+0x4a30c). */
+ *  (0x4a198+0x4a19c / 0x4a308+0x4a30c). 
+ * @param {any} ov
+ * @param {any} box
+ */
 export function restartForBattleBox(ov, box) {
   applyBattleEnd(ov);
   applyBattleStart(ov);
@@ -77,7 +87,9 @@ export function restartForBattleBox(ov, box) {
 }
 
 /** Full lifecycle from a scripted effect stream: fold the VM's
- *  battleStart/battleEnd/textbox effects into an overlay (host/QA seam). */
+ *  battleStart/battleEnd/textbox effects into an overlay (host/QA seam). 
+ * @param {any} effects
+ */
 export function battleOverlayFromEffects(effects) {
   const ov = createBattleOverlay();
   for (const e of effects) {
@@ -88,10 +100,14 @@ export function battleOverlayFromEffects(effects) {
   return ov;
 }
 
-/** Draw plan — EventMgr_Render's battle branch (BATTLE_BOX_X @0xa8060 =
+/* Draw plan — EventMgr_Render's battle branch (BATTLE_BOX_X @0xa8060 =
  *  (−35,−16,5,25), BATTLE_BOX_Y @0xa8068 = (−160,−77,6,89) u16-pair boxes;
  *  strip via GM_DrawImage color keys 0x9d9d9d/0xe0e0e0 in drawBattleGra
  *  @0x468f8). Painted over the ROOM, not a black minigame frame. */
+/**
+ * @param {any} ov
+ * @param {any} env
+ */
 export function describeRoP3BattleDraw(ov, env = {}) {
   if (!ov || !ov.active || ov.gbm === null) return null;
   return {

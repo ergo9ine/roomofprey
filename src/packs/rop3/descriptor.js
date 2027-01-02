@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Canonical Pack 3 (`검은방 3` / Room of Prey 3) descriptor (`E5` §2.4).
  *
